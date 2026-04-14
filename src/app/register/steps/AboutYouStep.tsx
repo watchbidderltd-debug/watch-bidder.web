@@ -3,15 +3,13 @@
 import { useState } from "react";
 import { Mail, User, Phone } from "lucide-react";
 import { checkEmailAvailability } from "../actions";
+import { z } from "zod";
+import { aboutYouSchema } from "@/lib/validations/register";
 
 const input = (error: boolean) =>
   `w-full rounded-lg border bg-white py-3 pl-11 pr-4 text-sm text-black outline-none transition-colors placeholder:text-neutral-5 focus:border-primary focus:ring-1 focus:ring-primary ${
     error ? "border-error" : "border-neutral-7"
   }`;
-
-function isValidEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
 
 interface Props {
   fullName: string;
@@ -29,21 +27,19 @@ export default function AboutYouStep({ fullName, email, phone, onChange, onNext 
   const touch = (field: keyof typeof touched) =>
     setTouched((prev) => ({ ...prev, [field]: true }));
 
-  const nameError = touched.fullName && fullName.trim().length < 2
-    ? "Name must be at least 2 characters"
-    : "";
-  const emailError = touched.email && !isValidEmail(email)
-    ? "Please enter a valid email address"
-    : emailTaken
-    ? "This email is already registered"
-    : "";
-  const phoneError = touched.phone && phone.trim().length < 6
-    ? "Phone must be at least 6 characters"
-    : "";
+  // Validate current values against schema, pick per-field errors
+  const result = aboutYouSchema.safeParse({ fullName, email, phone });
+  const fieldErrors = result.success ? {} : z.flattenError(result.error).fieldErrors;
+  const fieldError = (field: "fullName" | "email" | "phone") =>
+    touched[field] ? (fieldErrors[field]?.[0] ?? "") : "";
+
+  const nameError = fieldError("fullName");
+  const emailError = fieldError("email") || (emailTaken ? "This email is already registered" : "");
+  const phoneError = fieldError("phone");
 
   const handleContinue = async () => {
     setTouched({ fullName: true, email: true, phone: true });
-    if (fullName.trim().length < 2 || !isValidEmail(email) || phone.trim().length < 6) return;
+    if (!result.success) return;
 
     setChecking(true);
     const { available } = await checkEmailAvailability(email);
@@ -114,7 +110,7 @@ export default function AboutYouStep({ fullName, email, phone, onChange, onNext 
             value={phone}
             onChange={(e) => onChange("phone", e.target.value)}
             onBlur={() => touch("phone")}
-            placeholder="+44 7700 900000"
+            placeholder="+44 7700 900000 or +44 20 7946 0000"
             className={input(!!phoneError)}
           />
         </div>

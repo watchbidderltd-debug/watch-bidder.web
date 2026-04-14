@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { z } from "zod";
 import { Lock, Eye, EyeOff } from "lucide-react";
+import { passwordSchema } from "@/lib/validations/register";
 
 const inputBase =
   "w-full rounded-lg border bg-white py-3 pl-11 pr-11 text-sm text-black outline-none transition-colors placeholder:text-neutral-5 focus:border-primary focus:ring-1 focus:ring-primary";
@@ -21,16 +23,17 @@ export default function PasswordStep({ password, confirmPassword, onChange, onNe
   const touch = (field: keyof typeof touched) =>
     setTouched((prev) => ({ ...prev, [field]: true }));
 
-  const passwordError = touched.password && password.length < 8
-    ? "Password must be at least 8 characters"
-    : "";
-  const confirmError = touched.confirmPassword && password !== confirmPassword
-    ? "Passwords don't match"
-    : "";
+  const result = passwordSchema.safeParse({ password, confirmPassword });
+  const fieldErrors = result.success ? {} : z.flattenError(result.error).fieldErrors;
+  const fieldError = (field: "password" | "confirmPassword") =>
+    touched[field] ? (fieldErrors[field]?.[0] ?? "") : "";
+
+  const passwordError = fieldError("password");
+  const confirmError = fieldError("confirmPassword");
 
   const handleContinue = () => {
     setTouched({ password: true, confirmPassword: true });
-    if (password.length < 8 || password !== confirmPassword) return;
+    if (!result.success) return;
     onNext();
   };
 
