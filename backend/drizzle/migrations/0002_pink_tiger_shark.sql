@@ -1,0 +1,1 @@
+ALTER TABLE "auctions" ALTER COLUMN "starting_price" SET DEFAULT 1;

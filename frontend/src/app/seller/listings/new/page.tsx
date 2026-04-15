@@ -1,0 +1,9 @@
+import ListingFlow from "./ListingFlow";
+
+export const metadata = {
+  title: "New Listing — Luvore",
+};
+
+export default function NewListingPage() {
+  return <ListingFlow />;
+}

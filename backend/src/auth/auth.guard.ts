@@ -1,0 +1,56 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import { DRIZZLE_TOKEN } from '../database/database.module';
+import type { DrizzleDB } from '../database/database.module';
+import { sessionTable, userTable } from '../database/schema';
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(@Inject(DRIZZLE_TOKEN) private db: DrizzleDB) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<{
+      cookies?: Record<string, string>;
+      headers: Record<string, string>;
+      user?: typeof userTable.$inferSelect;
+    }>();
+
+    // Accept token from cookie (Better Auth default) or Authorization: Bearer
+    const cookieToken = req.cookies?.['better-auth.session_token'];
+    const bearerToken = req.headers?.['authorization']?.replace('Bearer ', '');
+    const raw = cookieToken ?? bearerToken;
+    if (!raw) {
+      throw new UnauthorizedException('No session token provided');
+    }
+
+    // Better Auth cookie format: "{token}.{hmac-signature}" — DB stores only the token part
+    const token = raw.split('.')[0];
+
+    if (!token) {
+      throw new UnauthorizedException('No session token provided');
+    }
+    const result = await this.db
+      .select({
+        sessionId: sessionTable.id,
+        expiresAt: sessionTable.expiresAt,
+        userId: userTable.id,
+      })
+      .from(sessionTable)
+      .innerJoin(userTable, eq(sessionTable.userId, userTable.id))
+      .where(eq(sessionTable.token, token))
+      .limit(1);
+
+    if (result.length === 0 || result[0].expiresAt < new Date()) {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    req.user = { id: result[0].userId };
+    return true;
+  }
+}

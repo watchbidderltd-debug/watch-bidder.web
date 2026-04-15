@@ -1,0 +1,1 @@
+ALTER TABLE "auctions" DROP COLUMN "starting_price";
