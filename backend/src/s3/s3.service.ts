@@ -6,15 +6,12 @@ import { randomUUID } from 'crypto';
 export class S3Service {
   private readonly client: S3Client;
   private readonly bucket: string;
-  private readonly endpoint: string | undefined;
 
   constructor() {
     this.bucket = process.env.S3_BUCKET_NAME!;
-    this.endpoint = process.env.AWS_ENDPOINT; // set for R2/MinIO, omit for real S3
 
     this.client = new S3Client({
-      region: process.env.AWS_REGION ?? 'auto',
-      ...(this.endpoint && { endpoint: this.endpoint }),
+      region: process.env.AWS_REGION!,
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
@@ -39,14 +36,6 @@ export class S3Service {
       throw new InternalServerErrorException('Photo upload failed');
     }
 
-    // Use R2 public URL if provided, otherwise fall back to S3/endpoint URL
-    const publicBase = process.env.R2_PUBLIC_URL;
-    if (publicBase) {
-      return `${publicBase}/${key}`;
-    }
-    if (this.endpoint) {
-      return `${this.endpoint}/${this.bucket}/${key}`;
-    }
     return `https://${this.bucket}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;
   }
 }
