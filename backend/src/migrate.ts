@@ -1,3 +1,5 @@
+import * as dotenv from 'dotenv';
+dotenv.config();
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -16,7 +18,7 @@ async function main() {
 
   console.log('Running migrations...');
   await migrate(db, {
-    migrationsFolder: path.join(__dirname, '../drizzle/migrations'),
+    migrationsFolder: path.join(__dirname, '../../drizzle/migrations'),
   });
   console.log('Migrations complete.');
 
