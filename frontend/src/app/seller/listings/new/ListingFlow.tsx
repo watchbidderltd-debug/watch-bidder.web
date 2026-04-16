@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
+import api from "@/lib/api";
 import { ArrowLeft, Loader2, X } from "lucide-react";
 import { recogniseWatch } from "@/lib/watch-recognition";
 import Step1Photos from "./steps/Step1Photos";
@@ -142,18 +143,7 @@ export default function ListingFlow() {
         // Actual File objects (not object URLs)
         photoFiles.forEach((f) => form.append("photos", f));
 
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auctions`, {
-          method: "POST",
-          body: form,
-          credentials: "include",
-        });
-
-        if (!res.ok) {
-          const err = (await res.json().catch(() => ({}))) as {
-            message?: string;
-          };
-          throw new Error(err?.message ?? "Auction creation failed");
-        }
+        await api.post("/auctions", form);
 
         setLaunchError(false);
         setLaunched(true);
