@@ -8,9 +8,13 @@ import {
   jsonb,
 } from 'drizzle-orm/pg-core';
 
-// Minimal reference to Better Auth's user table — do not redefine all columns
+// Better Auth user table — camelCase column names match Better Auth's convention
 export const userTable = pgTable('user', {
   id: text('id').primaryKey(),
+  name: text('name').notNull().default(''),
+  phone: text('phone'),
+  postalCode: text('postalCode'),
+  postalArea: text('postalArea'),
 });
 
 // Better Auth session table — used by AuthGuard for session lookup

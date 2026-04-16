@@ -18,7 +18,7 @@ export class AuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<{
       cookies?: Record<string, string>;
       headers: Record<string, string>;
-      user?: typeof userTable.$inferSelect;
+      user?: { id: string };
     }>();
 
     // Accept token from cookie (Better Auth default) or Authorization: Bearer

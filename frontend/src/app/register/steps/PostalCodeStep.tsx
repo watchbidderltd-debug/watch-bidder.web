@@ -2,34 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Search, MapPin } from "lucide-react";
-
-const UK_POSTCODES = [
-  { code: "SW1A 1AA", area: "Westminster, London" },
-  { code: "SW1A 2AA", area: "Buckingham Palace, London" },
-  { code: "EC1A 1BB", area: "City of London" },
-  { code: "EC2A 1NT", area: "Shoreditch, London" },
-  { code: "W1D 3SE", area: "Soho, London" },
-  { code: "WC2N 5DU", area: "Charing Cross, London" },
-  { code: "E1 6AN", area: "Whitechapel, London" },
-  { code: "SE1 7PB", area: "South Bank, London" },
-  { code: "N1 9GU", area: "Islington, London" },
-  { code: "NW1 4NR", area: "Camden, London" },
-  { code: "M1 1AE", area: "Manchester" },
-  { code: "M2 5DB", area: "Manchester City Centre" },
-  { code: "B1 1BB", area: "Birmingham" },
-  { code: "LS1 1UR", area: "Leeds" },
-  { code: "EH1 1YZ", area: "Edinburgh" },
-  { code: "EH2 2ER", area: "Edinburgh New Town" },
-  { code: "G1 1XQ", area: "Glasgow" },
-  { code: "CF10 1EP", area: "Cardiff" },
-  { code: "BS1 1HT", area: "Bristol" },
-  { code: "L1 8JQ", area: "Liverpool" },
-  { code: "OX1 1DP", area: "Oxford" },
-  { code: "CB2 1TN", area: "Cambridge" },
-  { code: "BN1 1AE", area: "Brighton" },
-  { code: "BA1 1SU", area: "Bath" },
-  { code: "YO1 9QR", area: "York" },
-];
+import { UK_POSTCODES } from "@/lib/uk-postcodes";
 
 interface Props {
   postalCode: string;
