@@ -19,6 +19,9 @@ dist
 # env files
 .env*
 
+# scripts (local test/dev utilities)
+backend/scripts/
+
 # misc
 .DS_Store
 *.pem

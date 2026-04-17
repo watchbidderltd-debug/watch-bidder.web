@@ -30,6 +30,7 @@ interface Props {
   updateForm: (updates: Partial<ListingFormData>) => void;
   showFulfilmentError: boolean;
   showCustomDaysError: boolean;
+  firstPhoto?: string;
 }
 
 export default function Step5Auction({
@@ -37,6 +38,7 @@ export default function Step5Auction({
   updateForm,
   showFulfilmentError,
   showCustomDaysError,
+  firstPhoto,
 }: Props) {
   const {
     duration,
@@ -230,9 +232,13 @@ export default function Step5Auction({
           Auction Summary
         </h3>
 
-        {/* step5-auction__summary-image-placeholder */}
-        <div className="step5-auction__summary-image w-full h-36 bg-neutral-8 rounded-lg flex items-center justify-center mb-5">
-          <Watch className="w-10 h-10 text-neutral-5" />
+        {/* step5-auction__summary-image */}
+        <div className="step5-auction__summary-image w-full h-36 bg-neutral-8 rounded-lg overflow-hidden mb-5 flex items-center justify-center">
+          {firstPhoto ? (
+            <img src={firstPhoto} alt="Watch" className="w-full h-full object-contain" />
+          ) : (
+            <Watch className="w-10 h-10 text-neutral-5" />
+          )}
         </div>
 
         <div className="flex flex-col gap-4 text-sm">

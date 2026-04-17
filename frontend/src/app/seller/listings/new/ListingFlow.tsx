@@ -75,6 +75,7 @@ export default function ListingFlow() {
   const [photoFiles, setPhotoFiles] = useState<File[]>([]); // raw files for AI
   const [step5Touched, setStep5Touched] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [aiConfidence, setAiConfidence] = useState<"high" | "medium" | "low" | "">("");
   const [launched, setLaunched] = useState(false);
   const [launchError, setLaunchError] = useState(false);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -111,6 +112,7 @@ export default function ListingFlow() {
       setActionLoading(true);
       try {
         const result = await recogniseWatch(photoFiles);
+        setAiConfidence((result.confidence as "high" | "medium" | "low") || "low");
         updateForm({ ...result });
       } catch {
         // AI failed — user fills manually in step 2
@@ -232,7 +234,7 @@ export default function ListingFlow() {
           />
         )}
         {step === 2 && (
-          <Step2Details formData={formData} updateForm={updateForm} />
+          <Step2Details formData={formData} updateForm={updateForm} aiConfidence={aiConfidence} />
         )}
         {step === 3 && (
           <Step3Condition formData={formData} updateForm={updateForm} />
@@ -244,6 +246,7 @@ export default function ListingFlow() {
             updateForm={updateForm}
             showFulfilmentError={step5Touched}
             showCustomDaysError={step5Touched}
+            firstPhoto={photos[0]}
           />
         )}
       </div>
