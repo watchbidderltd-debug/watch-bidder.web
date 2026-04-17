@@ -196,7 +196,6 @@ export default function RegisterFlow() {
             {currentStep === 4 && accountType === "seller" && (
               <PostalCodeStep
                 postalCode={form.postalCode}
-                postalArea={form.postalArea}
                 onChange={(field, value) => updateField(field, value)}
                 onNext={handleNext}
               />

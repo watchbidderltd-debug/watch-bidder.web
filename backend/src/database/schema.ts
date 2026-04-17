@@ -2,10 +2,12 @@ import {
   pgTable,
   uuid,
   text,
+  varchar,
   integer,
   boolean,
   timestamp,
   jsonb,
+  numeric,
 } from 'drizzle-orm/pg-core';
 
 // Better Auth user table — camelCase column names match Better Auth's convention
@@ -70,4 +72,24 @@ export const auctionsTable = pgTable('auctions', {
 
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export const ukPostcodesTable = pgTable('uk_postcodes', {
+  postcode: varchar('postcode', { length: 8 }).primaryKey(), // "SW1A1AA"
+  postcodeDisplay: varchar('postcode_display', { length: 8 }).notNull(),  // "SW1A 1AA"
+  latitude: numeric('latitude', { precision: 9, scale: 6 }).notNull(),
+  longitude: numeric('longitude', { precision: 9, scale: 6 }).notNull(),
+  status: varchar('status', { length: 12 }).notNull().default('live'), // "live"|"terminated"
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Single-row table (id=1) tracking ONSPD import state
+export const onspdMetaTable = pgTable('onspd_meta', {
+  id: integer('id').primaryKey().default(1),
+  release: varchar('release', { length: 10 }),          // "2026-05" — last successful
+  importedAt: timestamp('imported_at'),                  // last successful import
+  rowCount: integer('row_count'),                        // rows from last successful import
+  lastRunAt: timestamp('last_run_at'),                   // last attempt
+  lastRunStatus: varchar('last_run_status', { length: 10 }), // "success"|"failed"
+  lastRunError: text('last_run_error'),                  // error message if failed
 });

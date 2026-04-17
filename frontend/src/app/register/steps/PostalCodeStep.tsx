@@ -1,24 +1,29 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { Search, MapPin } from "lucide-react";
-import { UK_POSTCODES } from "@/lib/uk-postcodes";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { Search, MapPin, Loader2 } from "lucide-react";
+
+interface PostcodeResult {
+  postcode: string;
+  display: string;
+}
 
 interface Props {
   postalCode: string;
-  postalArea: string;
   onChange: (field: "postalCode" | "postalArea", value: string) => void;
   onNext: () => void;
 }
 
-export default function PostalCodeStep({ postalCode, postalArea, onChange, onNext }: Props) {
-  // searchQuery drives the input display; postalCode (from parent) is the confirmed selection
+export default function PostalCodeStep({ postalCode, onChange, onNext }: Props) {
   const [searchQuery, setSearchQuery] = useState(postalCode);
+  const [results, setResults] = useState<PostcodeResult[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const [touched, setTouched] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
@@ -29,29 +34,50 @@ export default function PostalCodeStep({ postalCode, postalArea, onChange, onNex
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const filtered = searchQuery.length >= 1
-    ? UK_POSTCODES.filter(
-        (p) =>
-          p.code.toUpperCase().startsWith(searchQuery.toUpperCase()) ||
-          p.area.toUpperCase().includes(searchQuery.toUpperCase())
-      ).slice(0, 6)
-    : [];
+  const fetchResults = useCallback(async (q: string) => {
+    const normalized = q.replace(/\s/g, "");
+    if (normalized.length < 4) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setSearchError(false);
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/postcodes/search?q=${encodeURIComponent(q)}`,
+      );
+      if (res.ok) {
+        const data = (await res.json()) as PostcodeResult[];
+        setResults(data);
+        setDropdownOpen(data.length > 0);
+      } else {
+        setSearchError(true);
+      }
+    } catch {
+      setSearchError(true);
+      setResults([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
-    setDropdownOpen(true);
-    // Typing after a selection clears the confirmed value
     if (value !== postalCode) {
       onChange("postalCode", "");
       onChange("postalArea", "");
     }
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => fetchResults(value), 300);
   };
 
-  const handleSelect = (code: string, area: string) => {
-    setSearchQuery(code);
-    onChange("postalCode", code);
-    onChange("postalArea", area);
+  const handleSelect = (result: PostcodeResult) => {
+    setSearchQuery(result.display);
+    onChange("postalCode", result.display);
+    onChange("postalArea", "");
     setDropdownOpen(false);
+    setResults([]);
   };
 
   const handleContinue = () => {
@@ -63,47 +89,47 @@ export default function PostalCodeStep({ postalCode, postalArea, onChange, onNex
   const hasError = touched && !postalCode;
 
   return (
-    // postal-code-step: searchable postcode dropdown (selection only — no free-text)
     <div className="postal-code-step space-y-4">
 
-      {/* postal-code-step__search-field */}
       <div className="postal-code-step__search-field" ref={wrapperRef}>
         <label className="mb-1.5 block text-sm font-medium text-neutral-1">
           Postal Code <span className="text-error">*</span>
         </label>
 
-        {/* postal-code-step__input-wrapper */}
         <div className="postal-code-step__input-wrapper relative">
-          <Search
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-5"
-            size={18}
-          />
+          {loading ? (
+            <Loader2
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 animate-spin text-neutral-5"
+              size={18}
+            />
+          ) : (
+            <Search
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-5"
+              size={18}
+            />
+          )}
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
-            onFocus={() => searchQuery && setDropdownOpen(true)}
+            onFocus={() => results.length > 0 && setDropdownOpen(true)}
             placeholder="Start typing a UK postcode…"
             className={`w-full rounded-lg border bg-white py-3 pl-11 pr-4 text-sm text-black outline-none transition-colors placeholder:text-neutral-5 focus:border-primary focus:ring-1 focus:ring-primary ${
               hasError ? "border-error" : "border-neutral-7"
             }`}
           />
 
-          {/* postal-code-step__dropdown */}
-          {dropdownOpen && filtered.length > 0 && (
+          {dropdownOpen && results.length > 0 && (
             <div className="postal-code-step__dropdown absolute left-0 right-0 z-20 mt-1 max-h-[240px] overflow-y-auto rounded-lg border border-neutral-7 bg-white shadow-lg">
-              {filtered.map((pc) => (
+              {results.map((r) => (
                 <button
-                  key={pc.code}
+                  key={r.postcode}
                   type="button"
-                  onMouseDown={(e) => e.preventDefault()} // prevent input blur before click
-                  onClick={() => handleSelect(pc.code, pc.area)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSelect(r)}
                   className="postal-code-step__dropdown-item flex w-full items-center justify-between border-b border-neutral-8 px-4 py-3 text-left last:border-0 hover:bg-neutral-9 transition-colors"
                 >
-                  <div>
-                    <span className="text-sm font-semibold text-black">{pc.code}</span>
-                    <span className="ml-2 text-xs text-neutral-5">{pc.area}</span>
-                  </div>
+                  <span className="text-sm font-semibold text-black">{r.display}</span>
                   <MapPin className="h-3.5 w-3.5 text-neutral-5" />
                 </button>
               ))}
@@ -114,25 +140,23 @@ export default function PostalCodeStep({ postalCode, postalArea, onChange, onNex
         {hasError && (
           <p className="mt-1 text-xs text-error">Please select a postal code from the list</p>
         )}
-        {!postalCode && !hasError && (
+        {searchError && (
+          <p className="mt-1 text-xs text-error">Postcode search unavailable. Please try again.</p>
+        )}
+        {!postalCode && !hasError && !searchError && (
           <p className="mt-2 text-xs text-neutral-5">
-            We use your postcode to connect you with nearby dealers.
+            Type at least 4 characters to search. We use your postcode to connect you with nearby dealers.
           </p>
         )}
       </div>
 
-      {/* postal-code-step__selected-badge: shown after selection */}
-      {postalCode && postalArea && (
+      {postalCode && (
         <div className="postal-code-step__selected-badge flex items-center gap-2 rounded-lg bg-success/10 px-4 py-2.5 text-success">
           <MapPin className="h-4 w-4 flex-shrink-0" />
-          <div>
-            <p className="text-sm font-semibold">{postalCode}</p>
-            <p className="text-xs">{postalArea}</p>
-          </div>
+          <p className="text-sm font-semibold">{postalCode}</p>
         </div>
       )}
 
-      {/* postal-code-step__continue-btn */}
       <button
         onClick={handleContinue}
         disabled={!postalCode}

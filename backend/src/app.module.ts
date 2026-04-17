@@ -1,19 +1,23 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { DatabaseModule } from './database/database.module';
 import { S3Module } from './s3/s3.module';
 import { AuctionsModule } from './auctions/auctions.module';
 import { UsersModule } from './users/users.module';
 import { WatchRecognitionModule } from './watch-recognition/watch-recognition.module';
+import { PostcodesModule } from './postcodes/postcodes.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     S3Module,
     AuctionsModule,
     UsersModule,
     WatchRecognitionModule,
+    PostcodesModule,
   ],
 })
 export class AppModule {}
