@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Phone, Mail, MapPin, Pencil } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
 import EditProfileModal from "./EditProfileModal";
+import api from "@/lib/api";
 import ChangePasswordModal from "./ChangePasswordModal";
 import DeleteAccountModal from "./DeleteAccountModal";
 
@@ -161,11 +162,7 @@ function DeleteTab() {
   const [modalOpen, setModalOpen] = useState(false);
 
   const handleDelete = async () => {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/users/me`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    if (!res.ok) throw new Error();
+    await api.delete('/users/me');
     await signOut();
     router.push("/signin");
   };

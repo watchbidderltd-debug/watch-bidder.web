@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Search, MapPin, Loader2 } from "lucide-react";
+import api from "@/lib/api";
 
 interface PostcodeResult {
   postcode: string;
@@ -44,16 +45,11 @@ export default function PostalCodeStep({ postalCode, onChange, onNext }: Props) 
     setLoading(true);
     setSearchError(false);
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/postcodes/search?q=${encodeURIComponent(q)}`,
-      );
-      if (res.ok) {
-        const data = (await res.json()) as PostcodeResult[];
-        setResults(data);
-        setDropdownOpen(data.length > 0);
-      } else {
-        setSearchError(true);
-      }
+      const { data } = await api.get<PostcodeResult[]>('/postcodes/search', {
+        params: { q },
+      });
+      setResults(data);
+      setDropdownOpen(data.length > 0);
     } catch {
       setSearchError(true);
       setResults([]);

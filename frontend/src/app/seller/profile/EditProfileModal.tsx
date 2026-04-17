@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { X, User, Phone, Mail, MapPin, Camera, Loader2 } from "lucide-react";
+import api from "@/lib/api";
 
 interface PostcodeResult {
   postcode: string;
@@ -105,16 +106,11 @@ export default function EditProfileModal({
     setLoading(true);
     setSearchError(false);
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/postcodes/search?q=${encodeURIComponent(q)}`,
-      );
-      if (res.ok) {
-        const data = (await res.json()) as PostcodeResult[];
-        setResults(data);
-        setDropdownOpen(data.length > 0);
-      } else {
-        setSearchError(true);
-      }
+      const { data } = await api.get<PostcodeResult[]>('/postcodes/search', {
+        params: { q },
+      });
+      setResults(data);
+      setDropdownOpen(data.length > 0);
     } catch {
       setSearchError(true);
       setResults([]);
@@ -148,18 +144,12 @@ export default function EditProfileModal({
 
     setSaving(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/users/me`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: [firstName, lastName].filter(Boolean).join(" "),
-          phone: phone || undefined,
-          postalCode: postalCode || undefined,
-          postalArea: undefined,
-        }),
+      await api.patch('/users/me', {
+        name: [firstName, lastName].filter(Boolean).join(" "),
+        phone: phone || undefined,
+        postalCode: postalCode || undefined,
+        postalArea: undefined,
       });
-      if (!res.ok) throw new Error("Failed to save");
       onSave({ firstName, lastName, phone, postalCode, postalArea: "" });
       onClose();
     } catch {

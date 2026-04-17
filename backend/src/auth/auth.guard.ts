@@ -22,7 +22,9 @@ export class AuthGuard implements CanActivate {
     }>();
 
     // Accept token from cookie (Better Auth default) or Authorization: Bearer
-    const cookieToken = req.cookies?.['better-auth.session_token'];
+    const cookieToken =
+      req.cookies?.['__Secure-better-auth.session_token'] ??
+      req.cookies?.['better-auth.session_token'];
     const bearerToken = req.headers?.['authorization']?.replace('Bearer ', '');
     const raw = cookieToken ?? bearerToken;
     if (!raw) {

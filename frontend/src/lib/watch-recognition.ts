@@ -1,3 +1,5 @@
+import api from './api';
+
 export interface WatchRecognitionResult {
   brand: string;
   model: string;
@@ -15,20 +17,15 @@ export async function recogniseWatch(
   const form = new FormData();
   files.forEach((f) => form.append('photos', f));
 
-  const res = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/watch-recognition`,
-    {
-      method: 'POST',
-      body: form,
-      credentials: 'include',
-    },
-  );
-
-  if (!res.ok) {
-    throw new Error(`Watch recognition failed: ${res.status}`);
+  try {
+    const { data } = await api.post<WatchRecognitionResult>(
+      '/watch-recognition',
+      form,
+    );
+    // backend doesn't return serial — default to empty string
+    return { ...data, serial: data.serial ?? '' };
+  } catch (err: unknown) {
+    const status = (err as { response?: { status?: number } }).response?.status;
+    throw new Error(`Watch recognition failed: ${status ?? 'network error'}`);
   }
-
-  const data = (await res.json()) as WatchRecognitionResult;
-  // backend doesn't return serial — default to empty string
-  return { ...data, serial: data.serial ?? '' };
 }
