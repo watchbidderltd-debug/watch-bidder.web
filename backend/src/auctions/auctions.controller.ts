@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
+  Param,
   Post,
   Req,
   UploadedFiles,
@@ -47,5 +49,16 @@ export class AuctionsController {
   @UseGuards(AuthGuard)
   async findMine(@Req() req: { user: { id: string } }) {
     return this.auctionsService.findMine(req.user.id);
+  }
+
+  @Get(':id')
+  @UseGuards(AuthGuard)
+  async findOne(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const auction = await this.auctionsService.findOne(id, req.user.id);
+    if (!auction) throw new NotFoundException('Auction not found');
+    return auction;
   }
 }

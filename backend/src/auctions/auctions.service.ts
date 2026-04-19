@@ -108,6 +108,17 @@ export class AuctionsService {
     }
   }
 
+  async findOne(id: string, sellerId: string) {
+    const [auction] = await this.db
+      .select()
+      .from(auctionsTable)
+      .where(
+        and(eq(auctionsTable.id, id), eq(auctionsTable.sellerId, sellerId)),
+      )
+      .limit(1);
+    return auction ?? null;
+  }
+
   async findMine(sellerId: string) {
     // lazily expire auctions whose endsAt has passed
     await this.db

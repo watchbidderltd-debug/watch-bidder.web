@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useSession } from "@/lib/auth-client";
 import { Plus, Gavel, LayoutGrid, Clock, Watch } from "lucide-react";
 
@@ -36,20 +37,21 @@ function getStatus(endsAt: string) {
   return { label: "LIVE", statusColor: "text-success", dotColor: "bg-success" };
 }
 
-function useTimer() {
-  const [, tick] = useState(0);
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
+  return now;
 }
 
 function FeaturedCard({ auction }: { auction: Auction }) {
-  useTimer();
+  const now = useNow();
   const status = getStatus(auction.endsAt);
   const timeProgress = Math.min(
     Math.max(
-      ((new Date(auction.endsAt).getTime() - Date.now()) /
+      ((new Date(auction.endsAt).getTime() - now) /
         (new Date(auction.endsAt).getTime() - new Date(auction.createdAt).getTime())) *
         100,
       0,
@@ -64,9 +66,9 @@ function FeaturedCard({ auction }: { auction: Auction }) {
       className="bg-white border border-neutral-8 p-4 md:p-6 flex flex-col md:flex-row gap-4 md:gap-6 hover:border-primary/30 hover:shadow-sm transition-all block"
     >
       {/* Watch image */}
-      <div className="w-full md:w-[200px] h-[180px] bg-neutral-9 shrink-0 flex items-center justify-center rounded overflow-hidden">
+      <div className="relative w-full md:w-50 h-45 bg-neutral-9 shrink-0 flex items-center justify-center rounded overflow-hidden">
         {photo ? (
-          <img src={photo} alt={`${auction.brand} ${auction.model}`} className="w-full h-full object-contain" />
+          <Image src={photo} alt={`${auction.brand} ${auction.model}`} fill className="object-contain" />
         ) : (
           <Watch className="w-16 h-16 text-neutral-6" />
         )}
@@ -132,7 +134,7 @@ function FeaturedCard({ auction }: { auction: Auction }) {
 }
 
 function SecondaryCard({ auction }: { auction: Auction }) {
-  useTimer();
+  useNow();
   const status = getStatus(auction.endsAt);
   const photo = auction.photos[0];
 
@@ -141,9 +143,9 @@ function SecondaryCard({ auction }: { auction: Auction }) {
       href={`/seller/listings/${auction.id}`}
       className="bg-white border border-neutral-8 p-5 hover:border-primary/30 hover:shadow-sm transition-all block group"
     >
-      <div className="w-full h-[140px] bg-neutral-9 flex items-center justify-center rounded mb-4 overflow-hidden">
+      <div className="relative w-full h-35 bg-neutral-9 flex items-center justify-center rounded mb-4 overflow-hidden">
         {photo ? (
-          <img src={photo} alt={`${auction.brand} ${auction.model}`} className="w-full h-full object-contain" />
+          <Image src={photo} alt={`${auction.brand} ${auction.model}`} fill className="object-contain" />
         ) : (
           <Watch className="w-10 h-10 text-neutral-5 group-hover:text-primary/40 transition-colors" />
         )}

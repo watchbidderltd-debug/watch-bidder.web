@@ -2,21 +2,18 @@ import Link from "next/link";
 import Image from "next/image";
 import { Plus, LayoutGrid } from "lucide-react";
 import { headers } from "next/headers";
+import axios from "axios";
 import AuctionDashboard from "./AuctionDashboard";
 
 async function getAuctions() {
   try {
     const hdrs = await headers();
     const cookie = hdrs.get("cookie") ?? "";
-    const res = await fetch(
+    const res = await axios.get(
       `${process.env.NEXT_PUBLIC_API_URL}/auctions/mine`,
-      {
-        headers: { cookie },
-        cache: "no-store",
-      },
+      { headers: { cookie } },
     );
-    if (!res.ok) return [];
-    return res.json();
+    return res.data;
   } catch {
     return [];
   }
