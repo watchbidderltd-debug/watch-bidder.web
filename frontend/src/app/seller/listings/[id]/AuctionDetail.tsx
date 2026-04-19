@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Watch } from "lucide-react";
+import { ArrowLeft, Watch, Loader2, AlertCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import api from "@/lib/api";
 
 interface Auction {
   id: string;
@@ -47,8 +49,11 @@ function boxPapers(hasBox: boolean, hasPapers: boolean) {
 }
 
 export default function AuctionDetail({ auction }: { auction: Auction }) {
+  const router = useRouter();
   const [selectedPhoto, setSelectedPhoto] = useState(0);
   const [, tick] = useState(0);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
@@ -58,6 +63,17 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   const timeLeft = formatTimeLeft(auction.endsAt);
   const watchName = `${auction.brand} ${auction.model}`;
   const isEnded = auction.status === "ended";
+  const isActive = auction.status === "active";
+
+  const handleClose = async () => {
+    setClosing(true);
+    try {
+      await api.patch(`/auctions/${auction.id}/close`);
+      router.push("/seller/dashboard");
+    } finally {
+      setClosing(false);
+    }
+  };
 
   const details = [
     { label: "Brand", value: auction.brand },
@@ -69,18 +85,58 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
     { label: "Box & Papers", value: boxPapers(auction.hasBox, auction.hasPapers) },
     {
       label: "Fulfilment",
-      value: [auction.fulfilmentShip && "Ship", auction.fulfilmentMeetup && "Meetup"]
-        .filter(Boolean)
-        .join(", ") || "—",
+      value:
+        [auction.fulfilmentShip && "Ship", auction.fulfilmentMeetup && "Meetup"]
+          .filter(Boolean)
+          .join(", ") || "—",
     },
     {
       label: "Dealer Reach",
-      value: auction.dealerRadiusMiles ? `Within ${auction.dealerRadiusMiles} miles` : "Nationwide",
+      value: auction.dealerRadiusMiles
+        ? `Within ${auction.dealerRadiusMiles} miles`
+        : "Nationwide",
     },
   ].filter(Boolean) as { label: string; value: string }[];
 
   return (
     <div>
+      {/* Confirmation modal */}
+      {showConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h2 className="text-lg font-semibold text-black mb-2">
+              Close this auction?
+            </h2>
+            <p className="text-sm text-neutral-4 mb-4">
+              This will permanently close the auction for{" "}
+              <span className="font-semibold text-black">{watchName}</span>. It
+              will no longer be visible to dealers and cannot be reopened.
+            </p>
+            <div className="flex items-start gap-3 bg-error/5 border border-error/20 rounded-lg px-4 py-3 mb-6">
+              <AlertCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
+              <p className="text-sm text-error">This action cannot be undone.</p>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowConfirm(false)}
+                disabled={closing}
+                className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleClose}
+                disabled={closing}
+                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-error rounded-lg hover:bg-error/90 transition-colors disabled:opacity-50"
+              >
+                {closing && <Loader2 className="w-4 h-4 animate-spin" />}
+                {closing ? "Closing..." : "Close Auction"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-6 md:mb-8">
         <div className="flex items-center gap-3">
@@ -94,17 +150,26 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
             {watchName}
           </h1>
         </div>
-        {isEnded && (
-          <span className="text-xs font-semibold text-neutral-5 border border-neutral-7 px-3 py-1.5 rounded-lg">
-            Ended
-          </span>
-        )}
-        {!isEnded && (
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
-            <span className="w-2 h-2 rounded-full bg-success" />
-            LIVE
-          </span>
-        )}
+        <div className="flex items-center gap-3">
+          {isActive && (
+            <button
+              onClick={() => setShowConfirm(true)}
+              className="text-xs font-semibold text-error border border-error/30 px-3 py-1.5 rounded-lg hover:bg-error/5 transition-colors"
+            >
+              Close Auction
+            </button>
+          )}
+          {isEnded ? (
+            <span className="text-xs font-semibold text-neutral-5 border border-neutral-7 px-3 py-1.5 rounded-lg">
+              Ended
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
+              <span className="w-2 h-2 rounded-full bg-success" />
+              LIVE
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Three-col layout */}

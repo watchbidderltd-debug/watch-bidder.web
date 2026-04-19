@@ -5,6 +5,7 @@ import {
   Get,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Req,
   UploadedFiles,
@@ -60,5 +61,16 @@ export class AuctionsController {
     const auction = await this.auctionsService.findOne(id, req.user.id);
     if (!auction) throw new NotFoundException('Auction not found');
     return auction;
+  }
+
+  @Patch(':id/close')
+  @UseGuards(AuthGuard)
+  async close(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const result = await this.auctionsService.close(id, req.user.id);
+    if (!result) throw new NotFoundException('Auction not found or already closed');
+    return result;
   }
 }

@@ -108,6 +108,21 @@ export class AuctionsService {
     }
   }
 
+  async close(id: string, sellerId: string) {
+    const [updated] = await this.db
+      .update(auctionsTable)
+      .set({ status: 'closed' })
+      .where(
+        and(
+          eq(auctionsTable.id, id),
+          eq(auctionsTable.sellerId, sellerId),
+          eq(auctionsTable.status, 'active'),
+        ),
+      )
+      .returning({ id: auctionsTable.id });
+    return updated ?? null;
+  }
+
   async findOne(id: string, sellerId: string) {
     const [auction] = await this.db
       .select()
