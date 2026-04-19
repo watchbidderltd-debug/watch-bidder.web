@@ -23,6 +23,7 @@ interface Auction {
   status: string;
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
+  dealerRadiusMiles: number | null;
 }
 
 function formatTimeLeft(endsAt: string) {
@@ -71,6 +72,10 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       value: [auction.fulfilmentShip && "Ship", auction.fulfilmentMeetup && "Meetup"]
         .filter(Boolean)
         .join(", ") || "—",
+    },
+    {
+      label: "Dealer Reach",
+      value: auction.dealerRadiusMiles ? `Within ${auction.dealerRadiusMiles} miles` : "Nationwide",
     },
   ].filter(Boolean) as { label: string; value: string }[];
 

@@ -44,6 +44,7 @@ export default function Step5Auction({
     duration,
     customDays,
     fulfilment,
+    dealerRadiusMiles,
     brand,
     model,
     reference,
@@ -51,6 +52,9 @@ export default function Step5Auction({
     aiValuationMin: min,
     aiValuationMax: max,
   } = formData;
+
+  const radiusValue = dealerRadiusMiles ?? 500;
+  const radiusLabel = dealerRadiusMiles === null ? "Nationwide" : `Within ${radiusValue} miles`;
 
   const selectedDurationLabel =
     duration === "custom"
@@ -206,6 +210,40 @@ export default function Step5Auction({
           )}
         </div>
 
+        {/* step5-auction__radius */}
+        <div className="step5-auction__radius mb-8">
+          <h3 className="text-base font-semibold text-black mb-1">
+            Dealer Reach
+          </h3>
+          <p className="text-sm text-neutral-4 mb-4">
+            Limit bids to dealers within a certain radius, or allow nationwide.
+          </p>
+
+          <div className="flex items-center gap-3 bg-white border border-neutral-8 rounded-lg px-4 py-2.5 max-w-xs">
+            <MapPin className="w-4 h-4 text-primary shrink-0" />
+            <div className="flex flex-col gap-1 flex-1 py-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-neutral-4">Radius</span>
+                <span className="text-xs font-bold text-primary whitespace-nowrap">
+                  {radiusLabel}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={5}
+                max={500}
+                step={5}
+                value={radiusValue}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  updateForm({ dealerRadiusMiles: v >= 500 ? null : v });
+                }}
+                className="w-full h-3 accent-primary cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* step5-auction__terms */}
         <div className="step5-auction__terms">
           <p className="text-sm font-semibold text-black mb-3">
@@ -293,6 +331,13 @@ export default function Step5Auction({
             <p className="font-semibold text-black text-sm">
               {selectedFulfilmentLabels}
             </p>
+          </div>
+
+          <div className="border-t border-neutral-8 pt-3">
+            <p className="text-[11px] text-neutral-5 uppercase tracking-wider mb-1">
+              Dealer Reach
+            </p>
+            <p className="font-semibold text-black text-sm">{radiusLabel}</p>
           </div>
         </div>
       </div>

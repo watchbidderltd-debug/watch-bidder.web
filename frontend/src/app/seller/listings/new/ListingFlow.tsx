@@ -49,6 +49,7 @@ export interface ListingFormData {
   duration: string;
   customDays: number;
   fulfilment: { ship: boolean; meetup: boolean };
+  dealerRadiusMiles: number | null;
 }
 
 const INITIAL_FORM: ListingFormData = {
@@ -65,6 +66,7 @@ const INITIAL_FORM: ListingFormData = {
   duration: "3d",
   customDays: 5,
   fulfilment: { ship: true, meetup: false },
+  dealerRadiusMiles: 500,
 };
 
 export default function ListingFlow() {
@@ -142,6 +144,9 @@ export default function ListingFlow() {
         form.append("accessories[papers]", String(formData.accessories.papers));
         form.append("fulfilment[ship]", String(formData.fulfilment.ship));
         form.append("fulfilment[meetup]", String(formData.fulfilment.meetup));
+        if (formData.dealerRadiusMiles !== null) {
+          form.append("dealerRadiusMiles", String(formData.dealerRadiusMiles));
+        }
         // Actual File objects (not object URLs)
         photoFiles.forEach((f) => form.append("photos", f));
 
