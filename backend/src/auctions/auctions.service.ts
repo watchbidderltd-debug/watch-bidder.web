@@ -4,7 +4,7 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { and, eq, isNull, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
@@ -106,6 +106,44 @@ export class AuctionsService {
       );
       throw new InternalServerErrorException('Failed to save auction');
     }
+  }
+
+  async findMine(sellerId: string) {
+    // lazily expire auctions whose endsAt has passed
+    await this.db
+      .update(auctionsTable)
+      .set({ status: 'ended' })
+      .where(
+        and(
+          eq(auctionsTable.sellerId, sellerId),
+          eq(auctionsTable.status, 'active'),
+          lt(auctionsTable.endsAt, new Date()),
+        ),
+      );
+
+    return this.db
+      .select({
+        id: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        serial: auctionsTable.serial,
+        condition: auctionsTable.condition,
+        endsAt: auctionsTable.endsAt,
+        createdAt: auctionsTable.createdAt,
+        photos: auctionsTable.photos,
+        aiValuationMin: auctionsTable.aiValuationMin,
+        aiValuationMax: auctionsTable.aiValuationMax,
+        status: auctionsTable.status,
+      })
+      .from(auctionsTable)
+      .where(
+        and(
+          eq(auctionsTable.sellerId, sellerId),
+          eq(auctionsTable.status, 'active'),
+        ),
+      )
+      .orderBy(asc(auctionsTable.endsAt));
   }
 
   async findForDealer(dealerId: string) {

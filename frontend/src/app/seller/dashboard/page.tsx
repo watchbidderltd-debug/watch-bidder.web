@@ -1,13 +1,30 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Plus, LayoutGrid } from "lucide-react";
+import { headers } from "next/headers";
+import AuctionDashboard from "./AuctionDashboard";
 
-// Hardcoded until listing structure is defined
-const listings: never[] = [];
+async function getAuctions() {
+  try {
+    const hdrs = await headers();
+    const cookie = hdrs.get("cookie") ?? "";
+    const res = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/auctions/mine`,
+      {
+        headers: { cookie },
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) return [];
+    return res.json();
+  } catch {
+    return [];
+  }
+}
+
 
 function EmptyState() {
   return (
-    // seller-dashboard-empty: shown when seller has no listings
     <>
       {/* seller-dashboard-empty__hero */}
       <div className="seller-dashboard-empty__hero text-center mb-10 md:mb-16">
@@ -39,10 +56,9 @@ function EmptyState() {
             { step: "02", title: "Receive bids", img: "/auction.svg" },
             { step: "03", title: "Get paid", img: "/money.svg" },
           ].map((card) => (
-            // seller-dashboard-empty__how-it-works-card
             <div
               key={card.step}
-              className="seller-dashboard-empty__how-it-works-card bg-white border border-neutral-6 h-[220px] sm:h-[256px] flex flex-col items-center justify-between py-6 px-6 text-center"
+              className="bg-white border border-neutral-6 h-55 sm:h-64 flex flex-col items-center justify-between py-6 px-6 text-center"
             >
               <span className="text-xs font-semibold text-primary bg-primary/10 px-3 py-1">
                 {card.step}
@@ -52,7 +68,7 @@ function EmptyState() {
                 alt={card.title}
                 width={100}
                 height={100}
-                className="w-[80px] h-[80px] sm:w-[100px] sm:h-[100px] object-contain"
+                className="w-20 h-20 sm:w-25 sm:h-25 object-contain"
               />
               <h3 className="text-lg font-semibold text-black">{card.title}</h3>
             </div>
@@ -79,12 +95,13 @@ function EmptyState() {
   );
 }
 
-export default function SellerDashboardPage() {
-  const hasListings = listings.length > 0;
+export default async function SellerDashboardPage() {
+  const auctions = await getAuctions();
 
-  return hasListings ? (
-    // Active state — to be built when listing structure is defined
-    <div />
+  const hasActive = auctions.some((a: { status: string }) => a.status === "active");
+
+  return hasActive ? (
+    <AuctionDashboard auctions={auctions} />
   ) : (
     <EmptyState />
   );

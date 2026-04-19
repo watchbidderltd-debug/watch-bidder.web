@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   Post,
   Req,
   UploadedFiles,
@@ -40,5 +41,11 @@ export class AuctionsController {
       throw new BadRequestException('At least one photo is required');
     }
     return this.auctionsService.create(dto, files, req.user.id);
+  }
+
+  @Get('mine')
+  @UseGuards(AuthGuard)
+  async findMine(@Req() req: { user: { id: string } }) {
+    return this.auctionsService.findMine(req.user.id);
   }
 }
