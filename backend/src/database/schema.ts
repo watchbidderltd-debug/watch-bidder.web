@@ -8,6 +8,7 @@ import {
   timestamp,
   jsonb,
   numeric,
+  index,
 } from 'drizzle-orm/pg-core';
 
 // Better Auth user table — camelCase column names match Better Auth's convention
@@ -17,6 +18,11 @@ export const userTable = pgTable('user', {
   phone: text('phone'),
   postalCode: text('postalCode'),
   postalArea: text('postalArea'),
+  // Dealer address from Google Places (nullable — populated via dealer profile)
+  addressFormatted: text('address_formatted'),
+  addressPlaceId: varchar('address_place_id', { length: 255 }),
+  addressLatitude: numeric('address_latitude', { precision: 9, scale: 6 }),
+  addressLongitude: numeric('address_longitude', { precision: 9, scale: 6 }),
 });
 
 // Better Auth session table — used by AuthGuard for session lookup
@@ -32,51 +38,65 @@ export const sessionTable = pgTable('session', {
   updatedAt: timestamp('updatedAt').notNull(),
 });
 
-export const auctionsTable = pgTable('auctions', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  sellerId: text('seller_id')
-    .notNull()
-    .references(() => userTable.id),
+export const auctionsTable = pgTable(
+  'auctions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sellerId: text('seller_id')
+      .notNull()
+      .references(() => userTable.id),
 
-  // Watch identity
-  brand: text('brand').notNull(),
-  model: text('model').notNull(),
-  reference: text('reference').notNull().default(''),
-  serial: text('serial').notNull().default(''),
-  year: text('year').notNull().default(''),
+    // Watch identity
+    brand: text('brand').notNull(),
+    model: text('model').notNull(),
+    reference: text('reference').notNull().default(''),
+    serial: text('serial').notNull().default(''),
+    year: text('year').notNull().default(''),
 
-  // Condition
-  condition: text('condition').notNull(),
-  hasBox: boolean('has_box').notNull().default(false),
-  hasPapers: boolean('has_papers').notNull().default(false),
-  description: text('description').notNull().default(''),
+    // Condition
+    condition: text('condition').notNull(),
+    hasBox: boolean('has_box').notNull().default(false),
+    hasPapers: boolean('has_papers').notNull().default(false),
+    description: text('description').notNull().default(''),
 
-  // Valuation
-  aiValuationMin: integer('ai_valuation_min').notNull(),
-  aiValuationMax: integer('ai_valuation_max').notNull(),
+    // Valuation
+    aiValuationMin: integer('ai_valuation_min').notNull(),
+    aiValuationMax: integer('ai_valuation_max').notNull(),
 
-  // Auction config
-  duration: text('duration').notNull(), // "1d"|"3d"|"7d"|"14d"|"custom"
-  customDays: integer('custom_days').notNull().default(0),
-  endsAt: timestamp('ends_at').notNull(),
+    // Auction config
+    duration: text('duration').notNull(), // "1d"|"3d"|"7d"|"14d"|"custom"
+    customDays: integer('custom_days').notNull().default(0),
+    endsAt: timestamp('ends_at').notNull(),
 
-  // Fulfilment
-  fulfilmentShip: boolean('fulfilment_ship').notNull().default(false),
-  fulfilmentMeetup: boolean('fulfilment_meetup').notNull().default(false),
+    // Fulfilment
+    fulfilmentShip: boolean('fulfilment_ship').notNull().default(false),
+    fulfilmentMeetup: boolean('fulfilment_meetup').notNull().default(false),
 
-  // Photos: array of S3 URLs
-  photos: jsonb('photos').notNull().$type<string[]>(),
+    // Photos: array of S3 URLs
+    photos: jsonb('photos').notNull().$type<string[]>(),
 
-  // Lifecycle
-  status: text('status').notNull().default('active'), // "active"|"ended"|"sold"
+    // Dealer distance filter (null = no limit)
+    dealerRadiusMiles: integer('dealer_radius_miles'),
+    sellerLatitude: numeric('seller_latitude', { precision: 9, scale: 6 }),
+    sellerLongitude: numeric('seller_longitude', { precision: 9, scale: 6 }),
 
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
+    // Lifecycle
+    status: text('status').notNull().default('active'), // "active"|"ended"|"sold"
+
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('auctions_seller_location_idx').on(
+      t.sellerLatitude,
+      t.sellerLongitude,
+    ),
+  ],
+);
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {
   postcode: varchar('postcode', { length: 8 }).primaryKey(), // "SW1A1AA"
-  postcodeDisplay: varchar('postcode_display', { length: 8 }).notNull(),  // "SW1A 1AA"
+  postcodeDisplay: varchar('postcode_display', { length: 8 }).notNull(), // "SW1A 1AA"
   latitude: numeric('latitude', { precision: 9, scale: 6 }).notNull(),
   longitude: numeric('longitude', { precision: 9, scale: 6 }).notNull(),
   status: varchar('status', { length: 12 }).notNull().default('live'), // "live"|"terminated"
@@ -86,10 +106,10 @@ export const ukPostcodesTable = pgTable('uk_postcodes', {
 // Single-row table (id=1) tracking ONSPD import state
 export const onspdMetaTable = pgTable('onspd_meta', {
   id: integer('id').primaryKey().default(1),
-  release: varchar('release', { length: 10 }),          // "2026-05" — last successful
-  importedAt: timestamp('imported_at'),                  // last successful import
-  rowCount: integer('row_count'),                        // rows from last successful import
-  lastRunAt: timestamp('last_run_at'),                   // last attempt
+  release: varchar('release', { length: 10 }), // "2026-05" — last successful
+  importedAt: timestamp('imported_at'), // last successful import
+  rowCount: integer('row_count'), // rows from last successful import
+  lastRunAt: timestamp('last_run_at'), // last attempt
   lastRunStatus: varchar('last_run_status', { length: 10 }), // "success"|"failed"
-  lastRunError: text('last_run_error'),                  // error message if failed
+  lastRunError: text('last_run_error'), // error message if failed
 });

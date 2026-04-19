@@ -1,12 +1,15 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { and, eq, isNull, isNotNull, or, sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
-import { auctionsTable } from '../database/schema';
+import { PostcodesService } from '../postcodes/postcodes.service';
+import { auctionsTable, userTable } from '../database/schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
 
 @Injectable()
@@ -14,6 +17,7 @@ export class AuctionsService {
   constructor(
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private s3: S3Service,
+    private postcodes: PostcodesService,
   ) {}
 
   async create(
@@ -26,17 +30,45 @@ export class AuctionsService {
     try {
       photoUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
     } catch {
-      // S3Service already logged + threw InternalServerErrorException
       throw new InternalServerErrorException('Photo upload failed');
     }
 
-    // 2. Compute endsAt from duration string or customDays
+    // 2. Resolve seller postcode → lat/lng snapshot
+    const [seller] = await this.db
+      .select({ postalCode: userTable.postalCode })
+      .from(userTable)
+      .where(eq(userTable.id, sellerId))
+      .limit(1);
+
+    let sellerLatitude: string | null = null;
+    let sellerLongitude: string | null = null;
+
+    if (dto.dealerRadiusMiles != null) {
+      if (!seller?.postalCode) {
+        throw new BadRequestException(
+          'A valid postcode is required to set a dealer radius.',
+        );
+      }
+      const coords = await this.postcodes.getPostcodeCoordinates(
+        seller.postalCode,
+      );
+      if (!coords) {
+        throw new BadRequestException(
+          `Postcode ${seller.postalCode} is unknown or terminated — ` +
+            'update your postcode before setting a radius filter.',
+        );
+      }
+      sellerLatitude = String(coords.lat);
+      sellerLongitude = String(coords.lng);
+    }
+
+    // 3. Compute endsAt from duration string or customDays
     const durationDays =
-      dto.duration === 'custom' ? dto.customDays : parseInt(dto.duration); // "3d" → 3
+      dto.duration === 'custom' ? dto.customDays : parseInt(dto.duration);
     const endsAt = new Date();
     endsAt.setDate(endsAt.getDate() + durationDays);
 
-    // 3. Insert auction row
+    // 4. Insert auction row
     try {
       const [auction] = await this.db
         .insert(auctionsTable)
@@ -59,13 +91,14 @@ export class AuctionsService {
           fulfilmentShip: dto.fulfilment.ship,
           fulfilmentMeetup: dto.fulfilment.meetup,
           photos: photoUrls,
+          dealerRadiusMiles: dto.dealerRadiusMiles ?? null,
+          sellerLatitude,
+          sellerLongitude,
         })
         .returning();
 
       return { id: auction.id, status: auction.status, endsAt: auction.endsAt };
     } catch (err) {
-      // S3 objects are orphaned if DB insert fails — log keys for manual cleanup.
-      // TODO: add S3 cleanup job or lifecycle policy for production.
       console.error(
         '[AuctionsService] DB insert failed, orphaned S3 keys:',
         photoUrls,
@@ -73,5 +106,62 @@ export class AuctionsService {
       );
       throw new InternalServerErrorException('Failed to save auction');
     }
+  }
+
+  async findForDealer(dealerId: string) {
+    const [dealer] = await this.db
+      .select({
+        lat: userTable.addressLatitude,
+        lng: userTable.addressLongitude,
+      })
+      .from(userTable)
+      .where(eq(userTable.id, dealerId))
+      .limit(1);
+
+    if (!dealer?.lat || !dealer?.lng) {
+      throw new BadRequestException(
+        'Dealer address not set. Complete your profile before browsing auctions.',
+      );
+    }
+
+    const dealerLat = parseFloat(dealer.lat);
+    const dealerLng = parseFloat(dealer.lng);
+    // lng degree length at dealer latitude — constant for this query
+    const lngDegreeMiles =
+      Math.abs(Math.cos((dealerLat * Math.PI) / 180)) * 69.0;
+
+    return this.db
+      .select()
+      .from(auctionsTable)
+      .where(
+        and(
+          eq(auctionsTable.status, 'active'),
+          or(
+            isNull(auctionsTable.dealerRadiusMiles),
+            and(
+              isNotNull(auctionsTable.sellerLatitude),
+              isNotNull(auctionsTable.sellerLongitude),
+              // Bounding box pre-filter — cheap arithmetic before expensive trig
+              sql`CAST(${auctionsTable.sellerLatitude} AS FLOAT)
+                BETWEEN ${dealerLat} - CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / 69.0
+                    AND ${dealerLat} + CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / 69.0`,
+              sql`CAST(${auctionsTable.sellerLongitude} AS FLOAT)
+                BETWEEN ${dealerLng} - CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / ${lngDegreeMiles}
+                    AND ${dealerLng} + CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / ${lngDegreeMiles}`,
+              // Exact Haversine — runs only on bounding box survivors
+              sql`3959.0 * 2.0 * ASIN(SQRT(
+                POWER(SIN(RADIANS(
+                  (CAST(${auctionsTable.sellerLatitude} AS FLOAT) - ${dealerLat}) / 2.0
+                )), 2) +
+                COS(RADIANS(${dealerLat})) *
+                COS(RADIANS(CAST(${auctionsTable.sellerLatitude} AS FLOAT))) *
+                POWER(SIN(RADIANS(
+                  (CAST(${auctionsTable.sellerLongitude} AS FLOAT) - ${dealerLng}) / 2.0
+                )), 2)
+              )) <= CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT)`,
+            ),
+          ),
+        ),
+      );
   }
 }

@@ -1,0 +1,1 @@
+CREATE INDEX "auctions_seller_location_idx" ON "auctions" USING btree ("seller_latitude","seller_longitude");

@@ -2,8 +2,10 @@ import { Type, Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   Min,
   ValidateNested,
@@ -81,4 +83,10 @@ export class CreateAuctionDto {
   @ValidateNested()
   @Type(() => FulfilmentDto)
   fulfilment: FulfilmentDto;
+
+  @IsInt()
+  @IsPositive()
+  @IsOptional()
+  @Transform(({ value }) => (value !== undefined ? Number(value) : undefined))
+  dealerRadiusMiles?: number;
 }
