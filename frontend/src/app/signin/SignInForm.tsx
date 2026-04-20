@@ -159,9 +159,9 @@ export default function SignInForm() {
 
             {/* signin-form-card__forgot-link */}
             <div className="signin-form-card__forgot-link text-right">
-              <span className="text-sm font-medium text-primary cursor-pointer hover:underline">
+              <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
                 Forgot your password?
-              </span>
+              </Link>
             </div>
 
             {/* signin-form-card__server-error */}

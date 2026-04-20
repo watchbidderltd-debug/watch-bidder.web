@@ -1,6 +1,17 @@
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins";
 import { Pool } from "pg";
+import nodemailer from "nodemailer";
+
+const transporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST,
+  port: Number(process.env.SMTP_PORT ?? 587),
+  secure: process.env.SMTP_SECURE === "true",
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
+});
 
 export const auth = betterAuth({
   database: new Pool({
@@ -12,6 +23,20 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
+    resetPasswordTokenExpiresIn: 3600, // 1 hour (in seconds)
+    sendResetPassword: async ({ user, url }) => {
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM ?? "noreply@luvore.com",
+        to: user.email,
+        subject: "Reset your Luvore password",
+        html: `
+          <p>Hi ${user.name ?? user.email},</p>
+          <p>Click the link below to reset your password. It expires in 1 hour.</p>
+          <p><a href="${url}">Reset password</a></p>
+          <p>If you didn't request this, ignore this email.</p>
+        `,
+      });
+    },
   },
   plugins: [admin()],
   user: {

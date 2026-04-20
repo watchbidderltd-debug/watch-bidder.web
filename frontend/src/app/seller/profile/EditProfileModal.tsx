@@ -29,6 +29,7 @@ function Field({
   type = "text",
   readOnly = false,
   error,
+  autoComplete,
 }: {
   label: string;
   icon: React.ReactNode;
@@ -38,6 +39,7 @@ function Field({
   type?: string;
   readOnly?: boolean;
   error?: string;
+  autoComplete?: string;
 }) {
   return (
     <div className="flex flex-col gap-2 flex-1">
@@ -49,6 +51,7 @@ function Field({
         <span className="text-neutral-2 opacity-40 shrink-0">{icon}</span>
         <input
           type={type}
+          autoComplete={autoComplete}
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
           placeholder={placeholder}
@@ -195,7 +198,7 @@ export default function EditProfileModal({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3">
-              <Field label="Phone number" icon={<Phone className="w-5 h-5" />} value={phone} onChange={setPhone} placeholder="Phone number" error={phoneError} type="tel" />
+              <Field label="Phone number" icon={<Phone className="w-5 h-5" />} value={phone} onChange={setPhone} placeholder="07123 456789" error={phoneError} type="tel" autoComplete="tel-national" />
               <Field label="Email Address" icon={<Mail className="w-5 h-5" />} value={initialEmail} placeholder="Email" readOnly />
             </div>
 
