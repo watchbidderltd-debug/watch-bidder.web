@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, Watch, Loader2, AlertCircle } from "lucide-react";
+import { ArrowLeft, Watch, Loader2, MapPin, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 
@@ -28,42 +29,69 @@ interface Auction {
   dealerRadiusMiles: number | null;
 }
 
-function formatTimeLeft(endsAt: string) {
-  const diff = new Date(endsAt).getTime() - Date.now();
-  if (diff <= 0) return { days: "00", hours: "00", mins: "00" };
-  const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
-  const m = Math.floor((diff / (1000 * 60)) % 60);
+interface Bid {
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  distanceMiles: number | null;
+}
+
+function timeAgo(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+function formatTimeLeft(endsAt: string, now: number) {
+  const diff = new Date(endsAt).getTime() - now;
+  if (diff <= 0) return { days: "00", hrs: "00", min: "00", sec: "00" };
   return {
-    days: String(d).padStart(2, "0"),
-    hours: String(h).padStart(2, "0"),
-    mins: String(m).padStart(2, "0"),
+    days: String(Math.floor(diff / (1000 * 60 * 60 * 24))).padStart(2, "0"),
+    hrs: String(Math.floor((diff / (1000 * 60 * 60)) % 24)).padStart(2, "0"),
+    min: String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, "0"),
+    sec: String(Math.floor((diff / 1000) % 60)).padStart(2, "0"),
   };
 }
 
-function boxPapers(hasBox: boolean, hasPapers: boolean) {
-  if (hasBox && hasPapers) return "Yes (Both)";
-  if (hasBox) return "Box Only";
-  if (hasPapers) return "Papers Only";
-  return "None";
+function accessoryTags(hasBox: boolean, hasPapers: boolean) {
+  const tags = [];
+  if (hasBox) tags.push("Box");
+  if (hasPapers) tags.push("Papers");
+  return tags;
 }
 
 export default function AuctionDetail({ auction }: { auction: Auction }) {
   const router = useRouter();
   const [selectedPhoto, setSelectedPhoto] = useState(0);
-  const [, tick] = useState(0);
+  const [now, setNow] = useState(Date.now());
   const [showConfirm, setShowConfirm] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [radiusMiles, setRadiusMiles] = useState(100);
+  const [bids, setBids] = useState<Bid[]>([]);
 
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
 
-  const timeLeft = formatTimeLeft(auction.endsAt);
+  useEffect(() => {
+    api
+      .get<Bid[]>(`/auctions/${auction.id}/bids`)
+      .then((res) => setBids(res.data))
+      .catch(() => {});
+  }, [auction.id]);
+
+  const timeLeft = formatTimeLeft(auction.endsAt, now);
   const watchName = `${auction.brand} ${auction.model}`;
   const isEnded = auction.status === "ended";
   const isActive = auction.status === "active";
+  const isClosed = auction.status === "closed";
 
   const handleClose = async () => {
     setClosing(true);
@@ -75,14 +103,15 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
     }
   };
 
+  const tags = accessoryTags(auction.hasBox, auction.hasPapers);
+
   const details = [
     { label: "Brand", value: auction.brand },
     { label: "Model", value: auction.model },
-    auction.reference && { label: "Ref. Number", value: auction.reference },
+    auction.reference && { label: "Reference", value: auction.reference },
     auction.serial && { label: "Serial", value: auction.serial },
     auction.year && { label: "Year", value: auction.year },
-    { label: "Condition", value: auction.condition },
-    { label: "Box & Papers", value: boxPapers(auction.hasBox, auction.hasPapers) },
+    { label: "Condition", value: auction.condition?.toUpperCase() },
     {
       label: "Fulfilment",
       value:
@@ -113,8 +142,14 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
               will no longer be visible to dealers and cannot be reopened.
             </p>
             <div className="flex items-start gap-3 bg-error/5 border border-error/20 rounded-lg px-4 py-3 mb-6">
-              <AlertCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
-              <p className="text-sm text-error">This action cannot be undone.</p>
+              <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
+              <div className="text-sm text-neutral-3">
+                <p className="mb-2">Closing this auction will:</p>
+                <ul className="list-disc list-inside text-neutral-4 space-y-1">
+                  <li>Notify all bidders that the auction has been cancelled</li>
+                  <li>Remove the listing from the marketplace</li>
+                </ul>
+              </div>
             </div>
             <div className="flex gap-3 justify-end">
               <button
@@ -122,7 +157,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                 disabled={closing}
                 className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
               >
-                Cancel
+                Keep Auction Open
               </button>
               <button
                 onClick={handleClose}
@@ -130,7 +165,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                 className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-error rounded-lg hover:bg-error/90 transition-colors disabled:opacity-50"
               >
                 {closing && <Loader2 className="w-4 h-4 animate-spin" />}
-                {closing ? "Closing..." : "Close Auction"}
+                {closing ? "Closing..." : "Close Auction Permanently"}
               </button>
             </div>
           </div>
@@ -159,124 +194,329 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
               Close Auction
             </button>
           )}
-          {isEnded ? (
-            <span className="text-xs font-semibold text-neutral-5 border border-neutral-7 px-3 py-1.5 rounded-lg">
-              Ended
-            </span>
-          ) : (
+          {isActive && (
             <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
               <span className="w-2 h-2 rounded-full bg-success" />
               LIVE
             </span>
           )}
+          {(isEnded || isClosed) && (
+            <span className="text-xs font-semibold text-neutral-5 border border-neutral-7 px-3 py-1.5 rounded-lg">
+              {isEnded ? "Ended" : "Closed"}
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Three-col layout */}
-      <div className="flex flex-col lg:flex-row gap-6 mb-8">
-        {/* Photos */}
-        <div className="w-full lg:flex-1">
-          <div className="w-full aspect-square bg-neutral-8 rounded-xl overflow-hidden flex items-center justify-center mb-3">
-            {auction.photos[selectedPhoto] ? (
-              <img
-                src={auction.photos[selectedPhoto]}
-                alt={watchName}
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <Watch className="w-16 h-16 text-neutral-5" />
-            )}
-          </div>
-          {auction.photos.length > 1 && (
+      {/* Main grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 mb-6 md:mb-8">
+
+        {/* Left column */}
+        <div className="flex flex-col gap-6">
+
+          {/* Photo gallery */}
+          <div>
+            <div className="relative w-full aspect-video bg-neutral-8 rounded-lg overflow-hidden mb-3">
+              {auction.photos[selectedPhoto] ? (
+                <Image
+                  src={auction.photos[selectedPhoto]}
+                  alt={watchName}
+                  fill
+                  className="object-contain"
+                />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Watch className="w-16 h-16 text-neutral-5" />
+                </div>
+              )}
+            </div>
             <div className="grid grid-cols-4 gap-2">
-              {auction.photos.slice(0, 4).map((photo, i) => (
-                <button
-                  key={i}
-                  onClick={() => setSelectedPhoto(i)}
-                  className={`aspect-square bg-neutral-8 rounded-lg overflow-hidden border-2 transition-colors ${
-                    i === selectedPhoto ? "border-primary" : "border-transparent"
-                  }`}
+              {auction.photos.length > 0
+                ? auction.photos.slice(0, 4).map((photo, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setSelectedPhoto(i)}
+                      className={`relative aspect-3/2 bg-neutral-8 rounded-lg overflow-hidden border-2 transition-colors ${
+                        i === selectedPhoto
+                          ? "border-primary"
+                          : "border-transparent"
+                      }`}
+                    >
+                      <Image
+                        src={photo}
+                        alt=""
+                        fill
+                        className="object-contain"
+                      />
+                    </button>
+                  ))
+                : [0, 1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className={`aspect-3/2 bg-neutral-8 rounded-lg flex items-center justify-center border-2 ${
+                        i === 0 ? "border-primary" : "border-transparent"
+                      }`}
+                    >
+                      <Watch className="w-5 h-5 text-neutral-5" />
+                    </div>
+                  ))}
+            </div>
+          </div>
+
+          {/* Watch details */}
+          <div className="bg-white border border-neutral-8 p-5">
+            <h2 className="text-base font-semibold text-black mb-3">
+              Watch Details
+            </h2>
+            <div className="grid grid-cols-2 gap-x-8 gap-y-0">
+              {details.map(({ label, value }) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between py-2.5 border-b border-neutral-8"
                 >
-                  <img src={photo} alt="" className="w-full h-full object-contain" />
-                </button>
+                  <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
+                    {label}
+                  </span>
+                  <span className="text-sm font-medium text-black">{value}</span>
+                </div>
               ))}
+              <div className="flex items-center justify-between py-2.5 border-b border-neutral-8">
+                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
+                  Included
+                </span>
+                {tags.length > 0 ? (
+                  <div className="flex flex-wrap gap-1 justify-end">
+                    {tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-sm font-medium text-black">
+                    Watch Only
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Seller notes */}
+          {auction.description && (
+            <div className="bg-white border border-neutral-8 p-5">
+              <h2 className="text-base font-semibold text-black mb-3">
+                Seller Notes
+              </h2>
+              <p className="text-sm text-neutral-3 leading-relaxed">
+                {auction.description}
+              </p>
             </div>
           )}
         </div>
 
-        {/* Watch details */}
-        <div className="w-full lg:flex-1">
-          <h2 className="text-lg font-semibold text-black mb-5">Watch Details</h2>
-          <div className="flex flex-col">
-            {details.map((d, i) => (
-              <div
-                key={d.label}
-                className={`flex justify-between py-3 ${
-                  i !== details.length - 1 ? "border-b border-neutral-8" : ""
-                }`}
-              >
-                <span className="text-sm text-neutral-5">{d.label}</span>
-                <span className="text-sm font-semibold text-black">{d.value}</span>
+        {/* Right: sticky info card */}
+        <div className="lg:self-start lg:sticky lg:top-24">
+          <div className="bg-white border border-neutral-8 p-5">
+            <h2 className="text-base font-semibold text-black mb-4">
+              Auction Info
+            </h2>
+
+            {/* Countdown */}
+            <div className="mb-4">
+              <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium block mb-2">
+                {isEnded || isClosed ? "Ended" : "Time Left"}
+              </span>
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { value: timeLeft.days, label: "Days" },
+                  { value: timeLeft.hrs, label: "Hrs" },
+                  { value: timeLeft.min, label: "Min" },
+                  { value: timeLeft.sec, label: "Sec" },
+                ].map((t) => (
+                  <div
+                    key={t.label}
+                    className="bg-neutral-9 border border-neutral-8 rounded-lg py-2 text-center"
+                  >
+                    <span className="block text-lg font-bold text-black">
+                      {t.value}
+                    </span>
+                    <span className="text-[10px] text-neutral-4 uppercase">
+                      {t.label}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Auction info */}
-        <div className="w-full lg:w-[320px] lg:shrink-0 bg-white border border-neutral-7 rounded-xl p-5 md:p-6">
-          <h2 className="text-base font-semibold text-black mb-5">Auction Info</h2>
-
-          {/* Countdown */}
-          <div className="mb-5">
-            <p className="text-xs text-neutral-5 uppercase tracking-wide mb-3">
-              {isEnded ? "Ended" : "Time Left"}
-            </p>
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { value: timeLeft.days, label: "Days" },
-                { value: timeLeft.hours, label: "Hours" },
-                { value: timeLeft.mins, label: "Mins" },
-              ].map((t) => (
-                <div key={t.label} className="bg-neutral-9 rounded-lg py-3 text-center">
-                  <p className="text-xl font-bold text-black">{t.value}</p>
-                  <p className="text-[10px] text-neutral-5 uppercase">{t.label}</p>
-                </div>
-              ))}
             </div>
-          </div>
 
-          {/* Estimated value */}
-          <div className="border-t border-neutral-8 pt-4 mb-4">
-            <p className="text-[11px] text-neutral-5 uppercase tracking-wider mb-1">
-              Estimated Value
-            </p>
-            <p className="text-lg font-bold text-black">
-              £{auction.aiValuationMin.toLocaleString()} —{" "}
-              £{auction.aiValuationMax.toLocaleString()}
-            </p>
-          </div>
+            {/* Estimate */}
+            <div className="py-3 border-y border-neutral-8">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
+                  Estimate
+                </span>
+                <span className="text-sm font-bold text-black">
+                  £{auction.aiValuationMin.toLocaleString()} –{" "}
+                  £{auction.aiValuationMax.toLocaleString()}
+                </span>
+              </div>
+            </div>
 
-          <div>
-            <p className="text-[11px] text-neutral-5 uppercase tracking-wider mb-0.5">
-              Total Bids
-            </p>
-            <p className="text-base font-bold text-black">0</p>
+            {/* Total Bids */}
+            <div className="py-3 border-b border-neutral-8">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
+                  Total Bids
+                </span>
+                <span className="text-sm font-bold text-black">{bids.length}</span>
+              </div>
+            </div>
+
+            {/* Highest Bid */}
+            <div className="py-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
+                  Highest Bid
+                </span>
+                <span className="text-sm font-bold text-black">
+                  {bids.length > 0
+                    ? `£${Math.max(...bids.map((b) => b.amount)).toLocaleString()}`
+                    : "—"}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Description */}
-      {auction.description && (
-        <div className="bg-white border border-neutral-7 rounded-xl p-4 md:p-6 mb-6">
-          <h2 className="text-base font-semibold text-black mb-3">Seller Notes</h2>
-          <p className="text-sm text-neutral-4 leading-relaxed">{auction.description}</p>
+      {/* Ended banner */}
+      {isEnded && (
+        <div className="bg-accent-orange/10 border border-accent-orange/30 rounded-xl p-5 mb-6 text-center">
+          <p className="text-lg font-semibold text-black mb-1">
+            Auction has ended
+          </p>
+          <p className="text-sm text-neutral-4 mb-4">
+            Review the top bids below. Accept one to start a transaction, or
+            decline all.
+          </p>
+          <button
+            onClick={() => router.push("/seller/dashboard")}
+            className="text-sm font-semibold text-neutral-4 hover:text-black transition-colors"
+          >
+            Decline All Bids & Return to Dashboard
+          </button>
         </div>
       )}
 
-      {/* Bids placeholder */}
+      {/* Closed banner */}
+      {isClosed && (
+        <div className="bg-neutral-8 border border-neutral-7 rounded-xl p-5 mb-6 text-center">
+          <p className="text-base font-semibold text-neutral-3 mb-1">
+            Auction closed
+          </p>
+          <p className="text-sm text-neutral-5">
+            This listing has been closed and is no longer visible to dealers.
+          </p>
+        </div>
+      )}
+
+      {/* Bids section */}
       <div>
-        <h2 className="text-lg font-semibold text-black mb-4">Bids</h2>
-        <p className="text-sm text-neutral-4">No bids yet.</p>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+          <h2 className="text-lg font-semibold text-black">Top Bids</h2>
+
+          {/* Radius filter */}
+          <div className="flex items-center gap-3 bg-white border border-neutral-8 rounded-lg px-4 py-2.5 w-full sm:w-70 shrink-0">
+            <MapPin className="w-4 h-4 text-primary shrink-0" />
+            <div className="flex flex-col gap-1 flex-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-neutral-4">
+                  Radius
+                </span>
+                <span className="text-xs font-bold text-primary w-20 text-right">
+                  {radiusMiles >= 500 ? "Nationwide" : `${radiusMiles} mi`}
+                </span>
+              </div>
+              <input
+                type="range"
+                min="5"
+                max="500"
+                step="5"
+                value={radiusMiles}
+                onChange={(e) => setRadiusMiles(Number(e.target.value))}
+                className="w-full h-1.5 accent-primary cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+
+        {(() => {
+          const visible = bids.filter(
+            (b) =>
+              radiusMiles >= 500 ||
+              b.distanceMiles === null ||
+              b.distanceMiles <= radiusMiles,
+          );
+          const hidden = bids.length - visible.length;
+
+          if (bids.length === 0) {
+            return <p className="text-sm text-neutral-4">No bids yet.</p>;
+          }
+
+          return (
+            <div className="flex flex-col gap-3">
+              {visible.map((bid, i) => (
+                <div
+                  key={bid.id}
+                  className="bg-white border border-neutral-8 px-4 md:px-6 py-4"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-9 h-9 rounded-full bg-neutral-9 flex items-center justify-center text-sm font-bold text-neutral-3 shrink-0">
+                      {i + 1}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-lg font-bold text-black">
+                        £{bid.amount.toLocaleString()}
+                      </p>
+                      <div className="flex items-center gap-3 mt-0.5">
+                        {bid.distanceMiles !== null && (
+                          <span className="flex items-center gap-1 text-xs text-neutral-5">
+                            <MapPin className="w-3 h-3" />
+                            ~{bid.distanceMiles} miles away
+                          </span>
+                        )}
+                        <span className="text-xs text-neutral-5">
+                          {timeAgo(bid.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {hidden > 0 && (
+                <div className="bg-primary/5 border border-primary/20 rounded-xl px-4 md:px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-black">
+                      {hidden} bid{hidden > 1 ? "s" : ""} outside your radius
+                    </p>
+                    <p className="text-xs text-neutral-4 mt-0.5">
+                      Expand to see all bids
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setRadiusMiles(500)}
+                    className="text-sm font-semibold text-primary border border-primary rounded-lg px-4 py-2 hover:bg-primary/5 transition-colors whitespace-nowrap"
+                  >
+                    Show Nationwide
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

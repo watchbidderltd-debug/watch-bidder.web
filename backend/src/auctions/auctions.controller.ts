@@ -63,6 +63,17 @@ export class AuctionsController {
     return auction;
   }
 
+  @Get(':id/bids')
+  @UseGuards(AuthGuard)
+  async getBids(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const bids = await this.auctionsService.getBids(id, req.user.id);
+    if (!bids) throw new NotFoundException('Auction not found');
+    return bids;
+  }
+
   @Patch(':id/close')
   @UseGuards(AuthGuard)
   async close(

@@ -4,12 +4,22 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { and, asc, eq, isNull, isNotNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNull,
+  isNotNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import { PostcodesService } from '../postcodes/postcodes.service';
-import { auctionsTable, userTable } from '../database/schema';
+import { auctionsTable, bidsTable, userTable } from '../database/schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
 
 @Injectable()
@@ -170,6 +180,75 @@ export class AuctionsService {
         ),
       )
       .orderBy(asc(auctionsTable.endsAt));
+  }
+
+  async getBids(auctionId: string, sellerId: string) {
+    // Verify ownership and get seller coords
+    const [auction] = await this.db
+      .select({
+        id: auctionsTable.id,
+        sellerLat: auctionsTable.sellerLatitude,
+        sellerLng: auctionsTable.sellerLongitude,
+      })
+      .from(auctionsTable)
+      .where(
+        and(
+          eq(auctionsTable.id, auctionId),
+          eq(auctionsTable.sellerId, sellerId),
+        ),
+      )
+      .limit(1);
+
+    if (!auction) return null;
+
+    const rows = await this.db
+      .select({
+        id: bidsTable.id,
+        amount: bidsTable.amount,
+        status: bidsTable.status,
+        createdAt: bidsTable.createdAt,
+        dealerLat: userTable.addressLatitude,
+        dealerLng: userTable.addressLongitude,
+      })
+      .from(bidsTable)
+      .innerJoin(userTable, eq(bidsTable.dealerId, userTable.id))
+      .where(eq(bidsTable.auctionId, auctionId))
+      .orderBy(desc(bidsTable.amount));
+
+    const sellerLat = auction.sellerLat ? parseFloat(auction.sellerLat) : null;
+    const sellerLng = auction.sellerLng ? parseFloat(auction.sellerLng) : null;
+
+    return rows.map((row) => {
+      let distanceMiles: number | null = null;
+      if (
+        sellerLat !== null &&
+        sellerLng !== null &&
+        row.dealerLat &&
+        row.dealerLng
+      ) {
+        const dLat = parseFloat(row.dealerLat);
+        const dLng = parseFloat(row.dealerLng);
+        const R = 3959; // earth radius in miles
+        const lat1 = (sellerLat * Math.PI) / 180;
+        const lat2 = (dLat * Math.PI) / 180;
+        const dLatR = ((dLat - sellerLat) * Math.PI) / 180;
+        const dLngR = ((dLng - sellerLng) * Math.PI) / 180;
+        const a =
+          Math.sin(dLatR / 2) ** 2 +
+          Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLngR / 2) ** 2;
+        distanceMiles = Math.round(
+          R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)),
+        );
+      }
+
+      return {
+        id: row.id,
+        amount: row.amount,
+        status: row.status,
+        createdAt: row.createdAt,
+        distanceMiles,
+      };
+    });
   }
 
   async findForDealer(dealerId: string) {
