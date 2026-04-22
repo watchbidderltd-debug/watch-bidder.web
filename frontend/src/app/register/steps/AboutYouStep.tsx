@@ -122,7 +122,7 @@ export default function AboutYouStep({ fullName, email, phone, onChange, onNext 
       <button
         onClick={handleContinue}
         disabled={checking}
-        className="about-you-step__continue-btn mt-2 w-full rounded-lg bg-primary py-3.5 text-base font-medium text-white hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+        className="about-you-step__continue-btn mt-2 w-full rounded-lg bg-primary py-3.5 text-base font-medium text-white hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       >
         {checking ? "Checking…" : "Continue"}
       </button>

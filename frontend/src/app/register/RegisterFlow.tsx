@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState } from 'react';
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import AccountTypeStep from "./steps/AccountTypeStep";
@@ -8,6 +8,8 @@ import AboutYouStep from "./steps/AboutYouStep";
 import PasswordStep from "./steps/PasswordStep";
 import PostalCodeStep from "./steps/PostalCodeStep";
 import ConfirmationStep from "./steps/ConfirmationStep";
+import DealerAddressStep from './steps/DealerAddressStep';
+import DealerReviewStep from './steps/DealerReviewStep';
 
 type AccountType = "seller" | "dealer" | "";
 
@@ -21,36 +23,57 @@ const SELLER_STEPS = [
 
 const DEALER_STEPS = [
   { title: "Account Type", subtitle: "Choose how you'd like to use Luvore" },
-  { title: "About You", subtitle: "Your name and contact details" },
-  { title: "Set Password", subtitle: "Secure your account" },
-  { title: "Business Details", subtitle: "Verify your dealership" },
-  { title: "Confirmation", subtitle: "Review and complete registration" },
+  { title: 'About You', subtitle: 'Your name and contact details' },
+  {
+    title: 'Set Password',
+    subtitle: 'Secure your account',
+  },
+  { title: 'Business Details', subtitle: 'Verify your dealership' },
+  { title: 'Confirmation', subtitle: 'Review and submit your application' },
 ];
 
 interface FormState {
   fullName: string;
+  businessName: string;
   email: string;
   phone: string;
   password: string;
   confirmPassword: string;
   postalCode: string;
   postalArea: string;
+  businessAddress: string;
+  addressPlaceId: string;
+  addressLatitude: string;
+  addressLongitude: string;
+  city: string;
+  documents: File[];
 }
 
-export default function RegisterFlow() {
+interface RegisterFlowProps {
+  initialRole?: AccountType;
+}
+
+export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
   const [currentStep, setCurrentStep] = useState(1);
-  const [accountType, setAccountType] = useState<AccountType>("");
+  const [accountType, setAccountType] = useState<AccountType>(initialRole);
   const [form, setForm] = useState<FormState>({
     fullName: "",
+    businessName: '',
     email: "",
     phone: "",
     password: "",
     confirmPassword: "",
     postalCode: "",
     postalArea: "",
+    businessAddress: '',
+    addressPlaceId: '',
+    addressLatitude: '',
+    addressLongitude: '',
+    city: '',
+    documents: [],
   });
 
-  const updateField = (field: keyof FormState, value: string) =>
+  const updateField = (field: keyof FormState, value: string | File[]) =>
     setForm((prev) => ({ ...prev, [field]: value }));
 
   const steps = accountType === "dealer" ? DEALER_STEPS : SELLER_STEPS;
@@ -71,7 +94,7 @@ export default function RegisterFlow() {
 
       {/* ── REGISTER LEFT PANEL ── decorative dark side */}
       <div
-        className="register-left-panel relative hidden md:flex w-[48%] flex-shrink-0 flex-col items-center justify-center overflow-hidden"
+        className="register-left-panel relative hidden md:flex w-[48%] shrink-0 flex-col items-center justify-center overflow-hidden"
         style={{ backgroundColor: "#111023" }}
       >
         {/* register-left-panel__grid-overlay: diagonal repeating lines */}
@@ -126,7 +149,7 @@ export default function RegisterFlow() {
 
         {/* register-form-container: centers the form card */}
         <div className="register-form-container flex flex-1 items-center justify-center px-6 py-8 md:px-8 md:py-0">
-          <div className="register-form-card w-full max-w-[440px]">
+          <div className="register-form-card w-full max-w-110">
 
             {/* register-step-nav: back button + step counter */}
             <div className="register-step-nav mb-6 flex items-center justify-between">
@@ -172,7 +195,18 @@ export default function RegisterFlow() {
             )}
 
             {/* ── STEP 2: about-you-step ── */}
-            {currentStep === 2 && (
+            {currentStep === 2 && accountType === 'seller' && (
+              <AboutYouStep
+                fullName={form.fullName}
+                email={form.email}
+                phone={form.phone}
+                onChange={(field, value) => updateField(field, value)}
+                onNext={handleNext}
+              />
+            )}
+
+            {/* ── STEP 2: about-you-step (dealer) ── */}
+            {currentStep === 2 && accountType === 'dealer' && (
               <AboutYouStep
                 fullName={form.fullName}
                 email={form.email}
@@ -183,11 +217,37 @@ export default function RegisterFlow() {
             )}
 
             {/* ── STEP 3: password-step ── */}
-            {currentStep === 3 && (
+            {currentStep === 3 && accountType === 'seller' && (
               <PasswordStep
                 password={form.password}
                 confirmPassword={form.confirmPassword}
                 onChange={(field, value) => updateField(field, value)}
+                onNext={handleNext}
+              />
+            )}
+
+            {/* ── STEP 3: password-step (dealer only) ── */}
+            {currentStep === 3 && accountType === 'dealer' && (
+              <PasswordStep
+                password={form.password}
+                confirmPassword={form.confirmPassword}
+                onChange={(field, value) => updateField(field, value)}
+                onNext={handleNext}
+              />
+            )}
+
+            {/* ── STEP 4: dealer-address-step (dealer only) ── */}
+            {currentStep === 4 && accountType === 'dealer' && (
+              <DealerAddressStep
+                businessName={form.businessName}
+                businessAddress={form.businessAddress}
+                addressPlaceId={form.addressPlaceId}
+                addressLatitude={form.addressLatitude}
+                addressLongitude={form.addressLongitude}
+                city={form.city}
+                documents={form.documents}
+                onChange={(field, value) => updateField(field, value)}
+                onDocumentsChange={(files) => updateField('documents', files)}
                 onNext={handleNext}
               />
             )}
@@ -210,6 +270,23 @@ export default function RegisterFlow() {
                 password={form.password}
                 postalCode={form.postalCode}
                 postalArea={form.postalArea}
+              />
+            )}
+
+            {/* ── STEP 5: dealer-review-step (dealer only) ── */}
+            {currentStep === 5 && accountType === 'dealer' && (
+              <DealerReviewStep
+                fullName={form.fullName}
+                businessName={form.businessName}
+                email={form.email}
+                phone={form.phone}
+                password={form.password}
+                city={form.city}
+                businessAddress={form.businessAddress}
+                addressPlaceId={form.addressPlaceId}
+                addressLatitude={form.addressLatitude}
+                addressLongitude={form.addressLongitude}
+                documents={form.documents}
               />
             )}
 

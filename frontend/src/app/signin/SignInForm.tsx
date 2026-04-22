@@ -57,7 +57,9 @@ export default function SignInForm() {
 
     // Redirect based on role
     const role = (data?.user as { role?: string })?.role;
-    if (role === "dealer") {
+    if (role === 'dealer_pending') {
+      router.push('/register/pending-approval');
+    } else if (role === "dealer") {
       router.push("/dealer/dashboard");
     } else {
       router.push("/seller/dashboard");
@@ -70,7 +72,7 @@ export default function SignInForm() {
 
       {/* ── SIGNIN LEFT PANEL ── decorative dark side */}
       <div
-        className="signin-left-panel relative hidden md:flex w-[48%] flex-shrink-0 flex-col items-center justify-center overflow-hidden"
+        className="signin-left-panel relative hidden md:flex w-[48%] shrink-0 flex-col items-center justify-center overflow-hidden"
         style={{ backgroundColor: "#111023" }}
       >
         {/* signin-left-panel__grid-overlay */}
@@ -97,7 +99,7 @@ export default function SignInForm() {
 
       {/* ── SIGNIN RIGHT PANEL ── form side */}
       <div className="signin-right-panel flex flex-1 flex-col items-center justify-center bg-white px-6 py-12 md:px-8">
-        <div className="signin-form-card w-full max-w-[440px]">
+        <div className="signin-form-card w-full max-w-110">
 
           {/* signin-form-card__heading */}
           <h1 className="signin-form-card__heading mb-2 text-2xl md:text-[41px] md:leading-tight font-semibold text-black">

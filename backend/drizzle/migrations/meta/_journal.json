@@ -64,6 +64,20 @@
       "when": 1776787799385,
       "tag": "0008_naive_moondragon",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1776791600000,
+      "tag": "0009_past_living_lightning",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1776862220506,
+      "tag": "0010_public_tiger_shark",
+      "breakpoints": true
     }
   ]
 }

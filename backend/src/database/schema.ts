@@ -25,6 +25,23 @@ export const userTable = pgTable('user', {
   addressLongitude: numeric('address_longitude', { precision: 9, scale: 6 }),
 });
 
+export const dealerApplicationsTable = pgTable('dealer_applications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => userTable.id, { onDelete: 'cascade' }),
+  businessName: text('business_name').notNull(),
+  businessCity: text('business_city').notNull(),
+  addressFormatted: text('address_formatted').notNull(),
+  addressPlaceId: varchar('address_place_id', { length: 255 }).notNull(),
+  verificationDocuments: jsonb('verification_documents')
+    .notNull()
+    .$type<string[]>(),
+  status: text('status').notNull().default('pending'), // "pending"|"approved"|"rejected"
+  submittedAt: timestamp('submitted_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
 // Better Auth session table — used by AuthGuard for session lookup
 // Better Auth uses camelCase column names (no snake_case conversion)
 export const sessionTable = pgTable('session', {

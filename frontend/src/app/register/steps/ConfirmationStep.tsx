@@ -14,9 +14,9 @@ interface Props {
 }
 
 const Row = ({ label, value }: { label: string; value: string }) => (
-  <div className="confirmation-step__row flex justify-between py-2 border-b border-neutral-8 last:border-0">
-    <span className="text-sm text-neutral-4">{label}</span>
-    <span className="text-sm font-medium text-black text-right max-w-[60%]">{value}</span>
+  <div className="confirmation-step__row flex justify-between">
+    <span className="text-neutral-4">{label}</span>
+    <span className="font-medium text-black text-right max-w-[55%]">{value}</span>
   </div>
 );
 
@@ -61,16 +61,14 @@ export default function ConfirmationStep({
 
       {/* confirmation-step__summary-card */}
       <div className="confirmation-step__summary-card rounded-xl border border-neutral-7 bg-neutral-9 p-5">
-        <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-neutral-5">
-          Review your details
-        </h3>
-        <div className="confirmation-step__rows">
+        <h3 className="mb-4 text-base font-semibold text-black">Review Your Details</h3>
+        <div className="confirmation-step__rows space-y-2.5 text-sm">
           <Row label="Account type" value="Individual Seller" />
-          <Row label="Full name" value={fullName} />
+          <Row label="Name" value={fullName} />
           <Row label="Email" value={email} />
           <Row label="Phone" value={phone} />
           <Row label="Password" value={"•".repeat(Math.min(password.length, 10))} />
-          <Row label="Postal code" value={postalCode + (postalArea ? ` — ${postalArea}` : "")} />
+          <Row label="Location" value={postalCode + (postalArea ? ` — ${postalArea}` : "")} />
         </div>
       </div>
 
