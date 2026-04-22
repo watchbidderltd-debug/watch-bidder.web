@@ -57,12 +57,19 @@ export default function SignInForm() {
 
     // Redirect based on role
     const role = (data?.user as { role?: string })?.role;
-    if (role === 'dealer_pending') {
+    if (role === 'admin') {
+      router.push('/admin/dashboard');
+    } else if (role === 'dealer_pending') {
       router.push('/register/pending-approval');
-    } else if (role === "dealer") {
-      router.push("/dealer/dashboard");
+    } else if (role === 'dealer') {
+      router.push('/dealer/dashboard');
+    } else if (role === 'dealer_rejected') {
+      setServerError(
+        'Your dealer application was not approved. Contact support@luvore.com for more information.',
+      );
+      setLoading(false);
     } else {
-      router.push("/seller/dashboard");
+      router.push('/seller/dashboard');
     }
   };
 

@@ -1,0 +1,36 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AdminGuard } from './admin.guard';
+import { AdminService } from './admin.service';
+
+@Controller('admin')
+@UseGuards(AdminGuard)
+export class AdminController {
+  constructor(private readonly adminService: AdminService) {}
+
+  @Get('dealers')
+  listDealers(@Query('status') status?: string) {
+    return this.adminService.listDealers(status);
+  }
+
+  @Get('dealers/:id')
+  getDealer(@Param('id') id: string) {
+    return this.adminService.getDealer(id);
+  }
+
+  @Post('dealers/:id/approve')
+  approve(@Param('id') id: string) {
+    return this.adminService.approve(id);
+  }
+
+  @Post('dealers/:id/reject')
+  reject(@Param('id') id: string) {
+    return this.adminService.reject(id);
+  }
+}

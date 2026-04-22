@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import AccountTypeStep from "./steps/AccountTypeStep";
@@ -73,8 +73,11 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     documents: [],
   });
 
-  const updateField = (field: keyof FormState, value: string | File[]) =>
-    setForm((prev) => ({ ...prev, [field]: value }));
+  const updateField = useCallback(
+    (field: keyof FormState, value: string | File[]) =>
+      setForm((prev) => ({ ...prev, [field]: value })),
+    [],
+  );
 
   const steps = accountType === "dealer" ? DEALER_STEPS : SELLER_STEPS;
   const totalSteps = steps.length;

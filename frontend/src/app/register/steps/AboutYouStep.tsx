@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { Mail, User } from "lucide-react";
 import { checkEmailAvailability } from "../actions";
 import { z } from "zod";
@@ -23,6 +23,11 @@ interface Props {
 
 export default function AboutYouStep({ fullName, email, phone, onChange, onNext }: Props) {
   const [touched, setTouched] = useState({ fullName: false, email: false, phone: false });
+
+  const handlePhoneChange = useCallback(
+    (val?: string) => onChange('phone', val ?? ''),
+    [onChange],
+  );
   const [emailTaken, setEmailTaken] = useState(false);
   const [checking, setChecking] = useState(false);
 
@@ -108,7 +113,7 @@ export default function AboutYouStep({ fullName, email, phone, onChange, onNext 
         <PhoneInput
           country="GB"
           value={phone}
-          onChange={(val) => onChange("phone", val ?? "")}
+          onChange={handlePhoneChange}
           onBlur={() => touch("phone")}
           placeholder="07123 456789"
           className={`phone-input-wrapper w-full rounded-lg border bg-white px-3 py-3 text-sm transition-colors ${

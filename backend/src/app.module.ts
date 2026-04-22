@@ -7,6 +7,7 @@ import { AuctionsModule } from './auctions/auctions.module';
 import { UsersModule } from './users/users.module';
 import { WatchRecognitionModule } from './watch-recognition/watch-recognition.module';
 import { PostcodesModule } from './postcodes/postcodes.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { PostcodesModule } from './postcodes/postcodes.module';
     UsersModule,
     WatchRecognitionModule,
     PostcodesModule,
+    AdminModule,
   ],
 })
 export class AppModule {}
