@@ -34,6 +34,12 @@ export async function proxy(request: NextRequest) {
     );
   }
 
+  if (role === 'dealer_rejected') {
+    return NextResponse.redirect(
+      new URL('/register/rejected-application', request.url),
+    );
+  }
+
   return NextResponse.next();
 }
 

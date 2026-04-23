@@ -220,12 +220,55 @@ export class AdminService {
       from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
       to: dealer.userEmail,
       subject: 'Update on your Luvore dealer application',
-      html: `
-        <p>Hi ${dealer.userName},</p>
-        <p>After reviewing your application for <strong>${dealer.businessName}</strong>, we are unable to approve your dealer account at this time.</p>
-        <p>If you have questions or would like to provide additional information, please contact us at <a href="mailto:support@luvore.com">support@luvore.com</a>.</p>
-        <p>The Luvore Team</p>
-      `,
+      html: `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:40px 0;">
+    <tr><td align="center">
+      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e5e5;max-width:560px;width:100%;">
+
+        <tr>
+          <td style="background:#111023;padding:28px 40px;text-align:center;">
+            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Luvore</span>
+          </td>
+        </tr>
+
+        <tr><td style="height:4px;background:#00DCAB;"></td></tr>
+
+        <tr>
+          <td style="padding:40px 40px 32px;">
+            <p style="margin:0 0 8px;font-size:22px;font-weight:700;color:#070707;">
+              Your application was not approved
+            </p>
+            <p style="margin:0 0 18px;font-size:15px;color:#707070;line-height:1.6;">
+              Hi ${dealer.userName}, after reviewing your application for
+              <strong style="color:#070707;">${dealer.businessName}</strong>,
+              we are unable to approve your dealer account at this time.
+            </p>
+            <p style="margin:0 0 6px;font-size:15px;color:#707070;line-height:1.6;">
+              If you believe this may be an error, please contact support at
+              <a href="mailto:support@luvore.com" style="color:#00DCAB;">support@luvore.com</a>.
+            </p>
+            <p style="margin:20px 0 0;font-size:14px;color:#707070;line-height:1.6;">
+              The Luvore Team
+            </p>
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;">
+            <p style="margin:0;font-size:12px;color:#b0b0b0;">
+              © ${new Date().getFullYear()} Luvore. All rights reserved.
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`,
     });
   }
 }

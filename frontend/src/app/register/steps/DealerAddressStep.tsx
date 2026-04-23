@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Building2, FileText, MapPin, Search, Upload, X } from 'lucide-react';
 import { dealerAddressSchema } from '@/lib/validations/register';
@@ -26,7 +28,15 @@ type PlaceDetails = {
 
 const ALLOWED_MIME = ['application/pdf', 'image/jpeg', 'image/png'];
 
-interface Props {
+const dealerAddressFormSchema = dealerAddressSchema.extend({
+  documents: z
+    .array(z.instanceof(File))
+    .min(1, 'At least one verification document is required.'),
+});
+
+type DealerAddressFormValues = z.infer<typeof dealerAddressFormSchema>;
+
+export interface DealerAddressValues {
   businessName: string;
   businessAddress: string;
   addressPlaceId: string;
@@ -34,24 +44,17 @@ interface Props {
   addressLongitude: string;
   city: string;
   documents: File[];
-  onChange: (
-    field:
-      | 'businessName'
-      | 'businessAddress'
-      | 'addressPlaceId'
-      | 'addressLatitude'
-      | 'addressLongitude'
-      | 'city',
-    value: string,
-  ) => void;
-  onDocumentsChange: (files: File[]) => void;
-  onNext: () => void;
+}
+
+interface Props {
+  defaultValues: DealerAddressValues;
+  onComplete: (values: DealerAddressValues) => void;
 }
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
 const PLACE_DETAILS_URL = 'https://places.googleapis.com/v1/places';
-
-const AUTOCOMPLETE_FIELDS = 'suggestions.placePrediction.placeId,suggestions.placePrediction.text';
+const AUTOCOMPLETE_FIELDS =
+  'suggestions.placePrediction.placeId,suggestions.placePrediction.text';
 const DETAILS_FIELDS = 'formattedAddress,addressComponents,location';
 
 const cityFromComponents = (components: PlaceAddressComponent[] = []): string => {
@@ -59,60 +62,46 @@ const cityFromComponents = (components: PlaceAddressComponent[] = []): string =>
     components.find((c) => c.types?.includes('postal_town')) ??
     components.find((c) => c.types?.includes('locality')) ??
     components.find((c) => c.types?.includes('administrative_area_level_2'));
-
   return cityComponent?.longText ?? '';
 };
 
-export default function DealerAddressStep({
-  businessName,
-  businessAddress,
-  addressPlaceId,
-  addressLatitude,
-  addressLongitude,
-  city,
-  documents,
-  onChange,
-  onDocumentsChange,
-  onNext,
-}: Props) {
+const inputCls = (error: boolean) =>
+  `w-full rounded-lg border bg-white py-3 pl-11 pr-4 text-sm text-black outline-none transition-colors placeholder:text-neutral-5 focus:border-primary focus:ring-1 focus:ring-primary ${
+    error ? 'border-error' : 'border-neutral-7'
+  }`;
+
+export default function DealerAddressStep({ defaultValues, onComplete }: Props) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_PLACES_API_KEY ?? '';
+  const devMode = !apiKey;
 
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loadingAddress, setLoadingAddress] = useState(false);
   const [dragOver, setDragOver] = useState(false);
-  const [touched, setTouched] = useState({
-    businessName: false,
-    businessAddress: false,
-    documents: false,
-  });
-  const devMode = !apiKey;
   const [placesError, setPlacesError] = useState('');
   const [sessionToken, setSessionToken] = useState('');
 
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLFormElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const result = dealerAddressSchema.safeParse({
-    businessName,
-    businessAddress,
-    addressPlaceId,
-    addressLatitude,
-    addressLongitude,
-    city,
+  const {
+    register,
+    control,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<DealerAddressFormValues>({
+    resolver: zodResolver(dealerAddressFormSchema),
+    defaultValues: {
+      ...defaultValues,
+      documents: defaultValues.documents,
+    },
   });
 
-  const fieldErrors = result.success ? {} : z.flattenError(result.error).fieldErrors;
-  const businessNameError = touched.businessName ? fieldErrors.businessName?.[0] ?? '' : '';
-  const addressError = touched.businessAddress
-    ? devMode
-      ? fieldErrors.businessAddress?.[0] ?? ''
-      : fieldErrors.addressPlaceId?.[0] ?? fieldErrors.businessAddress?.[0] ?? ''
-    : '';
-  const documentsError = touched.documents && documents.length === 0
-    ? 'At least one verification document is required.'
-    : '';
+  const documents = watch('documents');
+  const businessAddress = watch('businessAddress');
 
   useEffect(() => {
     const onOutsideClick = (event: MouseEvent) => {
@@ -121,7 +110,6 @@ export default function DealerAddressStep({
         setOpen(false);
       }
     };
-
     document.addEventListener('mousedown', onOutsideClick);
     return () => document.removeEventListener('mousedown', onOutsideClick);
   }, []);
@@ -136,7 +124,7 @@ export default function DealerAddressStep({
     const activeSessionToken = sessionToken || crypto.randomUUID();
     if (!sessionToken) setSessionToken(activeSessionToken);
 
-    setLoading(true);
+    setLoadingAddress(true);
     setPlacesError('');
 
     try {
@@ -179,14 +167,14 @@ export default function DealerAddressStep({
       setOpen(false);
       setPlacesError('Unable to load address suggestions. Please try again.');
     } finally {
-      setLoading(false);
+      setLoadingAddress(false);
     }
   };
 
   const selectPrediction = async (prediction: Prediction) => {
     if (!apiKey) return;
 
-    setLoading(true);
+    setLoadingAddress(true);
     setPlacesError('');
 
     try {
@@ -209,34 +197,42 @@ export default function DealerAddressStep({
       const latitude = place.location?.latitude;
       const longitude = place.location?.longitude;
 
-      if (latitude == null || longitude == null) throw new Error('Place location missing');
+      if (latitude == null || longitude == null)
+        throw new Error('Place location missing');
 
-      onChange('businessAddress', formatted);
-      onChange('addressPlaceId', prediction.placeId);
-      onChange('addressLatitude', String(latitude));
-      onChange('addressLongitude', String(longitude));
-      if (!city && resolvedCity) onChange('city', resolvedCity);
+      setValue('businessAddress', formatted, { shouldValidate: true });
+      setValue('addressPlaceId', prediction.placeId, { shouldValidate: true });
+      setValue('addressLatitude', String(latitude), { shouldValidate: true });
+      setValue('addressLongitude', String(longitude), { shouldValidate: true });
+      if (!watch('city') && resolvedCity) {
+        setValue('city', resolvedCity, { shouldValidate: true });
+      }
 
       setOpen(false);
       setPredictions([]);
       setSessionToken('');
     } catch {
-      setPlacesError('Unable to load selected address details. Please try again.');
+      setPlacesError(
+        'Unable to load selected address details. Please try again.',
+      );
     } finally {
-      setLoading(false);
+      setLoadingAddress(false);
     }
   };
 
   const handleAddressChange = (value: string) => {
-    onChange('businessAddress', value);
-    onChange('addressPlaceId', '');
-    onChange('addressLatitude', '');
-    onChange('addressLongitude', '');
+    setValue('businessAddress', value, { shouldValidate: false });
+    setValue('addressPlaceId', '', { shouldValidate: false });
+    setValue('addressLatitude', '', { shouldValidate: false });
+    setValue('addressLongitude', '', { shouldValidate: false });
 
     if (devMode) return;
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => { void searchAddress(value); }, 250);
+    debounceRef.current = setTimeout(
+      () => { void searchAddress(value); },
+      250,
+    );
   };
 
   const normalizeFiles = (files: FileList | null): File[] => {
@@ -252,53 +248,58 @@ export default function DealerAddressStep({
       );
       if (!exists) deduped.push(file);
     }
-    onDocumentsChange(deduped);
+    setValue('documents', deduped, { shouldValidate: true });
   };
 
   const removeFile = (index: number) => {
-    onDocumentsChange(documents.filter((_, i) => i !== index));
+    setValue(
+      'documents',
+      documents.filter((_, i) => i !== index),
+      { shouldValidate: true },
+    );
   };
 
-  const handleContinue = () => {
-    setTouched({ businessName: true, businessAddress: true, documents: true });
-
+  const onSubmit = (values: DealerAddressFormValues) => {
     if (devMode) {
-      if (!businessName.trim() || !businessAddress.trim()) return;
-      if (documents.length === 0) return;
-      onChange('addressPlaceId', 'dev-hardcoded');
-      onChange('addressLatitude', '51.5074');
-      onChange('addressLongitude', '-0.1278');
-      onChange('city', 'London');
-      onNext();
+      onComplete({
+        ...values,
+        addressPlaceId: 'dev-hardcoded',
+        addressLatitude: '51.5074',
+        addressLongitude: '-0.1278',
+        city: values.city || 'London',
+      });
       return;
     }
-
-    if (!result.success || documents.length === 0) return;
-    onNext();
+    onComplete(values);
   };
 
   return (
-    <div className="dealer-address-step space-y-4" ref={wrapperRef}>
-
+    <form
+      className="dealer-address-step space-y-4"
+      ref={wrapperRef}
+      onSubmit={handleSubmit(onSubmit)}
+      noValidate
+    >
       {/* Business Name */}
       <div>
         <label className="mb-1.5 block text-sm font-medium text-neutral-1">
           Business Name <span className="text-error">*</span>
         </label>
         <div className="relative">
-          <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-5" size={18} />
+          <Building2
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-5"
+            size={18}
+          />
           <input
             type="text"
-            value={businessName}
-            onChange={(e) => onChange('businessName', e.target.value)}
-            onBlur={() => setTouched((prev) => ({ ...prev, businessName: true }))}
             placeholder="e.g. London Watch Co Ltd"
-            className={`w-full rounded-lg border bg-white py-3 pl-11 pr-4 text-sm text-black outline-none transition-colors placeholder:text-neutral-5 focus:border-primary focus:ring-1 focus:ring-primary ${
-              businessNameError ? 'border-error' : 'border-neutral-7'
-            }`}
+            className={inputCls(!!errors.businessName)}
+            {...register('businessName')}
           />
         </div>
-        {businessNameError && <p className="mt-1 text-xs text-error">{businessNameError}</p>}
+        {errors.businessName && (
+          <p className="mt-1 text-xs text-error">{errors.businessName.message}</p>
+        )}
       </div>
 
       {/* Business Address */}
@@ -307,17 +308,17 @@ export default function DealerAddressStep({
           Business Address <span className="text-error">*</span>
         </label>
         <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-5" size={18} />
+          <Search
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-5"
+            size={18}
+          />
           <input
             type="text"
             value={businessAddress}
             onChange={(e) => handleAddressChange(e.target.value)}
             onFocus={() => predictions.length > 0 && setOpen(true)}
-            onBlur={() => setTouched((prev) => ({ ...prev, businessAddress: true }))}
             placeholder="Start typing your business address"
-            className={`w-full rounded-lg border bg-white py-3 pl-11 pr-4 text-sm text-black outline-none transition-colors placeholder:text-neutral-5 focus:border-primary focus:ring-1 focus:ring-primary ${
-              addressError ? 'border-error' : 'border-neutral-7'
-            }`}
+            className={inputCls(!!errors.addressPlaceId || !!errors.businessAddress)}
           />
         </div>
 
@@ -331,15 +332,21 @@ export default function DealerAddressStep({
                 onClick={() => { void selectPrediction(prediction); }}
                 className="flex w-full items-center justify-between border-b border-neutral-8 px-4 py-3 text-left transition-colors last:border-0 hover:bg-neutral-9"
               >
-                <span className="text-sm font-medium text-black">{prediction.description}</span>
+                <span className="text-sm font-medium text-black">
+                  {prediction.description}
+                </span>
                 <MapPin className="h-3.5 w-3.5 text-neutral-5" />
               </button>
             ))}
           </div>
         )}
 
-        {addressError && <p className="mt-1 text-xs text-error">{addressError}</p>}
-        {!addressError && (
+        {(errors.addressPlaceId ?? errors.businessAddress) && (
+          <p className="mt-1 text-xs text-error">
+            {errors.addressPlaceId?.message ?? errors.businessAddress?.message}
+          </p>
+        )}
+        {!errors.addressPlaceId && !errors.businessAddress && (
           <p className="mt-2 text-xs text-neutral-5">
             Select from dropdown only. Free-text address is not accepted.
           </p>
@@ -347,75 +354,92 @@ export default function DealerAddressStep({
       </div>
 
       {/* Document Upload */}
-      <div>
-        <label className="mb-1.5 block text-sm font-medium text-neutral-1">
-          Business Verification Documents <span className="text-error">*</span>
-        </label>
+      <Controller
+        name="documents"
+        control={control}
+        render={() => (
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-neutral-1">
+              Business Verification Documents <span className="text-error">*</span>
+            </label>
 
-        <div
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            addFiles(normalizeFiles(e.dataTransfer.files));
-          }}
-          onClick={() => fileInputRef.current?.click()}
-          className={`cursor-pointer rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
-            dragOver ? 'border-primary bg-primary/5' : 'border-neutral-7 bg-neutral-9/30 hover:border-primary/50'
-          }`}
-        >
-          <Upload className="mx-auto mb-2 h-7 w-7 text-neutral-5" />
-          <p className="text-sm font-medium text-black mb-0.5">Upload business documents</p>
-          <p className="text-xs text-neutral-5">
-            Certificate of incorporation, licence, or proof of registration
-          </p>
-        </div>
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                addFiles(normalizeFiles(e.dataTransfer.files));
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              className={`cursor-pointer rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
+                dragOver
+                  ? 'border-primary bg-primary/5'
+                  : 'border-neutral-7 bg-neutral-9/30 hover:border-primary/50'
+              }`}
+            >
+              <Upload className="mx-auto mb-2 h-7 w-7 text-neutral-5" />
+              <p className="text-sm font-medium text-black mb-0.5">
+                Upload business documents
+              </p>
+              <p className="text-xs text-neutral-5">
+                Certificate of incorporation, licence, or proof of registration
+              </p>
+            </div>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".pdf,.jpg,.jpeg,.png"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            addFiles(normalizeFiles(e.target.files));
-            e.currentTarget.value = '';
-          }}
-        />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                addFiles(normalizeFiles(e.target.files));
+                e.currentTarget.value = '';
+              }}
+            />
 
-        {documents.length > 0 && (
-          <div className="mt-2 space-y-2 rounded-xl border border-neutral-7 bg-white p-3">
-            {documents.map((file, index) => (
-              <div
-                key={`${file.name}-${file.size}-${index}`}
-                className="flex items-center justify-between rounded-lg border border-neutral-8 px-3 py-2"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <p className="truncate text-xs font-medium text-black">{file.name}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); removeFile(index); }}
-                  className="ml-2 text-neutral-5 transition-colors hover:text-error"
-                  aria-label="Remove document"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+            {documents.length > 0 && (
+              <div className="mt-2 space-y-2 rounded-xl border border-neutral-7 bg-white p-3">
+                {documents.map((file, index) => (
+                  <div
+                    key={`${file.name}-${file.size}-${index}`}
+                    className="flex items-center justify-between rounded-lg border border-neutral-8 px-3 py-2"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <p className="truncate text-xs font-medium text-black">
+                        {file.name}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); removeFile(index); }}
+                      className="ml-2 text-neutral-5 transition-colors hover:text-error"
+                      aria-label="Remove document"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+
+            {errors.documents && (
+              <p className="mt-1 text-xs text-error">
+                {errors.documents.message}
+              </p>
+            )}
           </div>
         )}
-
-        {documentsError && <p className="mt-1 text-xs text-error">{documentsError}</p>}
-      </div>
+      />
 
       {/* Info box */}
       <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 flex items-start gap-3">
         <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <p className="text-xs text-neutral-3">
-          Your documents will be reviewed by our team. Verification typically takes 1–2 business days.
+          Your documents will be reviewed by our team. Verification typically
+          takes 1–2 business days.
         </p>
       </div>
 
@@ -426,12 +450,12 @@ export default function DealerAddressStep({
       )}
 
       <button
-        onClick={handleContinue}
-        disabled={!!placesError || loading}
+        type="submit"
+        disabled={!!placesError || loadingAddress}
         className="mt-2 w-full rounded-lg bg-primary py-3.5 text-base font-medium text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {loading ? 'Loading...' : 'Continue'}
+        {loadingAddress ? 'Loading...' : 'Continue'}
       </button>
-    </div>
+    </form>
   );
 }

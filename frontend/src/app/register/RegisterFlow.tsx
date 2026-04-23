@@ -1,46 +1,46 @@
 "use client";
 
-import { useState, useCallback } from 'react';
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import AccountTypeStep from "./steps/AccountTypeStep";
-import AboutYouStep from "./steps/AboutYouStep";
-import PasswordStep from "./steps/PasswordStep";
-import PostalCodeStep from "./steps/PostalCodeStep";
-import ConfirmationStep from "./steps/ConfirmationStep";
-import DealerAddressStep from './steps/DealerAddressStep';
+import { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import AccountTypeStep from './steps/AccountTypeStep';
+import AboutYouStep from './steps/AboutYouStep';
+import PasswordStep from './steps/PasswordStep';
+import PostalCodeStep from './steps/PostalCodeStep';
+import SellerReviewStep from './steps/SellerReviewStep';
+import DealerAddressStep, {
+  type DealerAddressValues,
+} from './steps/DealerAddressStep';
 import DealerReviewStep from './steps/DealerReviewStep';
+import type { AboutYouValues, PasswordValues } from '@/lib/validations/register';
 
-type AccountType = "seller" | "dealer" | "";
+type AccountType = 'seller' | 'dealer' | '';
 
 const SELLER_STEPS = [
-  { title: "Account Type", subtitle: "Choose how you'd like to use Luvore" },
-  { title: "About You", subtitle: "Your name and contact details" },
-  { title: "Set Password", subtitle: "Secure your account" },
-  { title: "Your Location", subtitle: "Help us connect you with nearby dealers" },
-  { title: "Confirmation", subtitle: "Review and complete registration" },
+  { title: 'Account Type', subtitle: "Choose how you'd like to use Luvore" },
+  { title: 'About You', subtitle: 'Your name and contact details' },
+  { title: 'Set Password', subtitle: 'Secure your account' },
+  { title: 'Your Location', subtitle: 'Help us connect you with nearby dealers' },
+  { title: 'Confirmation', subtitle: 'Review and complete registration' },
 ];
 
 const DEALER_STEPS = [
-  { title: "Account Type", subtitle: "Choose how you'd like to use Luvore" },
+  { title: 'Account Type', subtitle: "Choose how you'd like to use Luvore" },
   { title: 'About You', subtitle: 'Your name and contact details' },
-  {
-    title: 'Set Password',
-    subtitle: 'Secure your account',
-  },
+  { title: 'Set Password', subtitle: 'Secure your account' },
   { title: 'Business Details', subtitle: 'Verify your dealership' },
   { title: 'Confirmation', subtitle: 'Review and submit your application' },
 ];
 
 interface FormState {
   fullName: string;
-  businessName: string;
   email: string;
   phone: string;
   password: string;
   confirmPassword: string;
   postalCode: string;
   postalArea: string;
+  businessName: string;
   businessAddress: string;
   addressPlaceId: string;
   addressLatitude: string;
@@ -57,14 +57,14 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const [accountType, setAccountType] = useState<AccountType>(initialRole);
   const [form, setForm] = useState<FormState>({
-    fullName: "",
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    postalCode: '',
+    postalArea: '',
     businessName: '',
-    email: "",
-    phone: "",
-    password: "",
-    confirmPassword: "",
-    postalCode: "",
-    postalArea: "",
     businessAddress: '',
     addressPlaceId: '',
     addressLatitude: '',
@@ -73,22 +73,34 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     documents: [],
   });
 
-  const updateField = useCallback(
-    (field: keyof FormState, value: string | File[]) =>
-      setForm((prev) => ({ ...prev, [field]: value })),
-    [],
-  );
-
-  const steps = accountType === "dealer" ? DEALER_STEPS : SELLER_STEPS;
+  const steps = accountType === 'dealer' ? DEALER_STEPS : SELLER_STEPS;
   const totalSteps = steps.length;
   const stepLabel = steps[currentStep - 1];
 
-  const handleNext = () => {
-    if (currentStep < totalSteps) setCurrentStep((s) => s + 1);
-  };
+  const next = () => setCurrentStep((s) => s + 1);
 
   const handleBack = () => {
     if (currentStep > 1) setCurrentStep((s) => s - 1);
+  };
+
+  const handleAboutYouComplete = (values: AboutYouValues) => {
+    setForm((prev) => ({ ...prev, ...values }));
+    next();
+  };
+
+  const handlePasswordComplete = (values: PasswordValues) => {
+    setForm((prev) => ({ ...prev, ...values }));
+    next();
+  };
+
+  const handlePostalCodeComplete = (postalCode: string) => {
+    setForm((prev) => ({ ...prev, postalCode }));
+    next();
+  };
+
+  const handleDealerAddressComplete = (values: DealerAddressValues) => {
+    setForm((prev) => ({ ...prev, ...values }));
+    next();
   };
 
   return (
@@ -98,14 +110,14 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
       {/* ── REGISTER LEFT PANEL ── decorative dark side */}
       <div
         className="register-left-panel relative hidden md:flex w-[48%] shrink-0 flex-col items-center justify-center overflow-hidden"
-        style={{ backgroundColor: "#111023" }}
+        style={{ backgroundColor: '#111023' }}
       >
         {/* register-left-panel__grid-overlay: diagonal repeating lines */}
         <div
           className="register-left-panel__grid-overlay pointer-events-none absolute inset-0"
           style={{
             backgroundImage:
-              "repeating-linear-gradient(135deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 40px)",
+              'repeating-linear-gradient(135deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 40px)',
           }}
         />
 
@@ -130,7 +142,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
               <span
                 key={i}
                 className={`h-2 rounded-full transition-all duration-300 ${
-                  i < currentStep ? "w-6 bg-primary" : "w-2 bg-white/30"
+                  i < currentStep ? 'w-6 bg-primary' : 'w-2 bg-white/30'
                 }`}
               />
             ))}
@@ -159,26 +171,26 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
               <button
                 onClick={handleBack}
                 className={`flex items-center gap-1 text-sm font-medium text-neutral-3 hover:text-black transition-colors ${
-                  currentStep === 1 ? "invisible" : ""
+                  currentStep === 1 ? 'invisible' : ''
                 }`}
               >
                 <ArrowLeft size={16} /> Back
               </button>
 
-              {/* register-step-nav__dots: visible on mobile only (desktop shows dots on left panel) */}
+              {/* register-step-nav__dots: visible on mobile only */}
               <div className="register-step-nav__dots flex items-center gap-1.5 md:hidden">
                 {steps.map((_, i) => (
                   <span
                     key={i}
                     className={`h-1.5 rounded-full transition-all duration-300 ${
-                      i < currentStep ? "w-5 bg-primary" : "w-1.5 bg-neutral-7"
+                      i < currentStep ? 'w-5 bg-primary' : 'w-1.5 bg-neutral-7'
                     }`}
                   />
                 ))}
               </div>
 
               <span className="register-step-nav__counter hidden md:block text-xs font-semibold tracking-widest text-neutral-5 uppercase">
-                Step {String(currentStep).padStart(2, "0")}/{String(totalSteps).padStart(2, "0")}
+                Step {String(currentStep).padStart(2, '0')}/{String(totalSteps).padStart(2, '0')}
               </span>
             </div>
 
@@ -186,87 +198,69 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
             <h1 className="register-step-heading mb-1 text-2xl md:text-3xl font-semibold text-black">
               {stepLabel.title}
             </h1>
-            <p className="register-step-subtitle mb-6 text-sm text-neutral-4">{stepLabel.subtitle}</p>
+            <p className="register-step-subtitle mb-6 text-sm text-neutral-4">
+              {stepLabel.subtitle}
+            </p>
 
             {/* ── STEP 1: account-type-step ── */}
             {currentStep === 1 && (
               <AccountTypeStep
                 accountType={accountType}
                 onSelect={setAccountType}
-                onNext={handleNext}
+                onNext={next}
               />
             )}
 
             {/* ── STEP 2: about-you-step ── */}
-            {currentStep === 2 && accountType === 'seller' && (
+            {currentStep === 2 && (
               <AboutYouStep
-                fullName={form.fullName}
-                email={form.email}
-                phone={form.phone}
-                onChange={(field, value) => updateField(field, value)}
-                onNext={handleNext}
-              />
-            )}
-
-            {/* ── STEP 2: about-you-step (dealer) ── */}
-            {currentStep === 2 && accountType === 'dealer' && (
-              <AboutYouStep
-                fullName={form.fullName}
-                email={form.email}
-                phone={form.phone}
-                onChange={(field, value) => updateField(field, value)}
-                onNext={handleNext}
+                defaultValues={{
+                  fullName: form.fullName,
+                  email: form.email,
+                  phone: form.phone,
+                }}
+                onComplete={handleAboutYouComplete}
               />
             )}
 
             {/* ── STEP 3: password-step ── */}
-            {currentStep === 3 && accountType === 'seller' && (
+            {currentStep === 3 && (
               <PasswordStep
-                password={form.password}
-                confirmPassword={form.confirmPassword}
-                onChange={(field, value) => updateField(field, value)}
-                onNext={handleNext}
-              />
-            )}
-
-            {/* ── STEP 3: password-step (dealer only) ── */}
-            {currentStep === 3 && accountType === 'dealer' && (
-              <PasswordStep
-                password={form.password}
-                confirmPassword={form.confirmPassword}
-                onChange={(field, value) => updateField(field, value)}
-                onNext={handleNext}
+                defaultValues={{
+                  password: form.password,
+                  confirmPassword: form.confirmPassword,
+                }}
+                onComplete={handlePasswordComplete}
               />
             )}
 
             {/* ── STEP 4: dealer-address-step (dealer only) ── */}
             {currentStep === 4 && accountType === 'dealer' && (
               <DealerAddressStep
-                businessName={form.businessName}
-                businessAddress={form.businessAddress}
-                addressPlaceId={form.addressPlaceId}
-                addressLatitude={form.addressLatitude}
-                addressLongitude={form.addressLongitude}
-                city={form.city}
-                documents={form.documents}
-                onChange={(field, value) => updateField(field, value)}
-                onDocumentsChange={(files) => updateField('documents', files)}
-                onNext={handleNext}
+                defaultValues={{
+                  businessName: form.businessName,
+                  businessAddress: form.businessAddress,
+                  addressPlaceId: form.addressPlaceId,
+                  addressLatitude: form.addressLatitude,
+                  addressLongitude: form.addressLongitude,
+                  city: form.city,
+                  documents: form.documents,
+                }}
+                onComplete={handleDealerAddressComplete}
               />
             )}
 
             {/* ── STEP 4: postal-code-step (seller only) ── */}
-            {currentStep === 4 && accountType === "seller" && (
+            {currentStep === 4 && accountType === 'seller' && (
               <PostalCodeStep
-                postalCode={form.postalCode}
-                onChange={(field, value) => updateField(field, value)}
-                onNext={handleNext}
+                defaultValue={form.postalCode}
+                onComplete={handlePostalCodeComplete}
               />
             )}
 
             {/* ── STEP 5: confirmation-step (seller only) ── */}
-            {currentStep === 5 && accountType === "seller" && (
-              <ConfirmationStep
+            {currentStep === 5 && accountType === 'seller' && (
+              <SellerReviewStep
                 fullName={form.fullName}
                 email={form.email}
                 phone={form.phone}

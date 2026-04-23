@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
-import { signIn } from "@/lib/auth-client";
+import { signIn, signOut } from "@/lib/auth-client";
 import { z } from "zod";
 
 const signInSchema = z.object({
@@ -64,10 +64,8 @@ export default function SignInForm() {
     } else if (role === 'dealer') {
       router.push('/dealer/dashboard');
     } else if (role === 'dealer_rejected') {
-      setServerError(
-        'Your dealer application was not approved. Contact support@luvore.com for more information.',
-      );
-      setLoading(false);
+      await signOut();
+      router.push('/register/rejected-application');
     } else {
       router.push('/seller/dashboard');
     }
