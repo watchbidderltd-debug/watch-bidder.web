@@ -1,7 +1,11 @@
 import {
   BadRequestException,
+  Body,
   Controller,
+  Delete,
   Get,
+  NotFoundException,
+  Param,
   Post,
   Req,
   UploadedFiles,
@@ -24,6 +28,47 @@ export class DealerController {
   @UseGuards(AuthGuard)
   findAuctions(@Req() req: { user: { id: string } }) {
     return this.auctionsService.findForDealer(req.user.id);
+  }
+
+  @Get('auctions/:id')
+  @UseGuards(AuthGuard)
+  async findOne(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const auction = await this.auctionsService.findOneForDealer(
+      id,
+      req.user.id,
+    );
+    if (!auction) throw new NotFoundException('Auction not found');
+    return auction;
+  }
+
+  @Post('auctions/:id/bid')
+  @UseGuards(AuthGuard)
+  async placeBid(
+    @Param('id') id: string,
+    @Body() body: { amount: number },
+    @Req() req: { user: { id: string } },
+  ) {
+    const amount = Number(body.amount);
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new BadRequestException(
+        'amount must be a positive integer (whole GBP)',
+      );
+    }
+    return this.auctionsService.placeBid(id, req.user.id, amount);
+  }
+
+  @Delete('auctions/:id/bid')
+  @UseGuards(AuthGuard)
+  async removeBid(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const removed = await this.auctionsService.removeBid(id, req.user.id);
+    if (!removed) throw new NotFoundException('Bid not found');
+    return { ok: true };
   }
 
   @Post('upload-documents')

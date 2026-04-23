@@ -251,6 +251,91 @@ export class AuctionsService {
     });
   }
 
+  async findOneForDealer(id: string, dealerId: string) {
+    const myBidCte = this.db.$with('my_bid').as(
+      this.db
+        .select({
+          auctionId: bidsTable.auctionId,
+          amount: bidsTable.amount,
+        })
+        .from(bidsTable)
+        .where(eq(bidsTable.dealerId, dealerId)),
+    );
+
+    const [row] = await this.db
+      .with(myBidCte)
+      .select({
+        id: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        serial: auctionsTable.serial,
+        year: auctionsTable.year,
+        condition: auctionsTable.condition,
+        hasBox: auctionsTable.hasBox,
+        hasPapers: auctionsTable.hasPapers,
+        description: auctionsTable.description,
+        endsAt: auctionsTable.endsAt,
+        createdAt: auctionsTable.createdAt,
+        photos: auctionsTable.photos,
+        fulfilmentShip: auctionsTable.fulfilmentShip,
+        fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
+        status: auctionsTable.status,
+        myBidAmount: myBidCte.amount,
+      })
+      .from(auctionsTable)
+      .leftJoin(myBidCte, eq(myBidCte.auctionId, auctionsTable.id))
+      .where(and(eq(auctionsTable.id, id), eq(auctionsTable.status, 'active')))
+      .limit(1);
+
+    return row ?? null;
+  }
+
+  async placeBid(auctionId: string, dealerId: string, amount: number) {
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new BadRequestException(
+        'Bid amount must be a positive integer (GBP)',
+      );
+    }
+
+    // Auction must be active
+    const [auction] = await this.db
+      .select({ id: auctionsTable.id, status: auctionsTable.status })
+      .from(auctionsTable)
+      .where(eq(auctionsTable.id, auctionId))
+      .limit(1);
+
+    if (!auction) throw new BadRequestException('Auction not found');
+    if (auction.status !== 'active') {
+      throw new BadRequestException('Auction is no longer active');
+    }
+
+    // Upsert: one bid per dealer per auction
+    const [bid] = await this.db
+      .insert(bidsTable)
+      .values({ auctionId, dealerId, amount })
+      .onConflictDoUpdate({
+        target: [bidsTable.auctionId, bidsTable.dealerId],
+        set: { amount },
+      })
+      .returning({ id: bidsTable.id, amount: bidsTable.amount });
+
+    return bid;
+  }
+
+  async removeBid(auctionId: string, dealerId: string) {
+    const [deleted] = await this.db
+      .delete(bidsTable)
+      .where(
+        and(
+          eq(bidsTable.auctionId, auctionId),
+          eq(bidsTable.dealerId, dealerId),
+        ),
+      )
+      .returning({ id: bidsTable.id });
+    return deleted ?? null;
+  }
+
   async findForDealer(dealerId: string) {
     const [dealer] = await this.db
       .select({
@@ -273,9 +358,50 @@ export class AuctionsService {
     const lngDegreeMiles =
       Math.abs(Math.cos((dealerLat * Math.PI) / 180)) * 69.0;
 
+    // Lazily expire any auctions whose endsAt has passed
+    await this.db
+      .update(auctionsTable)
+      .set({ status: 'ended' })
+      .where(
+        and(
+          eq(auctionsTable.status, 'active'),
+          lt(auctionsTable.endsAt, new Date()),
+        ),
+      );
+
+    // CTE: dealer's own active bid per auction
+    const myBidCte = this.db.$with('my_bid').as(
+      this.db
+        .select({
+          auctionId: bidsTable.auctionId,
+          amount: bidsTable.amount,
+        })
+        .from(bidsTable)
+        .where(eq(bidsTable.dealerId, dealerId)),
+    );
+
     return this.db
-      .select()
+      .with(myBidCte)
+      .select({
+        id: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        serial: auctionsTable.serial,
+        year: auctionsTable.year,
+        condition: auctionsTable.condition,
+        hasBox: auctionsTable.hasBox,
+        hasPapers: auctionsTable.hasPapers,
+        endsAt: auctionsTable.endsAt,
+        createdAt: auctionsTable.createdAt,
+        photos: auctionsTable.photos,
+        fulfilmentShip: auctionsTable.fulfilmentShip,
+        fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
+        // null when dealer has not bid on this auction
+        myBidAmount: myBidCte.amount,
+      })
       .from(auctionsTable)
+      .leftJoin(myBidCte, eq(myBidCte.auctionId, auctionsTable.id))
       .where(
         and(
           eq(auctionsTable.status, 'active'),
@@ -305,6 +431,7 @@ export class AuctionsService {
             ),
           ),
         ),
-      );
+      )
+      .orderBy(asc(auctionsTable.endsAt));
   }
 }

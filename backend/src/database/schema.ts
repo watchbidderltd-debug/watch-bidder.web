@@ -9,6 +9,7 @@ import {
   jsonb,
   numeric,
   index,
+  unique,
 } from 'drizzle-orm/pg-core';
 
 // Better Auth user table — camelCase column names match Better Auth's convention
@@ -111,18 +112,22 @@ export const auctionsTable = pgTable(
   ],
 );
 
-export const bidsTable = pgTable('bids', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  auctionId: uuid('auction_id')
-    .notNull()
-    .references(() => auctionsTable.id),
-  dealerId: text('dealer_id')
-    .notNull()
-    .references(() => userTable.id),
-  amount: integer('amount').notNull(), // whole GBP
-  status: text('status').notNull().default('active'), // "active"|"accepted"|"declined"
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-});
+export const bidsTable = pgTable(
+  'bids',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    auctionId: uuid('auction_id')
+      .notNull()
+      .references(() => auctionsTable.id),
+    dealerId: text('dealer_id')
+      .notNull()
+      .references(() => userTable.id),
+    amount: integer('amount').notNull(), // whole GBP
+    status: text('status').notNull().default('active'), // "active"|"accepted"|"declined"
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [unique('bids_auction_dealer_uniq').on(t.auctionId, t.dealerId)],
+);
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {
   postcode: varchar('postcode', { length: 8 }).primaryKey(), // "SW1A1AA"

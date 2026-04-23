@@ -1,0 +1,1 @@
+ALTER TABLE "bids" ADD CONSTRAINT "bids_auction_dealer_uniq" UNIQUE("auction_id","dealer_id");
