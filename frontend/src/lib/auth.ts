@@ -14,6 +14,9 @@ const transporter = nodemailer.createTransport({
 });
 
 export const auth = betterAuth({
+  trustedOrigins: process.env.BETTER_AUTH_URL
+    ? [process.env.BETTER_AUTH_URL]
+    : [],
   database: new Pool({
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT),
