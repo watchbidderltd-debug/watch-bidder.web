@@ -54,6 +54,7 @@ export default function SignInForm() {
       }
 
       const role = (data?.user as { role?: string })?.role;
+      console.log('[signin] user:', JSON.stringify(data?.user, null, 2));
       if (role === 'admin') {
         router.push('/admin/dashboard');
       } else if (role === 'dealer_pending') {
