@@ -52,6 +52,12 @@ export class AuctionsController {
     return this.auctionsService.findMine(req.user.id);
   }
 
+  @Get('transactions')
+  @UseGuards(AuthGuard)
+  findTransactions(@Req() req: { user: { id: string } }) {
+    return this.auctionsService.findTransactionsForSeller(req.user.id);
+  }
+
   @Get(':id')
   @UseGuards(AuthGuard)
   async findOne(

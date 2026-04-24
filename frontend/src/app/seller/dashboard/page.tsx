@@ -5,12 +5,12 @@ import { headers } from "next/headers";
 import axios from "axios";
 import AuctionDashboard from "./AuctionDashboard";
 
-async function getAuctions() {
+async function fetchWithCookie(path: string) {
   try {
     const hdrs = await headers();
     const cookie = hdrs.get("cookie") ?? "";
     const res = await axios.get(
-      `${process.env.NEXT_PUBLIC_API_URL}/auctions/mine`,
+      `${process.env.NEXT_PUBLIC_API_URL}${path}`,
       { headers: { cookie } },
     );
     return res.data;
@@ -93,12 +93,15 @@ function EmptyState() {
 }
 
 export default async function SellerDashboardPage() {
-  const auctions = await getAuctions();
+  const [auctions, transactions] = await Promise.all([
+    fetchWithCookie('/auctions/mine'),
+    fetchWithCookie('/auctions/transactions'),
+  ]);
 
-  const hasActive = auctions.some((a: { status: string }) => a.status === "active");
+  const hasListings = auctions.length > 0 || transactions.length > 0;
 
-  return hasActive ? (
-    <AuctionDashboard auctions={auctions} />
+  return hasListings ? (
+    <AuctionDashboard auctions={auctions} transactions={transactions} />
   ) : (
     <EmptyState />
   );

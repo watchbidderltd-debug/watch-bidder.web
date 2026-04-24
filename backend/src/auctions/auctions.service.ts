@@ -193,6 +193,10 @@ export class AuctionsService {
         aiValuationMin: auctionsTable.aiValuationMin,
         aiValuationMax: auctionsTable.aiValuationMax,
         status: auctionsTable.status,
+        bidCount: sql<number>`(
+          SELECT COUNT(*)::int FROM bids
+          WHERE bids.auction_id = ${auctionsTable.id}
+        )`,
       })
       .from(auctionsTable)
       .where(
@@ -390,6 +394,36 @@ export class AuctionsService {
       .limit(1)) as unknown as TransactionRow[];
 
     return rows[0] ?? null;
+  }
+
+  async findTransactionsForSeller(sellerId: string) {
+    const dealerUser = alias(userTable, 'dealer_user');
+    return this.db
+      .select({
+        id: transactionsTable.id,
+        amount: transactionsTable.amount,
+        status: transactionsTable.status,
+        createdAt: transactionsTable.createdAt,
+        auctionId: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        photos: auctionsTable.photos,
+        dealerName: dealerUser.name,
+      })
+      .from(transactionsTable)
+      .innerJoin(
+        auctionsTable,
+        eq(transactionsTable.auctionId, auctionsTable.id),
+      )
+      .innerJoin(dealerUser, eq(transactionsTable.dealerId, dealerUser.id))
+      .where(
+        and(
+          eq(transactionsTable.sellerId, sellerId),
+          ne(transactionsTable.status, 'complete'),
+        ),
+      )
+      .orderBy(desc(transactionsTable.createdAt));
   }
 
   async findTransactionsForDealer(dealerId: string) {
