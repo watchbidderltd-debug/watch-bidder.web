@@ -1,0 +1,304 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import {
+  Gavel,
+  Handshake,
+  ChevronRight,
+  Package,
+  Bell,
+} from "lucide-react";
+import { useSession } from "@/lib/auth-client";
+import api from "@/lib/api";
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+interface DealerAuction {
+  id: string;
+  brand: string;
+  model: string;
+  reference: string;
+  serial: string;
+  condition: string;
+  endsAt: string;
+  createdAt: string;
+  photos: string[];
+  myBidAmount: number | null;
+}
+
+interface DealerTransaction {
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  auctionId: string;
+  brand: string;
+  model: string;
+  reference: string;
+  photos: string[];
+  sellerName: string;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const fmt = (n: number) =>
+  new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "GBP",
+    minimumFractionDigits: 0,
+  }).format(n);
+
+function getTimeRemaining(endsAt: string, now: number) {
+  const diff = new Date(endsAt).getTime() - now;
+  if (diff <= 0) return "Ended";
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff / 3600000) % 24);
+  const m = Math.floor((diff / 60000) % 60);
+  const s = Math.floor((diff / 1000) % 60);
+  return `${String(d).padStart(2, "0")}d ${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+}
+
+function getTimeProgress(createdAt: string, endsAt: string, now: number) {
+  const start = new Date(createdAt).getTime();
+  const end = new Date(endsAt).getTime();
+  const elapsed = now - start;
+  return Math.min(100, Math.max(0, (elapsed / (end - start)) * 100));
+}
+
+const TX_STATUS_LABELS: Record<string, string> = {
+  deal_agreed: "Deal Agreed",
+  fulfilment_selected: "Fulfilment Selected",
+  payment_pending: "Awaiting Payment",
+  payment_confirmed: "Payment Confirmed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  verification_pending: "Awaiting Verification",
+  complete: "Complete",
+  pending: "Deal Agreed",
+};
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
+export default function DealerDashboard() {
+  const { data: session } = useSession();
+  const firstName = session?.user?.name?.split(" ")[0] ?? "Dealer";
+
+  const [auctions, setAuctions] = useState<DealerAuction[]>([]);
+  const [transactions, setTransactions] = useState<DealerTransaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    Promise.all([
+      api.get<DealerAuction[]>("/dealer/auctions"),
+      api.get<DealerTransaction[]>("/dealer/transactions"),
+    ])
+      .then(([aRes, tRes]) => {
+        setAuctions(aRes.data);
+        setTransactions(tRes.data);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const activeTransactions = transactions.filter(
+    (tx) => tx.status !== "complete" && tx.status !== "completed",
+  );
+
+  const activeAuctions = auctions
+    .filter((a) => a.myBidAmount !== null)
+    .sort((a, b) =>
+      new Date(a.endsAt).getTime() - new Date(b.endsAt).getTime(),
+    );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-32">
+        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {/* Welcome */}
+      <div className="mb-8 md:mb-10">
+        <h1 className="text-2xl md:text-[33px] font-semibold text-black leading-tight">
+          Welcome back, {firstName}
+        </h1>
+        <p className="text-sm md:text-base text-neutral-4 mt-1">
+          Browse auctions, manage your bids and track transactions.
+        </p>
+      </div>
+
+      {/* Active Transactions */}
+      <section className="mb-8">
+        <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+          <Handshake className="w-4 h-4 text-neutral-4" />
+          <h2 className="text-sm font-semibold text-black">
+            Active Transactions
+          </h2>
+        </div>
+        {activeTransactions.length === 0 ? (
+          <p className="text-sm text-neutral-4">No active transactions yet.</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {activeTransactions.map((tx) => (
+              <Link
+                key={tx.id}
+                href={`/dealer/transactions/${tx.id}`}
+                className="bg-white border border-neutral-8 p-4 md:p-5 rounded-lg hover:border-primary/30 hover:shadow-sm transition-all block group"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-success/10 rounded-lg flex items-center justify-center shrink-0">
+                    <Handshake className="w-6 h-6 text-success" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-bold text-black">
+                        {tx.brand} {tx.model}
+                        {tx.reference && (
+                          <span className="font-normal text-neutral-4">
+                            {" "}
+                            · {tx.reference}
+                          </span>
+                        )}
+                      </p>
+                      <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                        {TX_STATUS_LABELS[tx.status] ?? tx.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-5 mt-0.5">
+                      Won for{" "}
+                      <span className="font-semibold text-black">
+                        {fmt(tx.amount)}
+                      </span>
+                      {tx.sellerName && (
+                        <> from <span className="font-semibold text-black">{tx.sellerName}</span></>
+                      )}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-primary transition-colors shrink-0" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Active Auctions */}
+      <section className="mb-8">
+        <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+          <Gavel className="w-4 h-4 text-neutral-4" />
+          <h2 className="text-sm font-semibold text-black">Active Auctions</h2>
+        </div>
+
+        {activeAuctions.length === 0 ? (
+          <p className="text-sm text-neutral-4">No active bids yet. Head to <a href="/dealer/auctions" className="text-primary font-semibold hover:underline">Auctions</a> to place your first bid.</p>
+        ) : (
+          <div className="flex flex-col gap-4">
+            {activeAuctions.map((auction) => (
+              <Link
+                key={auction.id}
+                href={`/dealer/auctions/${auction.id}`}
+                className="bg-white border border-neutral-8 p-4 md:p-5 flex flex-col md:flex-row gap-4 md:gap-5 hover:border-primary/40 hover:shadow-sm transition-all rounded-lg"
+              >
+                {/* Photo */}
+                <div className="w-full md:w-50 h-40 bg-neutral-8 rounded-lg shrink-0 overflow-hidden flex items-center justify-center">
+                  {auction.photos[0] ? (
+                    <Image
+                      src={auction.photos[0]}
+                      alt={`${auction.brand} ${auction.model}`}
+                      width={200}
+                      height={160}
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <Package className="w-10 h-10 text-neutral-6" />
+                  )}
+                </div>
+
+                {/* Details */}
+                <div className="flex-1 flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-black mb-3">
+                      {auction.brand} {auction.model}
+                    </h3>
+
+                    <div className="grid grid-cols-3 gap-3 text-sm mb-4">
+                      <div>
+                        <span className="text-neutral-4 text-xs uppercase tracking-wide">
+                          Serial
+                        </span>
+                        <p className="text-black font-medium mt-0.5">
+                          {auction.serial || "—"}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-neutral-4 text-xs uppercase tracking-wide">
+                          Condition
+                        </span>
+                        <p className="text-black font-medium mt-0.5 uppercase">
+                          {auction.condition}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-neutral-4 text-xs uppercase tracking-wide">
+                          Your Bid
+                        </span>
+                        <p className="text-black font-bold mt-0.5">
+                          {auction.myBidAmount !== null
+                            ? fmt(auction.myBidAmount)
+                            : "No bid"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Countdown */}
+                    <div className="mb-2">
+                      <div className="flex items-center justify-between text-sm mb-1.5">
+                        <span className="font-medium text-countdown">
+                          Time Remaining
+                        </span>
+                        <span className="font-bold text-countdown tabular-nums">
+                          {getTimeRemaining(auction.endsAt, now)}
+                        </span>
+                      </div>
+                      <div className="w-full h-1 bg-neutral-8 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-countdown rounded-full transition-none"
+                          style={{
+                            width: `${getTimeProgress(auction.createdAt, auction.endsAt, now)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Recent Activity */}
+      <section className="mb-8">
+        <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+          <Bell className="w-4 h-4 text-neutral-4" />
+          <h2 className="text-sm font-semibold text-black">Recent Activity</h2>
+        </div>
+        <div className="bg-white border border-neutral-8 rounded-lg px-5 py-10 text-center">
+          <Bell className="w-8 h-8 text-neutral-6 mx-auto mb-3" />
+          <p className="text-sm font-medium text-neutral-4">Activity feed coming soon</p>
+          <p className="text-xs text-neutral-5 mt-1">Bid updates, transaction events and notifications will appear here.</p>
+        </div>
+      </section>
+    </>
+  );
+}

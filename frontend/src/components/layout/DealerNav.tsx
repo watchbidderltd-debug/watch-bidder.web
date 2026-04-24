@@ -7,6 +7,7 @@ import { Watch, ChevronDown, LogOut, User, Menu, X } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth-client';
 
 const NAV_LINKS = [
+  { href: '/dealer/dashboard', label: 'DASHBOARD' },
   { href: '/dealer/auctions', label: 'AUCTIONS' },
   { href: '/dealer/bids', label: 'MY BIDS' },
   { href: '/dealer/messages', label: 'MESSAGES' },
@@ -50,7 +51,7 @@ export default function DealerNav() {
     <nav className="dealer-nav bg-white border-b border-neutral-7 px-4 md:px-8 py-3 flex items-center justify-between font-montserrat">
 
       {/* dealer-nav__logo */}
-      <Link href="/dealer/auctions" className="dealer-nav__logo flex items-center gap-2">
+      <Link href="/dealer/dashboard" className="dealer-nav__logo flex items-center gap-2">
         <Watch className="w-6 h-6 text-primary" />
         <span className="text-[20px] font-extrabold tracking-tight text-black">LUVORE</span>
       </Link>

@@ -30,6 +30,12 @@ export class DealerController {
     return this.auctionsService.findBidsForDealer(req.user.id);
   }
 
+  @Get('transactions')
+  @UseGuards(AuthGuard)
+  findTransactions(@Req() req: { user: { id: string } }) {
+    return this.auctionsService.findTransactionsForDealer(req.user.id);
+  }
+
   @Get('transactions/:id')
   @UseGuards(AuthGuard)
   async getTransaction(

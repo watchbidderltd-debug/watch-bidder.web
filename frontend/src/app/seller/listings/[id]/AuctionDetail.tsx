@@ -85,6 +85,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   const [closing, setClosing] = useState(false);
   const [radiusMiles, setRadiusMiles] = useState(100);
   const [bids, setBids] = useState<Bid[]>([]);
+  const [showAllBids, setShowAllBids] = useState(false);
 
   // Accept bid flow
   const [acceptingBid, setAcceptingBid] = useState<Bid | null>(null);
@@ -565,7 +566,9 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       {/* Bids section */}
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
-          <h2 className="text-lg font-semibold text-black">Top Bids</h2>
+          <h2 className="text-lg font-semibold text-black">
+            {showAllBids ? "All Bids" : "Top Bids"}
+          </h2>
 
           {/* Radius filter */}
           <div className="flex items-center gap-3 bg-white border border-neutral-8 rounded-lg px-4 py-2.5 w-full sm:w-70 shrink-0">
@@ -592,97 +595,108 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
           </div>
         </div>
 
-        {(() => {
-          const visible = bids.filter(
+        {bids.length === 0 ? (
+          <p className="text-sm text-neutral-4">No bids yet.</p>
+        ) : (() => {
+          const topBids = bids.slice(0, 3);
+          const displayBids = showAllBids ? bids : topBids;
+          const hiddenTopBidCount = topBids.filter(
             (b) =>
-              radiusMiles >= 500 ||
-              b.distanceMiles === null ||
-              b.distanceMiles <= radiusMiles,
-          );
-          const hidden = bids.length - visible.length;
-
-          if (bids.length === 0) {
-            return <p className="text-sm text-neutral-4">No bids yet.</p>;
-          }
+              radiusMiles < 500 &&
+              b.distanceMiles !== null &&
+              b.distanceMiles > radiusMiles,
+          ).length;
 
           return (
             <div className="flex flex-col gap-3">
-              {visible.map((bid, i) => (
-                <div
-                  key={bid.id}
-                  className={`bg-white border px-4 md:px-6 py-4 ${
-                    bid.status === "accepted"
-                      ? "border-success/30 bg-success/5"
-                      : "border-neutral-8"
-                  }`}
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-9 h-9 rounded-full bg-neutral-9 flex items-center justify-center text-sm font-bold text-neutral-3 shrink-0">
-                      {bid.status === "accepted" ? (
-                        <Check className="w-4 h-4 text-success" />
-                      ) : (
-                        i + 1
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-lg font-bold text-black">
-                        £{bid.amount.toLocaleString()}
-                      </p>
-                      <div className="flex items-center gap-3 mt-0.5">
-                        {bid.distanceMiles !== null && (
-                          <span className="flex items-center gap-1 text-xs text-neutral-5">
-                            <MapPin className="w-3 h-3" />
-                            ~{bid.distanceMiles} miles away
-                          </span>
+              {displayBids.map((bid, index) => {
+                const withinRadius =
+                  radiusMiles >= 500 ||
+                  bid.distanceMiles === null ||
+                  bid.distanceMiles <= radiusMiles;
+                if (!withinRadius) return null;
+
+                return (
+                  <div
+                    key={bid.id}
+                    className={`bg-white rounded-xl border px-4 md:px-6 py-4 ${
+                      bid.status === "accepted"
+                        ? "border-success/30 bg-success/5"
+                        : "border-neutral-8"
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-9 h-9 rounded-full bg-neutral-9 flex items-center justify-center text-sm font-bold text-neutral-3 shrink-0">
+                        {bid.status === "accepted" ? (
+                          <Check className="w-4 h-4 text-success" />
+                        ) : (
+                          index + 1
                         )}
-                        <span className="text-xs text-neutral-5">
-                          {timeAgo(bid.createdAt)}
-                        </span>
-                        {bid.status === "accepted" && (
-                          <span className="text-xs font-semibold text-success">
-                            Accepted
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-semibold text-black">
+                            Bid #{index + 1}
                           </span>
+                          <span className="text-lg font-bold text-black">
+                            £{bid.amount.toLocaleString()}
+                          </span>
+                          {bid.status === "accepted" && (
+                            <span className="text-xs font-semibold text-success">
+                              Accepted
+                            </span>
+                          )}
+                          {bid.status === "declined" && (
+                            <span className="text-xs text-neutral-4">
+                              Declined
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 mt-1">
+                          {bid.distanceMiles !== null && (
+                            <span className="flex items-center gap-1 text-xs text-neutral-5">
+                              <MapPin className="w-3 h-3" />
+                              ~{bid.distanceMiles} miles away
+                            </span>
+                          )}
+                          <span className="text-xs text-neutral-5">
+                            {timeAgo(bid.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {(isActive || isEnded) && bid.status === "active" && (
+                          <button
+                            onClick={() => setAcceptingBid(bid)}
+                            className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap"
+                          >
+                            <Check className="w-4 h-4" />
+                            Accept
+                          </button>
                         )}
-                        {bid.status === "declined" && (
-                          <span className="text-xs text-neutral-4">
-                            Declined
-                          </span>
+                        {bid.status === "accepted" && bid.transactionId && (
+                          <Link
+                            href={`/seller/transactions/${bid.transactionId}`}
+                            className="text-xs font-semibold text-success border border-success/30 rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap"
+                          >
+                            View Transaction →
+                          </Link>
                         )}
                       </div>
                     </div>
-
-                    {/* Accept button — only for active bids on active/ended auctions */}
-                    {(isActive || isEnded) && bid.status === "active" && (
-                      <button
-                        onClick={() => setAcceptingBid(bid)}
-                        className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <Check className="w-4 h-4" />
-                        Accept
-                      </button>
-                    )}
-
-                    {/* View transaction link for accepted bid */}
-                    {bid.status === "accepted" && bid.transactionId && (
-                      <Link
-                        href={`/seller/transactions/${bid.transactionId}`}
-                        className="text-xs font-semibold text-success border border-success/30 rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        View Transaction →
-                      </Link>
-                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
-              {hidden > 0 && (
+              {hiddenTopBidCount > 0 && (
                 <div className="bg-primary/5 border border-primary/20 rounded-xl px-4 md:px-6 py-4 flex items-center justify-between">
                   <div>
                     <p className="text-sm font-semibold text-black">
-                      {hidden} bid{hidden > 1 ? "s" : ""} outside your radius
+                      {hiddenTopBidCount} top bid{hiddenTopBidCount > 1 ? "s" : ""} outside your radius
                     </p>
                     <p className="text-xs text-neutral-4 mt-0.5">
-                      Expand to see all bids
+                      Expand to see all top bids
                     </p>
                   </div>
                   <button
@@ -692,6 +706,17 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                     Show Nationwide
                   </button>
                 </div>
+              )}
+
+              {bids.length > 3 && (
+                <button
+                  onClick={() => setShowAllBids(!showAllBids)}
+                  className="text-sm font-semibold text-primary hover:text-primary/80 transition-colors mt-1 self-start"
+                >
+                  {showAllBids
+                    ? "Show Top 3 Only"
+                    : `View All ${bids.length} Bids`}
+                </button>
               )}
             </div>
           );

@@ -350,7 +350,7 @@ export default function DealerAuctionDetailPage() {
                     alt={`${auction.brand} ${auction.model}`}
                     width={800}
                     height={450}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 ) : (
                   <Package className="w-16 h-16 text-neutral-5" />
@@ -373,7 +373,7 @@ export default function DealerAuctionDetailPage() {
                         alt={`Photo ${i + 1}`}
                         width={160}
                         height={107}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                       />
                     </button>
                   ))}

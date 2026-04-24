@@ -98,7 +98,7 @@ function WatchThumb({
           alt="Watch"
           width={size === 'list' ? 200 : 400}
           height={size === 'list' ? 150 : 300}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain"
         />
       ) : (
         <Package className="w-10 h-10 text-neutral-6" />

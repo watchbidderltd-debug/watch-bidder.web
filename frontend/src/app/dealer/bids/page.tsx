@@ -101,7 +101,7 @@ function WatchThumb({ photos }: { photos: string[] }) {
           alt="Watch"
           width={40}
           height={40}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain"
         />
       ) : (
         <Package size={16} className="text-neutral-5" />

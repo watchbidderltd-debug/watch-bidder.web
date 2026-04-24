@@ -17,6 +17,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
@@ -74,23 +75,23 @@ export class AuctionsService {
     let sellerLatitude: string | null = null;
     let sellerLongitude: string | null = null;
 
-    if (dto.dealerRadiusMiles != null) {
-      if (!seller?.postalCode) {
-        throw new BadRequestException(
-          'A valid postcode is required to set a dealer radius.',
-        );
-      }
+    if (seller?.postalCode) {
       const coords = await this.postcodes.getPostcodeCoordinates(
         seller.postalCode,
       );
-      if (!coords) {
+      if (coords) {
+        sellerLatitude = String(coords.lat);
+        sellerLongitude = String(coords.lng);
+      } else if (dto.dealerRadiusMiles != null) {
         throw new BadRequestException(
           `Postcode ${seller.postalCode} is unknown or terminated — ` +
             'update your postcode before setting a radius filter.',
         );
       }
-      sellerLatitude = String(coords.lat);
-      sellerLongitude = String(coords.lng);
+    } else if (dto.dealerRadiusMiles != null) {
+      throw new BadRequestException(
+        'A valid postcode is required to set a dealer radius.',
+      );
     }
 
     // 3. Compute endsAt from duration string or customDays
@@ -142,7 +143,7 @@ export class AuctionsService {
   async close(id: string, sellerId: string) {
     const [updated] = await this.db
       .update(auctionsTable)
-      .set({ status: 'closed' })
+      .set({ status: 'closed', updatedAt: new Date() })
       .where(
         and(
           eq(auctionsTable.id, id),
@@ -169,7 +170,7 @@ export class AuctionsService {
     // lazily expire auctions whose endsAt has passed
     await this.db
       .update(auctionsTable)
-      .set({ status: 'ended' })
+      .set({ status: 'ended', updatedAt: new Date() })
       .where(
         and(
           eq(auctionsTable.sellerId, sellerId),
@@ -232,7 +233,6 @@ export class AuctionsService {
       transactionId: string | null;
     }
 
-    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
     const rows = (await this.db
       .select({
         id: bidsTable.id,
@@ -248,7 +248,6 @@ export class AuctionsService {
       .leftJoin(transactionsTable, eq(transactionsTable.bidId, bidsTable.id))
       .where(eq(bidsTable.auctionId, auctionId))
       .orderBy(desc(bidsTable.amount))) as unknown as BidRow[];
-    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 
     const sellerLat = auction.sellerLat ? parseFloat(auction.sellerLat) : null;
     const sellerLng = auction.sellerLng ? parseFloat(auction.sellerLng) : null;
@@ -360,7 +359,6 @@ export class AuctionsService {
   }
 
   async getTransaction(transactionId: string, userId: string) {
-    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
     const rows = (await this.db
       .select({
         id: transactionsTable.id,
@@ -390,9 +388,33 @@ export class AuctionsService {
         ),
       )
       .limit(1)) as unknown as TransactionRow[];
-    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 
     return rows[0] ?? null;
+  }
+
+  async findTransactionsForDealer(dealerId: string) {
+    const sellerUser = alias(userTable, 'seller_user');
+    return this.db
+      .select({
+        id: transactionsTable.id,
+        amount: transactionsTable.amount,
+        status: transactionsTable.status,
+        createdAt: transactionsTable.createdAt,
+        auctionId: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        photos: auctionsTable.photos,
+        sellerName: sellerUser.name,
+      })
+      .from(transactionsTable)
+      .innerJoin(
+        auctionsTable,
+        eq(transactionsTable.auctionId, auctionsTable.id),
+      )
+      .innerJoin(sellerUser, eq(transactionsTable.sellerId, sellerUser.id))
+      .where(eq(transactionsTable.dealerId, dealerId))
+      .orderBy(desc(transactionsTable.createdAt));
   }
 
   async acceptBid(auctionId: string, bidId: string, sellerId: string) {
@@ -436,7 +458,7 @@ export class AuctionsService {
     // Close auction
     await this.db
       .update(auctionsTable)
-      .set({ status: 'sold' })
+      .set({ status: 'sold', updatedAt: new Date() })
       .where(eq(auctionsTable.id, auctionId));
 
     // Create transaction
@@ -457,7 +479,7 @@ export class AuctionsService {
     // Lazily expire auctions before returning bid history
     await this.db
       .update(auctionsTable)
-      .set({ status: 'ended' })
+      .set({ status: 'ended', updatedAt: new Date() })
       .where(
         and(
           eq(auctionsTable.status, 'active'),
@@ -486,7 +508,7 @@ export class AuctionsService {
       .orderBy(desc(bidsTable.createdAt));
 
     // Separate query — avoids transactionsTable join type issues
-    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
+
     const txRows = (await this.db
       .select({
         auctionId: transactionsTable.auctionId,
@@ -497,7 +519,6 @@ export class AuctionsService {
       auctionId: string;
       id: string;
     }[];
-    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 
     const txByAuction = new Map(txRows.map((r) => [r.auctionId, r.id]));
 
@@ -545,7 +566,7 @@ export class AuctionsService {
     // Lazily expire any auctions whose endsAt has passed
     await this.db
       .update(auctionsTable)
-      .set({ status: 'ended' })
+      .set({ status: 'ended', updatedAt: new Date() })
       .where(
         and(
           eq(auctionsTable.status, 'active'),
