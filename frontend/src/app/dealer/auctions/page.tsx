@@ -10,7 +10,6 @@ import {
   LayoutList,
   LayoutGrid,
   Package,
-  Gavel,
 } from 'lucide-react';
 import api from '@/lib/api';
 
@@ -73,9 +72,6 @@ function getTimeProgress(createdAt: string, endsAt: string, now: number) {
   return Math.min(100, Math.max(0, (elapsed / (end - start)) * 100));
 }
 
-function isEndingSoon(endsAt: string, now: number) {
-  return new Date(endsAt).getTime() - now < 2 * 3600000;
-}
 
 const SELECT_CLS =
   'w-full appearance-none bg-neutral-9 border border-neutral-7 rounded-lg pl-3 pr-8 py-2 text-sm text-black focus:outline-none focus:border-primary bg-[url(\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%236D7580%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E\')] bg-[length:16px] bg-[right_8px_center] bg-no-repeat';
@@ -91,7 +87,7 @@ function WatchThumb({
 }) {
   const cls =
     size === 'list'
-      ? 'w-full sm:w-[200px] h-[200px] sm:h-[150px] shrink-0 rounded-lg overflow-hidden bg-neutral-8 flex items-center justify-center'
+      ? 'w-full md:w-[240px] h-[180px] shrink-0 rounded-lg overflow-hidden bg-neutral-8 flex items-center justify-center'
       : 'w-full aspect-[4/3] rounded-lg overflow-hidden bg-neutral-8 flex items-center justify-center';
 
   return (
@@ -120,24 +116,19 @@ function CountdownBar({
   auction: DealerAuction;
   now: number;
 }) {
-  const ending = isEndingSoon(auction.endsAt, now);
   return (
     <div>
-      <div className="flex items-center justify-between mb-1">
-        <span
-          className={`text-xs font-semibold uppercase tracking-wide ${ending ? 'text-accent-orange' : 'text-neutral-4'}`}
-        >
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-sm font-medium text-countdown">
           Time Remaining
         </span>
-        <span
-          className={`text-xs font-bold tabular-nums ${ending ? 'text-accent-orange' : 'text-black'}`}
-        >
+        <span className="text-sm font-bold tabular-nums text-countdown">
           {getTimeRemaining(auction.endsAt, now)}
         </span>
       </div>
       <div className="w-full h-1 bg-neutral-8 rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${ending ? 'bg-accent-orange' : 'bg-primary'}`}
+          className="h-full rounded-full bg-countdown"
           style={{
             width: `${100 - getTimeProgress(auction.createdAt, auction.endsAt, now)}%`,
           }}
@@ -159,44 +150,38 @@ function ListRow({
   return (
     <Link
       href={`/dealer/auctions/${auction.id}`}
-      className="group bg-white border border-neutral-8 rounded-xl p-4 flex flex-col sm:flex-row gap-4 hover:border-primary/40 hover:shadow-sm transition-all"
+      className="group bg-white border border-neutral-8 p-4 md:p-5 flex flex-col md:flex-row gap-4 md:gap-5 hover:border-primary/40 hover:shadow-sm transition-all"
     >
       <WatchThumb photos={auction.photos} size="list" />
 
       <div className="flex-1 flex flex-col justify-between min-w-0">
-        {/* top row */}
-        <div className="flex items-start justify-between gap-2 mb-3">
-          <div>
-            <h3 className="text-base font-bold text-black leading-tight">
+        <div>
+          <div className="mb-3">
+            <h3 className="text-base font-bold text-black">
               {auction.brand} {auction.model}
             </h3>
-            {auction.reference && (
-              <p className="text-xs text-neutral-5 mt-0.5">{auction.reference}</p>
-            )}
           </div>
-          {auction.myBidAmount != null && (
-            <span className="shrink-0 inline-flex items-center gap-1 bg-primary/10 text-primary text-xs font-semibold px-2 py-1 rounded-full">
-              <Gavel className="w-3 h-3" />
-              {fmt(auction.myBidAmount)}
-            </span>
-          )}
-        </div>
 
-        {/* meta grid — labels de-emphasised per Refactoring UI */}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm mb-4">
-          <div>
-            <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium">Condition</p>
-            <p className="font-semibold text-black mt-0.5 capitalize">{auction.condition}</p>
+          {/* meta grid */}
+          <div className="grid grid-cols-3 gap-3 text-sm mb-4">
+            <div>
+              <span className="text-neutral-4 text-xs uppercase tracking-wide">Serial</span>
+              <p className="text-black font-medium mt-0.5">{auction.serial || '—'}</p>
+            </div>
+            <div>
+              <span className="text-neutral-4 text-xs uppercase tracking-wide">Condition</span>
+              <p className="text-black font-medium mt-0.5 uppercase">{auction.condition}</p>
+            </div>
+            <div>
+              <span className="text-neutral-4 text-xs uppercase tracking-wide">Your Bid</span>
+              <p className="text-black font-bold mt-0.5">
+                {auction.myBidAmount != null ? fmt(auction.myBidAmount) : 'No bid'}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium">Your Bid</p>
-            <p className={`font-semibold mt-0.5 ${auction.myBidAmount != null ? 'text-primary' : 'text-neutral-5'}`}>
-              {auction.myBidAmount != null ? fmt(auction.myBidAmount) : 'No bid'}
-            </p>
-          </div>
-        </div>
 
-        <CountdownBar auction={auction} now={now} />
+          <CountdownBar auction={auction} now={now} />
+        </div>
       </div>
     </Link>
   );
@@ -231,7 +216,7 @@ function AuctionCard({
           </div>
           {auction.myBidAmount != null && (
             <span className="shrink-0 inline-flex items-center gap-1 bg-primary/10 text-primary text-[11px] font-semibold px-2 py-1 rounded-full">
-              <Gavel className="w-3 h-3" />
+              <Package className="w-3 h-3" />
               {fmt(auction.myBidAmount)}
             </span>
           )}

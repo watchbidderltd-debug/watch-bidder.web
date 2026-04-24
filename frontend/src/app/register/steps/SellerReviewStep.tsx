@@ -16,7 +16,7 @@ interface Props {
 const Row = ({ label, value }: { label: string; value: string }) => (
   <div className="seller-review-step__row flex justify-between">
     <span className="text-neutral-4">{label}</span>
-    <span className="font-medium text-black text-right max-w-[55%]">{value}</span>
+    <span className="font-medium text-black text-right max-w-[55%] break-all">{value}</span>
   </div>
 );
 

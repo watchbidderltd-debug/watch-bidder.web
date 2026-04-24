@@ -3,7 +3,17 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, Watch, Loader2, MapPin, XCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Watch,
+  Loader2,
+  MapPin,
+  XCircle,
+  Check,
+  CheckCircle,
+  AlertCircle,
+  Handshake,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 
@@ -35,6 +45,7 @@ interface Bid {
   status: string;
   createdAt: string;
   distanceMiles: number | null;
+  transactionId: string | null;
 }
 
 function timeAgo(dateStr: string) {
@@ -75,6 +86,12 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   const [radiusMiles, setRadiusMiles] = useState(100);
   const [bids, setBids] = useState<Bid[]>([]);
 
+  // Accept bid flow
+  const [acceptingBid, setAcceptingBid] = useState<Bid | null>(null);
+  const [accepting, setAccepting] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [acceptedTxId, setAcceptedTxId] = useState<string | null>(null);
+
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -87,11 +104,24 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       .catch(() => {});
   }, [auction.id]);
 
+  // Auto-redirect after success modal
+  useEffect(() => {
+    if (showSuccessModal && acceptedTxId) {
+      const timer = setTimeout(() => {
+        router.push(`/seller/transactions/${acceptedTxId}`);
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [showSuccessModal, acceptedTxId, router]);
+
   const timeLeft = formatTimeLeft(auction.endsAt, now);
   const watchName = `${auction.brand} ${auction.model}`;
   const isEnded = auction.status === "ended";
   const isActive = auction.status === "active";
   const isClosed = auction.status === "closed";
+  const isSold = auction.status === "sold";
+
+  const acceptedBid = bids.find((b) => b.status === "accepted");
 
   const handleClose = async () => {
     setClosing(true);
@@ -100,6 +130,26 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       router.push("/seller/dashboard");
     } finally {
       setClosing(false);
+    }
+  };
+
+  const handleAcceptBid = async () => {
+    if (!acceptingBid) return;
+    setAccepting(true);
+    try {
+      const res = await api.post<{ transactionId: string }>(
+        `/auctions/${auction.id}/bids/${acceptingBid.id}/accept`,
+      );
+      setAcceptingBid(null);
+      setAcceptedTxId(res.data.transactionId);
+      setShowSuccessModal(true);
+      // Refresh bids to show accepted state
+      api
+        .get<Bid[]>(`/auctions/${auction.id}/bids`)
+        .then((r) => setBids(r.data))
+        .catch(() => {});
+    } finally {
+      setAccepting(false);
     }
   };
 
@@ -129,7 +179,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
 
   return (
     <div>
-      {/* Confirmation modal */}
+      {/* Close confirmation modal */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
@@ -172,6 +222,65 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
         </div>
       )}
 
+      {/* Accept bid confirmation modal */}
+      {acceptingBid && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h2 className="text-lg font-semibold text-black mb-2">
+              Accept this bid?
+            </h2>
+            <p className="text-sm text-neutral-4 mb-4">
+              You&apos;re accepting a bid of{" "}
+              <span className="font-semibold text-black">
+                £{acceptingBid.amount.toLocaleString()}
+              </span>{" "}
+              for your{" "}
+              <span className="font-semibold text-black">{watchName}</span>.
+              This will end the auction and notify the winning dealer.
+            </p>
+            <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
+              <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-700">
+                This action cannot be undone. The auction will close
+                immediately.
+              </p>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setAcceptingBid(null)}
+                disabled={accepting}
+                className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAcceptBid}
+                disabled={accepting}
+                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-success rounded-lg hover:bg-success/90 transition-colors disabled:opacity-50"
+              >
+                {accepting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {accepting ? "Accepting..." : "Accept Bid"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Success modal */}
+      {showSuccessModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="bg-white rounded-2xl p-8 w-full max-w-sm shadow-xl text-center">
+            <div className="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle className="w-8 h-8 text-success" />
+            </div>
+            <h2 className="text-xl font-bold text-black mb-2">Bid Accepted!</h2>
+            <p className="text-sm text-neutral-4">
+              The dealer has been notified. Redirecting to transaction...
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-6 md:mb-8">
         <div className="flex items-center gap-3">
@@ -205,8 +314,39 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
               {isEnded ? "Ended" : "Closed"}
             </span>
           )}
+          {isSold && (
+            <span className="text-xs font-semibold text-success border border-success/30 px-3 py-1.5 rounded-lg">
+              Sold
+            </span>
+          )}
         </div>
       </div>
+
+      {/* Sold banner */}
+      {isSold && acceptedBid?.transactionId && (
+        <Link
+          href={`/seller/transactions/${acceptedBid.transactionId}`}
+          className="flex items-center gap-4 bg-success/10 border border-success/30 rounded-xl p-4 md:p-5 mb-6 hover:bg-success/15 transition-colors"
+        >
+          <div className="w-10 h-10 rounded-full bg-success/20 flex items-center justify-center shrink-0">
+            <Handshake className="w-5 h-5 text-success" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-black">
+              Auction completed — deal agreed
+            </p>
+            <p className="text-xs text-neutral-4 mt-0.5">
+              Accepted bid of{" "}
+              <span className="font-semibold text-black">
+                £{acceptedBid.amount.toLocaleString()}
+              </span>
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-success whitespace-nowrap">
+            View Transaction →
+          </span>
+        </Link>
+      )}
 
       {/* Main grid */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 mb-6 md:mb-8">
@@ -327,7 +467,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
             {/* Countdown */}
             <div className="mb-4">
               <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium block mb-2">
-                {isEnded || isClosed ? "Ended" : "Time Left"}
+                {isEnded || isClosed || isSold ? "Ended" : "Time Left"}
               </span>
               <div className="grid grid-cols-4 gap-2">
                 {[
@@ -470,11 +610,19 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
               {visible.map((bid, i) => (
                 <div
                   key={bid.id}
-                  className="bg-white border border-neutral-8 px-4 md:px-6 py-4"
+                  className={`bg-white border px-4 md:px-6 py-4 ${
+                    bid.status === "accepted"
+                      ? "border-success/30 bg-success/5"
+                      : "border-neutral-8"
+                  }`}
                 >
                   <div className="flex items-center gap-4">
                     <div className="w-9 h-9 rounded-full bg-neutral-9 flex items-center justify-center text-sm font-bold text-neutral-3 shrink-0">
-                      {i + 1}
+                      {bid.status === "accepted" ? (
+                        <Check className="w-4 h-4 text-success" />
+                      ) : (
+                        i + 1
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-lg font-bold text-black">
@@ -490,8 +638,39 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                         <span className="text-xs text-neutral-5">
                           {timeAgo(bid.createdAt)}
                         </span>
+                        {bid.status === "accepted" && (
+                          <span className="text-xs font-semibold text-success">
+                            Accepted
+                          </span>
+                        )}
+                        {bid.status === "declined" && (
+                          <span className="text-xs text-neutral-4">
+                            Declined
+                          </span>
+                        )}
                       </div>
                     </div>
+
+                    {/* Accept button — only for active bids on active/ended auctions */}
+                    {(isActive || isEnded) && bid.status === "active" && (
+                      <button
+                        onClick={() => setAcceptingBid(bid)}
+                        className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Check className="w-4 h-4" />
+                        Accept
+                      </button>
+                    )}
+
+                    {/* View transaction link for accepted bid */}
+                    {bid.status === "accepted" && bid.transactionId && (
+                      <Link
+                        href={`/seller/transactions/${bid.transactionId}`}
+                        className="text-xs font-semibold text-success border border-success/30 rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        View Transaction →
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}

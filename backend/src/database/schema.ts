@@ -129,6 +129,25 @@ export const bidsTable = pgTable(
   (t) => [unique('bids_auction_dealer_uniq').on(t.auctionId, t.dealerId)],
 );
 
+export const transactionsTable = pgTable('transactions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  auctionId: uuid('auction_id')
+    .notNull()
+    .references(() => auctionsTable.id),
+  sellerId: text('seller_id')
+    .notNull()
+    .references(() => userTable.id),
+  dealerId: text('dealer_id')
+    .notNull()
+    .references(() => userTable.id),
+  bidId: uuid('bid_id')
+    .notNull()
+    .references(() => bidsTable.id),
+  amount: integer('amount').notNull(),
+  status: text('status').notNull().default('pending'), // "pending"|"completed"
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
 export const ukPostcodesTable = pgTable('uk_postcodes', {
   postcode: varchar('postcode', { length: 8 }).primaryKey(), // "SW1A1AA"
   postcodeDisplay: varchar('postcode_display', { length: 8 }).notNull(), // "SW1A 1AA"

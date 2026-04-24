@@ -24,6 +24,7 @@
   --color-error: #FF6F6F;
   --color-warning: #F5A623;
   --color-accent-orange: #E8772E;
+  --color-countdown: #B76300;
 }
 
 @layer base {

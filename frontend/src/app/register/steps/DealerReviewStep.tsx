@@ -7,7 +7,7 @@ import { registerDealerApplication } from '../actions';
 const Row = ({ label, value }: { label: string; value: string }) => (
   <div className="flex justify-between">
     <span className="text-neutral-4">{label}</span>
-    <span className="max-w-[55%] text-right font-medium text-black">{value}</span>
+    <span className="max-w-[55%] break-all text-right font-medium text-black">{value}</span>
   </div>
 );
 

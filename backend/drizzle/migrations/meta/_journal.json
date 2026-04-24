@@ -85,6 +85,13 @@
       "when": 1776977552684,
       "tag": "0011_black_rumiko_fujikawa",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1776983668754,
+      "tag": "0012_swift_giant_girl",
+      "breakpoints": true
     }
   ]
 }

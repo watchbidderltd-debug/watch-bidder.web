@@ -74,6 +74,29 @@ export class AuctionsController {
     return bids;
   }
 
+  @Post(':id/bids/:bidId/accept')
+  @UseGuards(AuthGuard)
+  async acceptBid(
+    @Param('id') id: string,
+    @Param('bidId') bidId: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const result = await this.auctionsService.acceptBid(id, bidId, req.user.id);
+    if (!result) throw new NotFoundException('Auction or bid not found');
+    return result;
+  }
+
+  @Get('transactions/:id')
+  @UseGuards(AuthGuard)
+  async getTransaction(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const tx = await this.auctionsService.getTransaction(id, req.user.id);
+    if (!tx) throw new NotFoundException('Transaction not found');
+    return tx;
+  }
+
   @Patch(':id/close')
   @UseGuards(AuthGuard)
   async close(

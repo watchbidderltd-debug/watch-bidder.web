@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   Inject,
@@ -12,6 +13,7 @@ import {
   isNull,
   isNotNull,
   lt,
+  ne,
   or,
   sql,
 } from 'drizzle-orm';
@@ -19,8 +21,27 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import { PostcodesService } from '../postcodes/postcodes.service';
-import { auctionsTable, bidsTable, userTable } from '../database/schema';
+import {
+  auctionsTable,
+  bidsTable,
+  transactionsTable,
+  userTable,
+} from '../database/schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
+
+export interface TransactionRow {
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: Date;
+  auctionId: string;
+  brand: string;
+  model: string;
+  reference: string;
+  photos: string[];
+  sellerId: string;
+  dealerId: string;
+}
 
 @Injectable()
 export class AuctionsService {
@@ -201,7 +222,18 @@ export class AuctionsService {
 
     if (!auction) return null;
 
-    const rows = await this.db
+    interface BidRow {
+      id: string;
+      amount: number;
+      status: string;
+      createdAt: Date;
+      dealerLat: string | null;
+      dealerLng: string | null;
+      transactionId: string | null;
+    }
+
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
+    const rows = (await this.db
       .select({
         id: bidsTable.id,
         amount: bidsTable.amount,
@@ -209,11 +241,14 @@ export class AuctionsService {
         createdAt: bidsTable.createdAt,
         dealerLat: userTable.addressLatitude,
         dealerLng: userTable.addressLongitude,
+        transactionId: transactionsTable.id,
       })
       .from(bidsTable)
       .innerJoin(userTable, eq(bidsTable.dealerId, userTable.id))
+      .leftJoin(transactionsTable, eq(transactionsTable.bidId, bidsTable.id))
       .where(eq(bidsTable.auctionId, auctionId))
-      .orderBy(desc(bidsTable.amount));
+      .orderBy(desc(bidsTable.amount))) as unknown as BidRow[];
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 
     const sellerLat = auction.sellerLat ? parseFloat(auction.sellerLat) : null;
     const sellerLng = auction.sellerLng ? parseFloat(auction.sellerLng) : null;
@@ -246,6 +281,7 @@ export class AuctionsService {
         amount: row.amount,
         status: row.status,
         createdAt: row.createdAt,
+        transactionId: row.transactionId,
         distanceMiles,
       };
     });
@@ -285,7 +321,7 @@ export class AuctionsService {
       })
       .from(auctionsTable)
       .leftJoin(myBidCte, eq(myBidCte.auctionId, auctionsTable.id))
-      .where(and(eq(auctionsTable.id, id), eq(auctionsTable.status, 'active')))
+      .where(eq(auctionsTable.id, id))
       .limit(1);
 
     return row ?? null;
@@ -321,6 +357,154 @@ export class AuctionsService {
       .returning({ id: bidsTable.id, amount: bidsTable.amount });
 
     return bid;
+  }
+
+  async getTransaction(transactionId: string, userId: string) {
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
+    const rows = (await this.db
+      .select({
+        id: transactionsTable.id,
+        amount: transactionsTable.amount,
+        status: transactionsTable.status,
+        createdAt: transactionsTable.createdAt,
+        auctionId: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        photos: auctionsTable.photos,
+        sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
+      })
+      .from(transactionsTable)
+      .innerJoin(
+        auctionsTable,
+        eq(transactionsTable.auctionId, auctionsTable.id),
+      )
+      .where(
+        and(
+          eq(transactionsTable.id, transactionId),
+          or(
+            eq(transactionsTable.sellerId, userId),
+            eq(transactionsTable.dealerId, userId),
+          ),
+        ),
+      )
+      .limit(1)) as unknown as TransactionRow[];
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
+
+    return rows[0] ?? null;
+  }
+
+  async acceptBid(auctionId: string, bidId: string, sellerId: string) {
+    const [auction] = await this.db
+      .select({ id: auctionsTable.id, status: auctionsTable.status })
+      .from(auctionsTable)
+      .where(
+        and(
+          eq(auctionsTable.id, auctionId),
+          eq(auctionsTable.sellerId, sellerId),
+        ),
+      )
+      .limit(1);
+
+    if (!auction) return null;
+    if (!['active', 'ended'].includes(auction.status)) {
+      throw new BadRequestException(
+        'Bid cannot be accepted in this auction state',
+      );
+    }
+
+    // Accept winning bid
+    const [accepted] = await this.db
+      .update(bidsTable)
+      .set({ status: 'accepted' })
+      .where(and(eq(bidsTable.id, bidId), eq(bidsTable.auctionId, auctionId)))
+      .returning({
+        id: bidsTable.id,
+        amount: bidsTable.amount,
+        dealerId: bidsTable.dealerId,
+      });
+
+    if (!accepted) return null;
+
+    // Decline all other bids
+    await this.db
+      .update(bidsTable)
+      .set({ status: 'declined' })
+      .where(and(eq(bidsTable.auctionId, auctionId), ne(bidsTable.id, bidId)));
+
+    // Close auction
+    await this.db
+      .update(auctionsTable)
+      .set({ status: 'sold' })
+      .where(eq(auctionsTable.id, auctionId));
+
+    // Create transaction
+    const transactionId = randomUUID();
+    await this.db.insert(transactionsTable).values({
+      id: transactionId,
+      auctionId,
+      sellerId,
+      dealerId: accepted.dealerId,
+      bidId: accepted.id,
+      amount: accepted.amount,
+    });
+
+    return { transactionId };
+  }
+
+  async findBidsForDealer(dealerId: string) {
+    // Lazily expire auctions before returning bid history
+    await this.db
+      .update(auctionsTable)
+      .set({ status: 'ended' })
+      .where(
+        and(
+          eq(auctionsTable.status, 'active'),
+          lt(auctionsTable.endsAt, new Date()),
+        ),
+      );
+
+    const bids = await this.db
+      .select({
+        id: bidsTable.id,
+        amount: bidsTable.amount,
+        status: bidsTable.status,
+        createdAt: bidsTable.createdAt,
+        auctionId: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        serial: auctionsTable.serial,
+        photos: auctionsTable.photos,
+        endsAt: auctionsTable.endsAt,
+        auctionStatus: auctionsTable.status,
+      })
+      .from(bidsTable)
+      .innerJoin(auctionsTable, eq(bidsTable.auctionId, auctionsTable.id))
+      .where(eq(bidsTable.dealerId, dealerId))
+      .orderBy(desc(bidsTable.createdAt));
+
+    // Separate query — avoids transactionsTable join type issues
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
+    const txRows = (await this.db
+      .select({
+        auctionId: transactionsTable.auctionId,
+        id: transactionsTable.id,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.dealerId, dealerId))) as unknown as {
+      auctionId: string;
+      id: string;
+    }[];
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
+
+    const txByAuction = new Map(txRows.map((r) => [r.auctionId, r.id]));
+
+    return bids.map((bid) => ({
+      ...bid,
+      transactionId: txByAuction.get(bid.auctionId) ?? null,
+    }));
   }
 
   async removeBid(auctionId: string, dealerId: string) {

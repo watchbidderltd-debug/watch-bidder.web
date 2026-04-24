@@ -8,6 +8,7 @@ import { useSession, signOut } from '@/lib/auth-client';
 
 const NAV_LINKS = [
   { href: '/dealer/auctions', label: 'AUCTIONS' },
+  { href: '/dealer/bids', label: 'MY BIDS' },
   { href: '/dealer/messages', label: 'MESSAGES' },
   { href: '/dealer/notifications', label: 'NOTIFICATIONS' },
 ];

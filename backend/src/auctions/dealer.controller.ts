@@ -24,6 +24,23 @@ export class DealerController {
     private readonly s3: S3Service,
   ) {}
 
+  @Get('bids')
+  @UseGuards(AuthGuard)
+  findBids(@Req() req: { user: { id: string } }) {
+    return this.auctionsService.findBidsForDealer(req.user.id);
+  }
+
+  @Get('transactions/:id')
+  @UseGuards(AuthGuard)
+  async getTransaction(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const tx = await this.auctionsService.getTransaction(id, req.user.id);
+    if (!tx) throw new NotFoundException('Transaction not found');
+    return tx;
+  }
+
   @Get('auctions')
   @UseGuards(AuthGuard)
   findAuctions(@Req() req: { user: { id: string } }) {
