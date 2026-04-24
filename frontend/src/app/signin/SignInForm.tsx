@@ -44,30 +44,31 @@ export default function SignInForm() {
     setLoading(true);
     setServerError("");
 
-    const { data, error } = await signIn.email({
-      email,
-      password,
-    });
+    try {
+      const { data, error } = await signIn.email({ email, password });
 
-    if (error) {
-      setServerError("Invalid email or password.");
+      if (error) {
+        setServerError("Invalid email or password.");
+        setLoading(false);
+        return;
+      }
+
+      const role = (data?.user as { role?: string })?.role;
+      if (role === 'admin') {
+        router.push('/admin/dashboard');
+      } else if (role === 'dealer_pending') {
+        router.push('/register/pending-approval');
+      } else if (role === 'dealer') {
+        router.push('/dealer/dashboard');
+      } else if (role === 'dealer_rejected') {
+        await signOut();
+        router.push('/register/rejected-application');
+      } else {
+        router.push('/seller/dashboard');
+      }
+    } catch {
+      setServerError("Something went wrong. Please try again.");
       setLoading(false);
-      return;
-    }
-
-    // Redirect based on role
-    const role = (data?.user as { role?: string })?.role;
-    if (role === 'admin') {
-      router.push('/admin/dashboard');
-    } else if (role === 'dealer_pending') {
-      router.push('/register/pending-approval');
-    } else if (role === 'dealer') {
-      router.push('/dealer/dashboard');
-    } else if (role === 'dealer_rejected') {
-      await signOut();
-      router.push('/register/rejected-application');
-    } else {
-      router.push('/seller/dashboard');
     }
   };
 
