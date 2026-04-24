@@ -144,7 +144,26 @@ export const transactionsTable = pgTable('transactions', {
     .notNull()
     .references(() => bidsTable.id),
   amount: integer('amount').notNull(),
-  status: text('status').notNull().default('pending'), // "pending"|"completed"
+  status: text('status').notNull().default('pending'),
+  fulfilmentMethod: text('fulfilment_method'), // 'ship'|'meetup'
+  fulfilmentSelectedAt: timestamp('fulfilment_selected_at'),
+  paymentStatus: text('payment_status'), // 'sent'|'received'
+  trackingCarrier: text('tracking_carrier'),
+  trackingNumber: text('tracking_number'),
+  shippedAt: timestamp('shipped_at'),
+  deliveredAt: timestamp('delivered_at'),
+  meetupProposal: jsonb('meetup_proposal').$type<{
+    location: string;
+    dateTime: string;
+    proposedBy: string;
+    status: string;
+  } | null>(),
+  meetupDetails: jsonb('meetup_details').$type<{
+    location: string;
+    dateTime: string;
+  } | null>(),
+  verifiedAt: timestamp('verified_at'),
+  completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 

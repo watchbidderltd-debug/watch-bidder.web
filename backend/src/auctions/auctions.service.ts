@@ -193,18 +193,17 @@ export class AuctionsService {
         aiValuationMin: auctionsTable.aiValuationMin,
         aiValuationMax: auctionsTable.aiValuationMax,
         status: auctionsTable.status,
-        bidCount: sql<number>`(
-          SELECT COUNT(*)::int FROM bids
-          WHERE bids.auction_id = ${auctionsTable.id}
-        )`,
+        bidCount: sql<number>`COUNT(${bidsTable.id})::int`,
       })
       .from(auctionsTable)
+      .leftJoin(bidsTable, eq(bidsTable.auctionId, auctionsTable.id))
       .where(
         and(
           eq(auctionsTable.sellerId, sellerId),
           eq(auctionsTable.status, 'active'),
         ),
       )
+      .groupBy(auctionsTable.id)
       .orderBy(asc(auctionsTable.endsAt));
   }
 
@@ -363,7 +362,11 @@ export class AuctionsService {
   }
 
   async getTransaction(transactionId: string, userId: string) {
-    const rows = (await this.db
+    const sellerUser = alias(userTable, 'seller_user');
+    const dealerUser = alias(userTable, 'dealer_user');
+
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment */
+    const rows = await this.db
       .select({
         id: transactionsTable.id,
         amount: transactionsTable.amount,
@@ -376,12 +379,28 @@ export class AuctionsService {
         photos: auctionsTable.photos,
         sellerId: transactionsTable.sellerId,
         dealerId: transactionsTable.dealerId,
+        sellerName: sellerUser.name,
+        dealerName: dealerUser.name,
+        fulfilmentMethod: transactionsTable.fulfilmentMethod,
+        fulfilmentSelectedAt: transactionsTable.fulfilmentSelectedAt,
+        paymentStatus: transactionsTable.paymentStatus,
+        trackingCarrier: transactionsTable.trackingCarrier,
+        trackingNumber: transactionsTable.trackingNumber,
+        shippedAt: transactionsTable.shippedAt,
+        deliveredAt: transactionsTable.deliveredAt,
+        meetupProposal: transactionsTable.meetupProposal,
+        meetupDetails: transactionsTable.meetupDetails,
+        verifiedAt: transactionsTable.verifiedAt,
+        completedAt: transactionsTable.completedAt,
       })
+      /* eslint-enable @typescript-eslint/no-unsafe-assignment */
       .from(transactionsTable)
       .innerJoin(
         auctionsTable,
         eq(transactionsTable.auctionId, auctionsTable.id),
       )
+      .innerJoin(sellerUser, eq(transactionsTable.sellerId, sellerUser.id))
+      .innerJoin(dealerUser, eq(transactionsTable.dealerId, dealerUser.id))
       .where(
         and(
           eq(transactionsTable.id, transactionId),
@@ -391,9 +410,50 @@ export class AuctionsService {
           ),
         ),
       )
-      .limit(1)) as unknown as TransactionRow[];
+      .limit(1);
 
     return rows[0] ?? null;
+  }
+
+  async updateTransaction(
+    transactionId: string,
+    userId: string,
+    data: Record<string, unknown>,
+  ) {
+    const [tx] = await this.db
+      .select({
+        sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId))
+      .limit(1);
+
+    if (!tx) return null;
+    if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
+
+    const TIMESTAMP_FIELDS = [
+      'fulfilmentSelectedAt',
+      'shippedAt',
+      'deliveredAt',
+      'verifiedAt',
+      'completedAt',
+    ] as const;
+
+    const coerced: Record<string, unknown> = { ...data };
+    for (const field of TIMESTAMP_FIELDS) {
+      if (typeof coerced[field] === 'string') {
+        coerced[field] = new Date(coerced[field] as never);
+      }
+    }
+
+    const [updated] = await this.db
+      .update(transactionsTable)
+      .set(coerced as Partial<typeof transactionsTable.$inferInsert>)
+      .where(eq(transactionsTable.id, transactionId))
+      .returning();
+
+    return updated ?? null;
   }
 
   async findTransactionsForSeller(sellerId: string) {

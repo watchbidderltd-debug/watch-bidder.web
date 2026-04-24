@@ -1,0 +1,1033 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Watch,
+  Check,
+  CheckCircle,
+  XCircle,
+  Circle,
+  Clock,
+  Package,
+  MapPin,
+  CreditCard,
+  Shield,
+  MessageSquare,
+  AlertTriangle,
+  Truck,
+  CalendarPlus,
+  MessageCircle,
+} from "lucide-react";
+import api from "@/lib/api";
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+export interface Transaction {
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  auctionId: string;
+  brand: string;
+  model: string;
+  reference: string;
+  photos: string[];
+  sellerId: string;
+  dealerId: string;
+  sellerName: string;
+  dealerName: string;
+  fulfilmentMethod: string | null;
+  fulfilmentSelectedAt: string | null;
+  paymentStatus: string | null;
+  trackingCarrier: string | null;
+  trackingNumber: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  meetupProposal: {
+    location: string;
+    dateTime: string;
+    proposedBy: string;
+    status: string;
+  } | null;
+  meetupDetails: { location: string; dateTime: string } | null;
+  verifiedAt: string | null;
+  completedAt: string | null;
+}
+
+export type Role = "seller" | "dealer";
+
+// ── Phase config ──────────────────────────────────────────────────────────────
+
+const SHIP_PHASES = [
+  { key: "deal_agreed", label: "Deal Agreed" },
+  { key: "fulfilment_selected", label: "Fulfilment" },
+  { key: "payment", label: "Payment" },
+  { key: "shipping", label: "Shipping" },
+  { key: "delivery", label: "Delivery" },
+  { key: "verification", label: "Verification" },
+  { key: "complete", label: "Complete" },
+];
+
+const MEETUP_PHASES = [
+  { key: "deal_agreed", label: "Deal Agreed" },
+  { key: "fulfilment_selected", label: "Fulfilment" },
+  { key: "arrange_meetup", label: "Arrange Meetup" },
+  { key: "verify_watch", label: "Verify & Complete" },
+];
+
+const PRE_FULFILMENT_PHASES = [
+  { key: "deal_agreed", label: "Deal Agreed" },
+  { key: "fulfilment_selected", label: "Fulfilment Selected" },
+];
+
+const PHASE_BADGE: Record<string, string> = {
+  deal_agreed: "bg-primary/10 text-primary",
+  fulfilment_selected: "bg-primary/10 text-primary",
+  payment: "bg-accent-orange/10 text-accent-orange",
+  shipping: "bg-accent-orange/10 text-accent-orange",
+  delivery: "bg-accent-orange/10 text-accent-orange",
+  verification: "bg-accent-orange/10 text-accent-orange",
+  arrange_meetup: "bg-accent-orange/10 text-accent-orange",
+  verify_watch: "bg-accent-orange/10 text-accent-orange",
+  complete: "bg-success/15 text-success",
+};
+
+const CARRIERS = ["Royal Mail", "DPD", "DHL", "UPS", "Other"];
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function phaseIndex(
+  key: string,
+  phases: { key: string; label: string }[],
+): number {
+  return phases.findIndex((p) => p.key === key);
+}
+
+function getDisplayPhase(tx: Transaction): string {
+  const s = tx.status;
+  if (tx.fulfilmentMethod !== "meetup") return s === "pending" ? "deal_agreed" : s;
+  if (s === "pending" || s === "deal_agreed") return "deal_agreed";
+  if (s === "fulfilment_selected") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
+  if (s === "shipping" || s === "delivery") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
+  if (s === "verification") return "verify_watch";
+  if (s === "complete") return tx.fulfilmentMethod === "meetup" ? "verify_watch" : "complete";
+  return s;
+}
+
+function formatDate(dateStr: string | null) {
+  if (!dateStr) return "—";
+  return new Date(dateStr).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+// ── Card wrapper ──────────────────────────────────────────────────────────────
+
+function Card({
+  title,
+  icon: Icon,
+  children,
+  className = "",
+}: {
+  title?: string;
+  icon?: React.ElementType;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`bg-white border border-neutral-7 rounded-xl p-4 sm:p-5 ${className}`}>
+      {title && (
+        <div className="flex items-center gap-2 mb-3">
+          {Icon && <Icon size={16} className="text-primary" />}
+          <h3 className="text-sm font-bold text-black tracking-wide uppercase">{title}</h3>
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+// ── Stepper ───────────────────────────────────────────────────────────────────
+
+function StatusStepper({
+  displayPhase,
+  phases,
+}: {
+  displayPhase: string;
+  phases: { key: string; label: string }[];
+}) {
+  const ci = phaseIndex(displayPhase, phases);
+  const current = ci >= 0 ? ci : 0;
+
+  return (
+    <div className="bg-white border border-neutral-7 rounded-xl px-4 sm:px-6 py-4 sm:py-6">
+      {/* Desktop */}
+      <div className="hidden md:flex items-center">
+        {phases.map((phase, i) => {
+          const completed = i < current;
+          const active = i === current;
+          return (
+            <div key={phase.key} className="flex items-center flex-1 last:flex-none">
+              <div className="flex flex-col items-center gap-1.5 min-w-[80px]">
+                <div
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+                    completed
+                      ? "bg-primary text-white"
+                      : active
+                        ? "bg-primary text-white animate-pulse"
+                        : "border-2 border-neutral-6 text-neutral-5"
+                  }`}
+                >
+                  {completed ? <Check size={16} /> : <span className="text-xs font-bold">{i + 1}</span>}
+                </div>
+                <span className={`text-[11px] font-semibold text-center leading-tight ${completed || active ? "text-black" : "text-neutral-5"}`}>
+                  {phase.label}
+                </span>
+              </div>
+              {i < phases.length - 1 && (
+                <div className={`flex-1 h-0.5 mx-1 ${i < current ? "bg-primary" : "bg-neutral-7"}`} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {/* Mobile */}
+      <div className="md:hidden flex flex-col gap-0">
+        {phases.map((phase, i) => {
+          const completed = i < current;
+          const active = i === current;
+          return (
+            <div key={phase.key} className="flex items-start gap-3">
+              <div className="flex flex-col items-center">
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                    completed
+                      ? "bg-primary text-white"
+                      : active
+                        ? "bg-primary text-white animate-pulse"
+                        : "border-2 border-neutral-6 text-neutral-5"
+                  }`}
+                >
+                  {completed ? <Check size={14} /> : <span className="text-[10px] font-bold">{i + 1}</span>}
+                </div>
+                {i < phases.length - 1 && (
+                  <div className={`w-0.5 h-6 my-1 ${i < current ? "bg-primary" : "bg-neutral-7"}`} />
+                )}
+              </div>
+              <p className={`text-sm font-semibold pt-1 ${completed || active ? "text-black" : "text-neutral-5"}`}>
+                {phase.label}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── Step cards ────────────────────────────────────────────────────────────────
+
+function DealSummaryCard({ tx, role }: { tx: Transaction; role: Role }) {
+  const watchName = `${tx.brand} ${tx.model}${tx.reference ? " " + tx.reference : ""}`;
+  const otherPartyLabel = role === "seller" ? "Dealer" : "Seller";
+  const otherPartyName = role === "seller" ? tx.dealerName : tx.sellerName;
+
+  return (
+    <Card title="Deal Summary" icon={Package}>
+      <div className="flex flex-col sm:flex-row gap-4 sm:gap-5">
+        <div className="relative w-full sm:w-28 h-28 rounded-lg bg-neutral-8 overflow-hidden shrink-0">
+          {tx.photos[0] ? (
+            <Image src={tx.photos[0]} alt={watchName} fill className="object-contain" />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Watch size={32} className="text-neutral-5" />
+            </div>
+          )}
+        </div>
+        <div className="flex-1 space-y-1">
+          <h4 className="text-base font-bold text-black">{watchName}</h4>
+          <p className="text-sm text-neutral-4">Accepted Bid</p>
+          <p className="text-xl font-extrabold text-black">£{tx.amount.toLocaleString()}</p>
+          <div className="flex flex-wrap gap-4 sm:gap-6 pt-1">
+            <div>
+              <p className="text-[11px] text-neutral-5 uppercase tracking-wide">{otherPartyLabel}</p>
+              <p className="text-sm font-semibold text-black">{otherPartyName}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Date Agreed</p>
+              <p className="text-sm font-semibold text-black">{formatDate(tx.createdAt)}</p>
+            </div>
+            {role === "seller" && (
+              <div className="flex items-end">
+                <Link href={`/seller/listings/${tx.auctionId}`} className="text-xs font-semibold text-primary hover:underline">
+                  View Listing →
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function FulfilmentCard({
+  role,
+  tx,
+  onUpdate,
+}: {
+  role: Role;
+  tx: Transaction;
+  onUpdate: (data: Partial<Transaction>) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState<"ship" | "meetup">("ship");
+  const [saving, setSaving] = useState(false);
+  const method = tx.fulfilmentMethod;
+
+  if (role === "dealer") {
+    return (
+      <Card title="Fulfilment Method" icon={Truck}>
+        {method ? (
+          <div className="flex items-center gap-3 p-4 bg-neutral-9 rounded-lg">
+            {method === "ship" ? <Truck size={20} className="text-primary" /> : <MapPin size={20} className="text-primary" />}
+            <div>
+              <p className="text-sm font-semibold text-black">{method === "ship" ? "Ship by Post" : "Meet in Person"}</p>
+              <p className="text-xs text-neutral-5">Selected by seller</p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-neutral-5">Waiting for seller to select fulfilment method…</p>
+        )}
+      </Card>
+    );
+  }
+
+  if (method) {
+    return (
+      <Card title="Fulfilment Method" icon={Truck}>
+        <div className="flex items-center gap-3">
+          {method === "ship" ? <Truck size={18} className="text-primary" /> : <MapPin size={18} className="text-primary" />}
+          <span className="text-sm font-semibold text-black">{method === "ship" ? "Ship by Post" : "Meet in Person"}</span>
+          <CheckCircle size={16} className="text-success ml-auto" />
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card title="Fulfilment Method" icon={Truck}>
+      <p className="text-sm text-neutral-4 mb-4">Choose how you'd like to fulfil this transaction.</p>
+      <div className="grid grid-cols-2 gap-3 mb-4">
+        {(["ship", "meetup"] as const).map((opt) => (
+          <button
+            key={opt}
+            onClick={() => setSelected(opt)}
+            className={`flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all ${
+              selected === opt ? "border-primary bg-primary/5" : "border-neutral-7 hover:border-neutral-5"
+            }`}
+          >
+            {opt === "ship" ? (
+              <Truck size={24} className={selected === opt ? "text-primary" : "text-neutral-5"} />
+            ) : (
+              <MapPin size={24} className={selected === opt ? "text-primary" : "text-neutral-5"} />
+            )}
+            <span className="text-sm font-semibold text-black">{opt === "ship" ? "Ship by Post" : "Meet in Person"}</span>
+            <span className="text-[11px] text-neutral-5">{opt === "ship" ? "Send via tracked courier" : "Arrange a meetup"}</span>
+          </button>
+        ))}
+      </div>
+      <button
+        disabled={saving}
+        onClick={async () => {
+          setSaving(true);
+          await onUpdate({
+            fulfilmentMethod: selected,
+            status: "fulfilment_selected",
+            fulfilmentSelectedAt: new Date().toISOString(),
+          });
+          setSaving(false);
+        }}
+        className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
+      >
+        {saving ? "Saving…" : "Confirm Fulfilment Method"}
+      </button>
+    </Card>
+  );
+}
+
+function PaymentCard({
+  role,
+  tx,
+  onUpdate,
+}: {
+  role: Role;
+  tx: Transaction;
+  onUpdate: (data: Partial<Transaction>) => Promise<void>;
+}) {
+  const [saving, setSaving] = useState(false);
+  const sent = tx.paymentStatus === "sent" || tx.paymentStatus === "received";
+  const received = tx.paymentStatus === "received";
+
+  return (
+    <Card title="Payment" icon={CreditCard}>
+      <div className="bg-neutral-9 rounded-lg p-4 mb-4">
+        <p className="text-sm text-neutral-3">
+          Transfer <span className="font-bold text-black">£{tx.amount.toLocaleString()}</span> to the seller's bank account via direct bank transfer.
+        </p>
+        <p className="text-xs text-neutral-5 mt-1">Escrow is not used. Payment is made directly between parties.</p>
+      </div>
+      <div className="space-y-3">
+        <div className="flex items-center justify-between p-3 rounded-lg border border-neutral-7">
+          <div className="flex items-center gap-2">
+            {sent ? <CheckCircle size={18} className="text-success" /> : <Circle size={18} className="text-neutral-6" />}
+            <span className={`text-sm font-medium ${sent ? "text-success" : "text-neutral-4"}`}>Payment Sent</span>
+          </div>
+          {role === "dealer" && !sent && (
+            <button
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await onUpdate({ paymentStatus: "sent", status: "payment" });
+                setSaving(false);
+              }}
+              className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60"
+            >
+              Mark as Sent
+            </button>
+          )}
+          {role === "seller" && !sent && <span className="text-xs text-neutral-5">Waiting for dealer…</span>}
+        </div>
+
+        <div className="flex items-center justify-between p-3 rounded-lg border border-neutral-7">
+          <div className="flex items-center gap-2">
+            {received ? <CheckCircle size={18} className="text-success" /> : <Circle size={18} className="text-neutral-6" />}
+            <span className={`text-sm font-medium ${received ? "text-success" : "text-neutral-4"}`}>Payment Received</span>
+          </div>
+          {role === "seller" && sent && !received && (
+            <button
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await onUpdate({ paymentStatus: "received", status: "shipping" });
+                setSaving(false);
+              }}
+              className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60"
+            >
+              Confirm Received
+            </button>
+          )}
+          {role === "dealer" && sent && !received && <span className="text-xs text-neutral-5">Waiting for seller confirmation…</span>}
+          {!sent && <span className="text-xs text-neutral-5">Pending payment</span>}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ShippingCard({
+  role,
+  tx,
+  onUpdate,
+}: {
+  role: Role;
+  tx: Transaction;
+  onUpdate: (data: Partial<Transaction>) => Promise<void>;
+}) {
+  const [carrier, setCarrier] = useState("Royal Mail");
+  const [trackingNum, setTrackingNum] = useState("");
+  const [saving, setSaving] = useState(false);
+  const hasTracking = !!tx.trackingCarrier;
+
+  return (
+    <Card title="Shipping" icon={Truck}>
+      {!hasTracking ? (
+        role === "seller" ? (
+          <>
+            <p className="text-sm text-neutral-4 mb-4">Enter shipping details so the dealer can track delivery.</p>
+            <div className="space-y-3 mb-4">
+              <div>
+                <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Carrier</label>
+                <select
+                  value={carrier}
+                  onChange={(e) => setCarrier(e.target.value)}
+                  className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:border-primary"
+                >
+                  {CARRIERS.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Tracking Number</label>
+                <input
+                  type="text"
+                  value={trackingNum}
+                  onChange={(e) => setTrackingNum(e.target.value)}
+                  placeholder="e.g. RM123456789GB"
+                  className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black placeholder:text-neutral-6 focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+            <button
+              disabled={saving || !trackingNum.trim()}
+              onClick={async () => {
+                setSaving(true);
+                await onUpdate({
+                  trackingCarrier: carrier,
+                  trackingNumber: trackingNum,
+                  shippedAt: new Date().toISOString(),
+                  status: "delivery",
+                });
+                setSaving(false);
+              }}
+              className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
+            >
+              {saving ? "Submitting…" : "Submit Tracking"}
+            </button>
+          </>
+        ) : (
+          <div className="text-center py-4">
+            <div className="w-10 h-10 bg-neutral-9 rounded-full flex items-center justify-center mx-auto mb-3">
+              <Truck size={20} className="text-neutral-5" />
+            </div>
+            <p className="text-sm font-medium text-black mb-1">Waiting for the seller to ship</p>
+            <p className="text-xs text-neutral-4">The seller will submit tracking once dispatched.</p>
+          </div>
+        )
+      ) : (
+        <>
+          <div className="bg-neutral-9 rounded-lg p-4 mb-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Truck size={16} className="text-primary" />
+              <span className="text-sm font-semibold text-black">{tx.trackingCarrier}</span>
+            </div>
+            <p className="text-sm text-neutral-4">Tracking: {tx.trackingNumber}</p>
+          </div>
+          {role === "dealer" && !tx.deliveredAt && (
+            <button
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await onUpdate({ deliveredAt: new Date().toISOString(), status: "verification" });
+                setSaving(false);
+              }}
+              className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
+            >
+              Confirm Delivery Received
+            </button>
+          )}
+          {role === "seller" && !tx.deliveredAt && (
+            <p className="text-sm text-neutral-5 text-center">Waiting for the buyer to confirm delivery…</p>
+          )}
+          {tx.deliveredAt && (
+            <div className="flex items-center gap-2 text-success text-sm font-semibold">
+              <CheckCircle size={16} />
+              Delivered — {formatDate(tx.deliveredAt)}
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function VerificationCard({
+  role,
+  onUpdate,
+  onDispute,
+}: {
+  role: Role;
+  onUpdate: (data: Partial<Transaction>) => Promise<void>;
+  onDispute: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+
+  if (role === "seller") {
+    return (
+      <Card title="Verification" icon={Shield}>
+        <div className="text-center py-4">
+          <div className="w-10 h-10 bg-neutral-9 rounded-full flex items-center justify-center mx-auto mb-3">
+            <Clock size={20} className="text-neutral-5" />
+          </div>
+          <p className="text-sm font-medium text-black mb-1">Waiting for the dealer to verify</p>
+          <p className="text-xs text-neutral-4">The dealer has 48 hours to inspect and confirm the watch.</p>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card title="Verification" icon={Shield}>
+      <p className="text-sm text-neutral-4 mb-4">Verify your watch has been received and is as described.</p>
+      <div className="flex flex-col sm:flex-row gap-3">
+        <button
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            await onUpdate({ verifiedAt: new Date().toISOString(), status: "complete", completedAt: new Date().toISOString() });
+            setSaving(false);
+          }}
+          className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          <CheckCircle size={16} />
+          Accept — Watch verified
+        </button>
+        <button
+          onClick={onDispute}
+          className="flex-1 border border-error text-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
+        >
+          <XCircle size={16} />
+          Reject — Raise dispute
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function MeetupCard({
+  role,
+  tx,
+  onUpdate,
+}: {
+  role: Role;
+  tx: Transaction;
+  onUpdate: (data: Partial<Transaction>) => Promise<void>;
+}) {
+  const [location, setLocation] = useState("");
+  const [dateTime, setDateTime] = useState("");
+  const [showing, setShowing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const proposal = tx.meetupProposal;
+  const confirmed = !!tx.meetupDetails;
+
+  if (confirmed) {
+    return (
+      <Card title="Arrange Meetup" icon={MapPin}>
+        <div className="flex items-center gap-3">
+          <CheckCircle size={16} className="text-success shrink-0" />
+          <div className="flex-1">
+            <span className="text-sm font-semibold text-black">{tx.meetupDetails!.location}</span>
+            <span className="text-xs text-neutral-5 ml-2">{tx.meetupDetails!.dateTime}</span>
+          </div>
+          <span className="text-[11px] font-semibold text-success bg-success/10 px-2 py-0.5 rounded-full">Confirmed</span>
+        </div>
+      </Card>
+    );
+  }
+
+  if (proposal && proposal.status === "pending") {
+    const isProposer = proposal.proposedBy === role;
+    return (
+      <Card title="Arrange Meetup" icon={MapPin}>
+        <div className="flex items-center gap-3 mb-4">
+          <MapPin size={14} className="text-primary shrink-0" />
+          <span className="text-sm font-semibold text-black">{proposal.location}</span>
+          <span className="text-xs text-neutral-5">{proposal.dateTime}</span>
+        </div>
+        {isProposer ? (
+          <div className="flex items-center gap-2 text-xs text-accent-orange font-medium">
+            <Clock size={14} />
+            Waiting for the other party to accept…
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await onUpdate({
+                  meetupDetails: { location: proposal.location, dateTime: proposal.dateTime },
+                  meetupProposal: { ...proposal, status: "accepted" },
+                  status: "shipping",
+                });
+                setSaving(false);
+              }}
+              className="bg-success text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-success/90 transition-colors flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <CheckCircle size={14} /> Accept
+            </button>
+            <button
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await onUpdate({ meetupProposal: null });
+                setSaving(false);
+              }}
+              className="border border-error text-error text-xs font-semibold px-4 py-2 rounded-lg hover:bg-error/5 transition-colors flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <XCircle size={14} /> Decline
+            </button>
+          </div>
+        )}
+      </Card>
+    );
+  }
+
+  return (
+    <Card title="Arrange Meetup" icon={MapPin}>
+      {!showing ? (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="text-sm text-neutral-4">Propose a time and place to meet up.</p>
+          <button
+            onClick={() => setShowing(true)}
+            className="bg-primary text-white text-sm font-semibold px-5 py-2 rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shrink-0"
+          >
+            <CalendarPlus size={14} />
+            Propose a Meeting
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="space-y-3 mb-4">
+            <div>
+              <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Location</label>
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="e.g. Starbucks, 123 High Street, London"
+                className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black placeholder:text-neutral-6 focus:outline-none focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Date & Time</label>
+              <input
+                type="datetime-local"
+                value={dateTime}
+                onChange={(e) => setDateTime(e.target.value)}
+                className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black focus:outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              disabled={saving || !location.trim() || !dateTime}
+              onClick={async () => {
+                setSaving(true);
+                await onUpdate({
+                  meetupProposal: { location, dateTime, proposedBy: role, status: "pending" },
+                });
+                setSaving(false);
+                setShowing(false);
+              }}
+              className="flex-1 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
+            >
+              {saving ? "Sending…" : "Send Proposal"}
+            </button>
+            <button onClick={() => setShowing(false)} className="px-4 text-sm font-semibold text-neutral-4 hover:text-black transition-colors">
+              Cancel
+            </button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function MeetupVerifyCard({
+  role,
+  tx,
+  onUpdate,
+  onDispute,
+}: {
+  role: Role;
+  tx: Transaction;
+  onUpdate: (data: Partial<Transaction>) => Promise<void>;
+  onDispute: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+
+  if (role === "seller") {
+    return (
+      <Card title="Verify Watch" icon={Shield}>
+        <div className="flex items-center gap-2 p-4 bg-neutral-9 rounded-lg">
+          <Clock size={18} className="text-accent-orange" />
+          <p className="text-sm text-neutral-4">Waiting for the buyer to verify the watch after your meetup.</p>
+        </div>
+      </Card>
+    );
+  }
+
+  if (tx.verifiedAt) {
+    return (
+      <Card title="Verify Watch" icon={Shield}>
+        <div className="bg-success/10 rounded-lg p-4 mb-4 flex items-center gap-2">
+          <CheckCircle size={18} className="text-success" />
+          <span className="text-sm font-semibold text-success">Watch inspected and verified</span>
+        </div>
+        <p className="text-sm text-neutral-4 mb-4">Complete payment directly with the seller, then confirm to finalise.</p>
+        <button
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            await onUpdate({ status: "complete", completedAt: new Date().toISOString() });
+            setSaving(false);
+          }}
+          className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          <CreditCard size={16} />
+          Confirm Payment — Complete Transaction
+        </button>
+      </Card>
+    );
+  }
+
+  return (
+    <Card title="Verify Watch" icon={Shield}>
+      <p className="text-sm text-neutral-4 mb-4">Did the watch match the listing? Verify to proceed with payment.</p>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <button
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            await onUpdate({ verifiedAt: new Date().toISOString(), status: "verification" });
+            setSaving(false);
+          }}
+          className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          <CheckCircle size={16} />
+          Watch Verified — Proceed to Payment
+        </button>
+        <button
+          onClick={onDispute}
+          className="flex-1 border border-error text-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
+        >
+          <XCircle size={16} />
+          Raise a Dispute
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function CompleteCard() {
+  return (
+    <div className="bg-success/20 border border-success/30 rounded-xl p-6 flex items-center gap-4">
+      <div className="w-12 h-12 bg-success rounded-full flex items-center justify-center shrink-0">
+        <Check size={24} className="text-white" />
+      </div>
+      <div>
+        <h3 className="text-lg font-bold text-black">Transaction Complete!</h3>
+        <p className="text-sm text-neutral-4">Both parties have confirmed. This deal is finalised.</p>
+      </div>
+    </div>
+  );
+}
+
+// ── Sidebar ───────────────────────────────────────────────────────────────────
+
+function Sidebar({
+  tx,
+  role,
+  phases,
+  displayPhase,
+}: {
+  tx: Transaction;
+  role: Role;
+  phases: { key: string; label: string }[];
+  displayPhase: string;
+}) {
+  const ci = phaseIndex(displayPhase, phases);
+  const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
+
+  const activityEntries: { label: string; date: string | null }[] = [
+    { label: "Deal agreed between both parties", date: tx.createdAt },
+    tx.fulfilmentSelectedAt
+      ? {
+          label: `Fulfilment method selected: ${tx.fulfilmentMethod === "ship" ? "Ship by Post" : "Meet in Person"}`,
+          date: tx.fulfilmentSelectedAt,
+        }
+      : null,
+    tx.shippedAt
+      ? { label: `Tracking submitted — ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.shippedAt }
+      : null,
+    tx.deliveredAt ? { label: "Package delivered", date: tx.deliveredAt } : null,
+    tx.verifiedAt ? { label: "Watch verified and accepted", date: tx.verifiedAt } : null,
+    tx.completedAt ? { label: "Transaction completed", date: tx.completedAt } : null,
+  ].filter(Boolean) as { label: string; date: string | null }[];
+
+  return (
+    <div className="space-y-4">
+      {/* Summary */}
+      <Card>
+        <h3 className="text-sm font-bold text-black uppercase tracking-wide mb-4">Transaction Summary</h3>
+        <div className="space-y-3">
+          {[
+            { label: "Watch", value: `${tx.brand} ${tx.model}` },
+            { label: "Amount", value: `£${tx.amount.toLocaleString()}` },
+            { label: "Seller", value: tx.sellerName },
+            { label: "Dealer", value: tx.dealerName },
+            {
+              label: "Fulfilment",
+              value: tx.fulfilmentMethod
+                ? tx.fulfilmentMethod === "ship"
+                  ? "Ship by Post"
+                  : "Meet in Person"
+                : "Not selected",
+            },
+          ].map(({ label, value }) => (
+            <div key={label} className="flex justify-between">
+              <span className="text-xs text-neutral-5">{label}</span>
+              <span className="text-xs font-semibold text-black text-right">{value}</span>
+            </div>
+          ))}
+          <div className="flex justify-between items-center pt-1">
+            <span className="text-xs text-neutral-5">Status</span>
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${badgeClass}`}>
+              {phases[ci >= 0 ? ci : 0]?.label ?? displayPhase}
+            </span>
+          </div>
+        </div>
+      </Card>
+
+      {/* Actions */}
+      <Card>
+        <h3 className="text-sm font-bold text-black uppercase tracking-wide mb-4">Actions</h3>
+        <div className="space-y-2">
+          <button className="w-full flex items-center justify-center gap-2 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors">
+            <MessageSquare size={16} />
+            Message {role === "seller" ? "Dealer" : "Seller"}
+          </button>
+          <button className="w-full flex items-center justify-center gap-2 bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors">
+            <AlertTriangle size={16} />
+            Raise Dispute
+          </button>
+        </div>
+      </Card>
+
+      {/* Activity Log */}
+      <Card>
+        <h3 className="text-sm font-bold text-black uppercase tracking-wide mb-4">Activity Log</h3>
+        <div className="space-y-3">
+          {activityEntries.map((entry, i) => (
+            <div key={i} className="flex gap-2">
+              <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+              <div>
+                <p className="text-xs font-medium text-black leading-snug">{entry.label}</p>
+                <p className="text-[11px] text-neutral-5">{formatDate(entry.date)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
+
+export default function TransactionPage({
+  initialTx,
+  role,
+  backHref,
+  fetchEndpoint,
+}: {
+  initialTx: Transaction;
+  role: Role;
+  backHref: string;
+  fetchEndpoint: string;
+}) {
+  const [tx, setTx] = useState<Transaction>(initialTx);
+
+  const displayPhase = getDisplayPhase(tx);
+  const phases = !tx.fulfilmentMethod
+    ? PRE_FULFILMENT_PHASES
+    : tx.fulfilmentMethod === "meetup"
+      ? MEETUP_PHASES
+      : SHIP_PHASES;
+  const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
+  const ci = phaseIndex(displayPhase, phases);
+
+  const handleUpdate = async (data: Partial<Transaction>) => {
+    await api.patch(`/auctions/transactions/${tx.id}`, data);
+    const res = await api.get<Transaction>(fetchEndpoint);
+    setTx(res.data);
+  };
+
+  const handleDispute = () => {
+    // ticket #30
+    alert("Dispute wizard coming soon.");
+  };
+
+  const isShip = tx.fulfilmentMethod === "ship";
+  const isMeetup = tx.fulfilmentMethod === "meetup";
+  const status = tx.status === "pending" ? "deal_agreed" : tx.status;
+
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      {/* Header */}
+      <div className="flex items-center gap-3 sm:gap-4">
+        <Link href={backHref} className="p-2 rounded-lg hover:bg-neutral-8 transition-colors">
+          <ArrowLeft size={20} className="text-neutral-4" />
+        </Link>
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-xl font-bold text-black">Transaction #{tx.id.slice(0, 8)}</h1>
+            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide ${badgeClass}`}>
+              {phases[ci >= 0 ? ci : 0]?.label ?? displayPhase}
+            </span>
+          </div>
+          <p className="text-sm text-neutral-5 mt-0.5">Created {formatDate(tx.createdAt)}</p>
+        </div>
+      </div>
+
+      {/* Stepper */}
+      <StatusStepper displayPhase={displayPhase} phases={phases} />
+
+      {/* Main grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Left column */}
+        <div className="lg:col-span-2 space-y-4">
+          <DealSummaryCard tx={tx} role={role} />
+
+          {/* Fulfilment step */}
+          {(status === "deal_agreed" || status === "fulfilment_selected") && (
+            <FulfilmentCard role={role} tx={tx} onUpdate={handleUpdate} />
+          )}
+
+          {/* Ship path */}
+          {isShip && (status === "fulfilment_selected" || status === "payment") && (
+            <PaymentCard role={role} tx={tx} onUpdate={handleUpdate} />
+          )}
+          {isShip && (status === "shipping" || status === "delivery") && (
+            <ShippingCard role={role} tx={tx} onUpdate={handleUpdate} />
+          )}
+          {isShip && (status === "delivery" || status === "verification") && (
+            <VerificationCard role={role} onUpdate={handleUpdate} onDispute={handleDispute} />
+          )}
+
+          {/* Meetup path */}
+          {isMeetup && status !== "deal_agreed" && status !== "complete" && (
+            <>
+              {(displayPhase === "arrange_meetup" || (displayPhase === "verify_watch" && tx.meetupDetails)) && (
+                <MeetupCard role={role} tx={tx} onUpdate={handleUpdate} />
+              )}
+              {displayPhase === "verify_watch" && (
+                <MeetupVerifyCard role={role} tx={tx} onUpdate={handleUpdate} onDispute={handleDispute} />
+              )}
+            </>
+          )}
+
+          {/* Before fulfilment is selected, show the message prompt for dealer */}
+          {!tx.fulfilmentMethod && role === "dealer" && (
+            <Card title="While You Wait" icon={MessageCircle}>
+              <p className="text-sm text-neutral-4">The seller is selecting how to fulfil this transaction. Feel free to message them in the meantime.</p>
+            </Card>
+          )}
+
+          {status === "complete" && <CompleteCard />}
+        </div>
+
+        {/* Right sidebar */}
+        <div className="lg:col-span-1">
+          <div className="sticky top-6">
+            <Sidebar tx={tx} role={role} phases={phases} displayPhase={displayPhase} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

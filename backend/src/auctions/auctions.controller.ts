@@ -103,6 +103,22 @@ export class AuctionsController {
     return tx;
   }
 
+  @Patch('transactions/:id')
+  @UseGuards(AuthGuard)
+  async updateTransaction(
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+    @Req() req: { user: { id: string } },
+  ) {
+    const tx = await this.auctionsService.updateTransaction(
+      id,
+      req.user.id,
+      body,
+    );
+    if (!tx) throw new NotFoundException('Transaction not found');
+    return tx;
+  }
+
   @Patch(':id/close')
   @UseGuards(AuthGuard)
   async close(
