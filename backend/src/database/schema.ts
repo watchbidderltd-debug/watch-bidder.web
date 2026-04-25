@@ -165,6 +165,7 @@ export const transactionsTable = pgTable('transactions', {
   verifiedAt: timestamp('verified_at'),
   completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {

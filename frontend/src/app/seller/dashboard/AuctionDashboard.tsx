@@ -38,6 +38,7 @@ interface SellerTransaction {
   model: string;
   reference: string;
   dealerName: string;
+  updatedAt: string;
 }
 
 const TX_STATUS_LABELS: Record<string, string> = {
@@ -54,6 +55,16 @@ const TX_STATUS_LABELS: Record<string, string> = {
 
 function fmt(n: number) {
   return `£${Number(n).toLocaleString()}`;
+}
+
+function timeAgo(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
 }
 
 function formatTimeRemaining(endsAt: string) {
@@ -354,6 +365,9 @@ export default function AuctionDashboard({
                           </span>
                         </>
                       )}
+                    </p>
+                    <p className="text-[11px] text-neutral-5 mt-0.5">
+                      Updated {timeAgo(tx.updatedAt)}
                     </p>
                   </div>
                   <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-primary transition-colors shrink-0" />

@@ -33,6 +33,7 @@ interface DealerTransaction {
   amount: number;
   status: string;
   createdAt: string;
+  updatedAt: string;
   auctionId: string;
   brand: string;
   model: string;
@@ -49,6 +50,16 @@ const fmt = (n: number) =>
     currency: "GBP",
     minimumFractionDigits: 0,
   }).format(n);
+
+function timeAgo(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
 
 function getTimeRemaining(endsAt: string, now: number) {
   const diff = new Date(endsAt).getTime() - now;
@@ -182,6 +193,9 @@ export default function DealerDashboard() {
                       {tx.sellerName && (
                         <> from <span className="font-semibold text-black">{tx.sellerName}</span></>
                       )}
+                    </p>
+                    <p className="text-[11px] text-neutral-5 mt-0.5">
+                      Updated {timeAgo(tx.updatedAt)}
                     </p>
                   </div>
                   <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-primary transition-colors shrink-0" />

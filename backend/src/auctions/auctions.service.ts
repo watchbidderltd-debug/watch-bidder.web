@@ -449,7 +449,10 @@ export class AuctionsService {
 
     const [updated] = await this.db
       .update(transactionsTable)
-      .set(coerced as Partial<typeof transactionsTable.$inferInsert>)
+      .set({
+        ...(coerced as Partial<typeof transactionsTable.$inferInsert>),
+        updatedAt: new Date(),
+      })
       .where(eq(transactionsTable.id, transactionId))
       .returning();
 
@@ -464,6 +467,8 @@ export class AuctionsService {
         amount: transactionsTable.amount,
         status: transactionsTable.status,
         createdAt: transactionsTable.createdAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,
         brand: auctionsTable.brand,
         model: auctionsTable.model,
@@ -494,6 +499,8 @@ export class AuctionsService {
         amount: transactionsTable.amount,
         status: transactionsTable.status,
         createdAt: transactionsTable.createdAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,
         brand: auctionsTable.brand,
         model: auctionsTable.model,
