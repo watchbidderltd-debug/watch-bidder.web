@@ -55,6 +55,8 @@ export interface Transaction {
   meetupDetails: { location: string; dateTime: string } | null;
   verifiedAt: string | null;
   completedAt: string | null;
+  fulfilmentShip: boolean;
+  fulfilmentMeetup: boolean;
 }
 
 export type Role = "seller" | "dealer";
@@ -108,8 +110,9 @@ function phaseIndex(
 
 function getDisplayPhase(tx: Transaction): string {
   const s = tx.status;
-  if (tx.fulfilmentMethod !== "meetup") return s === "pending" ? "deal_agreed" : s;
-  if (s === "pending" || s === "deal_agreed") return "deal_agreed";
+  // Deal Agreed is always complete — show Fulfilment Selected as the active next step
+  if (s === "pending" || s === "deal_agreed") return "fulfilment_selected";
+  if (tx.fulfilmentMethod !== "meetup") return s;
   if (s === "fulfilment_selected") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
   if (s === "shipping" || s === "delivery") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
   if (s === "verification") return "verify_watch";
@@ -173,7 +176,7 @@ function StatusStepper({
           const active = i === current;
           return (
             <div key={phase.key} className="flex items-center flex-1 last:flex-none">
-              <div className="flex flex-col items-center gap-1.5 min-w-[80px]">
+              <div className="flex flex-col items-center gap-1.5 min-w-20">
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
                     completed
@@ -285,7 +288,12 @@ function FulfilmentCard({
   tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
 }) {
-  const [selected, setSelected] = useState<"ship" | "meetup">("ship");
+  const availableOptions = (["ship", "meetup"] as const).filter(
+    (opt) => opt === "ship" ? tx.fulfilmentShip : tx.fulfilmentMeetup,
+  );
+  const [selected, setSelected] = useState<"ship" | "meetup">(
+    availableOptions[0] ?? "ship",
+  );
   const [saving, setSaving] = useState(false);
   const method = tx.fulfilmentMethod;
 
@@ -322,8 +330,8 @@ function FulfilmentCard({
   return (
     <Card title="Fulfilment Method" icon={Truck}>
       <p className="text-sm text-neutral-4 mb-4">Choose how you'd like to fulfil this transaction.</p>
-      <div className="grid grid-cols-2 gap-3 mb-4">
-        {(["ship", "meetup"] as const).map((opt) => (
+      <div className={`grid gap-3 mb-4 ${availableOptions.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+        {availableOptions.map((opt) => (
           <button
             key={opt}
             onClick={() => setSelected(opt)}

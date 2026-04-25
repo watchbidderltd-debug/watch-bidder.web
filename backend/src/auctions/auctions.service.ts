@@ -392,6 +392,8 @@ export class AuctionsService {
         meetupDetails: transactionsTable.meetupDetails,
         verifiedAt: transactionsTable.verifiedAt,
         completedAt: transactionsTable.completedAt,
+        fulfilmentShip: auctionsTable.fulfilmentShip,
+        fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
       })
       /* eslint-enable @typescript-eslint/no-unsafe-assignment */
       .from(transactionsTable)
@@ -571,6 +573,7 @@ export class AuctionsService {
       dealerId: accepted.dealerId,
       bidId: accepted.id,
       amount: accepted.amount,
+      status: 'deal_agreed',
     });
 
     return { transactionId };
