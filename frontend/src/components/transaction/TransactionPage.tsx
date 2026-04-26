@@ -520,6 +520,7 @@ function ShippingCard({
   const [trackingNum, setTrackingNum] = useState(tx.trackingNumber ?? "");
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [showDeliveryConfirm, setShowDeliveryConfirm] = useState(false);
   const hasTracking = !!tx.trackingCarrier;
 
   const submitForm = async () => {
@@ -656,21 +657,48 @@ function ShippingCard({
             ))}
           </div>
           <p className="text-[11px] text-neutral-5 mb-4">Real-time tracking sync coming soon. Check the carrier&apos;s site for live updates.</p>
+          {showDeliveryConfirm && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+              <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+                <h2 className="text-lg font-semibold text-black mb-2">Did you receive the watch?</h2>
+                <p className="text-sm text-neutral-4 mb-4">
+                  Confirming delivery will advance the transaction to the verification step.
+                </p>
+                <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
+                  <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+                  <p className="text-sm text-amber-700">Only confirm if the watch has physically arrived.</p>
+                </div>
+                <div className="flex gap-3 justify-end">
+                  <button disabled={saving} onClick={() => setShowDeliveryConfirm(false)} className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50">
+                    Cancel
+                  </button>
+                  <button
+                    disabled={saving}
+                    onClick={async () => {
+                      setSaving(true);
+                      await onUpdate({ deliveredAt: new Date().toISOString(), status: "verification" });
+                      setSaving(false);
+                      setShowDeliveryConfirm(false);
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-primary rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                    Yes, Received
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           {role === "dealer" && !tx.deliveredAt && (
             <button
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                await onUpdate({ deliveredAt: new Date().toISOString(), status: "verification" });
-                setSaving(false);
-              }}
-              className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
+              onClick={() => setShowDeliveryConfirm(true)}
+              className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
             >
               Confirm Delivery Received
             </button>
           )}
           {role === "seller" && !tx.deliveredAt && (
-            <p className="text-sm text-neutral-5 text-center">Waiting for the buyer to confirm delivery…</p>
+            <p className="text-sm text-neutral-5 text-center">Waiting for the dealer to confirm delivery…</p>
           )}
           {tx.deliveredAt && (
             <div className="flex items-center gap-2 text-success text-sm font-semibold">
@@ -1003,7 +1031,7 @@ function Sidebar({
     tx.trackingUpdatedAt
       ? { label: `Seller updated tracking: ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.trackingUpdatedAt }
       : null,
-    tx.deliveredAt ? { label: "Package delivered", date: tx.deliveredAt } : null,
+    tx.deliveredAt ? { label: "Dealer confirmed delivery received", date: tx.deliveredAt } : null,
     tx.verifiedAt ? { label: "Watch verified and accepted", date: tx.verifiedAt } : null,
     tx.completedAt ? { label: "Transaction completed", date: tx.completedAt } : null,
   ].filter(Boolean) as { label: string; date: string | null }[];
