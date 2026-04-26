@@ -365,7 +365,6 @@ export class AuctionsService {
     const sellerUser = alias(userTable, 'seller_user');
     const dealerUser = alias(userTable, 'dealer_user');
 
-    /* eslint-disable @typescript-eslint/no-unsafe-assignment */
     const rows = await this.db
       .select({
         id: transactionsTable.id,
@@ -384,6 +383,7 @@ export class AuctionsService {
         fulfilmentMethod: transactionsTable.fulfilmentMethod,
         fulfilmentSelectedAt: transactionsTable.fulfilmentSelectedAt,
         paymentStatus: transactionsTable.paymentStatus,
+        paymentSentAt: transactionsTable.paymentSentAt,
         trackingCarrier: transactionsTable.trackingCarrier,
         trackingNumber: transactionsTable.trackingNumber,
         shippedAt: transactionsTable.shippedAt,
@@ -395,7 +395,6 @@ export class AuctionsService {
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
       })
-      /* eslint-enable @typescript-eslint/no-unsafe-assignment */
       .from(transactionsTable)
       .innerJoin(
         auctionsTable,
@@ -436,6 +435,7 @@ export class AuctionsService {
 
     const TIMESTAMP_FIELDS = [
       'fulfilmentSelectedAt',
+      'paymentSentAt',
       'shippedAt',
       'deliveredAt',
       'verifiedAt',
@@ -469,7 +469,6 @@ export class AuctionsService {
         amount: transactionsTable.amount,
         status: transactionsTable.status,
         createdAt: transactionsTable.createdAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,
         brand: auctionsTable.brand,
@@ -501,7 +500,6 @@ export class AuctionsService {
         amount: transactionsTable.amount,
         status: transactionsTable.status,
         createdAt: transactionsTable.createdAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,
         brand: auctionsTable.brand,

@@ -42,6 +42,7 @@ export interface Transaction {
   fulfilmentMethod: string | null;
   fulfilmentSelectedAt: string | null;
   paymentStatus: string | null;
+  paymentSentAt: string | null;
   trackingCarrier: string | null;
   trackingNumber: string | null;
   shippedAt: string | null;
@@ -378,62 +379,103 @@ function PaymentCard({
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const sent = tx.paymentStatus === "sent" || tx.paymentStatus === "received";
   const received = tx.paymentStatus === "received";
 
   return (
-    <Card title="Payment" icon={CreditCard}>
-      <div className="bg-neutral-9 rounded-lg p-4 mb-4">
-        <p className="text-sm text-neutral-3">
-          Transfer <span className="font-bold text-black">£{tx.amount.toLocaleString()}</span> to the seller's bank account via direct bank transfer.
-        </p>
-        <p className="text-xs text-neutral-5 mt-1">Escrow is not used. Payment is made directly between parties.</p>
-      </div>
-      <div className="space-y-3">
-        <div className="flex items-center justify-between p-3 rounded-lg border border-neutral-7">
-          <div className="flex items-center gap-2">
-            {sent ? <CheckCircle size={18} className="text-success" /> : <Circle size={18} className="text-neutral-6" />}
-            <span className={`text-sm font-medium ${sent ? "text-success" : "text-neutral-4"}`}>Payment Sent</span>
+    <>
+      {showConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h2 className="text-lg font-semibold text-black mb-2">Confirm payment sent?</h2>
+            <p className="text-sm text-neutral-4 mb-4">
+              Confirm you have transferred{" "}
+              <span className="font-semibold text-black">£{tx.amount.toLocaleString()}</span>{" "}
+              to the seller. This cannot be undone.
+            </p>
+            <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
+              <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-700">Only confirm if you have already sent the payment.</p>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button
+                disabled={saving}
+                onClick={() => setShowConfirm(false)}
+                className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  await onUpdate({
+                    paymentStatus: "sent",
+                    paymentSentAt: new Date().toISOString(),
+                    status: "payment",
+                  });
+                  setSaving(false);
+                  setShowConfirm(false);
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-primary rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                Yes, Payment Sent
+              </button>
+            </div>
           </div>
-          {role === "dealer" && !sent && (
-            <button
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                await onUpdate({ paymentStatus: "sent", status: "payment" });
-                setSaving(false);
-              }}
-              className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60"
-            >
-              Mark as Sent
-            </button>
-          )}
-          {role === "seller" && !sent && <span className="text-xs text-neutral-5">Waiting for dealer…</span>}
         </div>
+      )}
 
-        <div className="flex items-center justify-between p-3 rounded-lg border border-neutral-7">
-          <div className="flex items-center gap-2">
-            {received ? <CheckCircle size={18} className="text-success" /> : <Circle size={18} className="text-neutral-6" />}
-            <span className={`text-sm font-medium ${received ? "text-success" : "text-neutral-4"}`}>Payment Received</span>
-          </div>
-          {role === "seller" && sent && !received && (
-            <button
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                await onUpdate({ paymentStatus: "received", status: "shipping" });
-                setSaving(false);
-              }}
-              className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60"
-            >
-              Confirm Received
-            </button>
-          )}
-          {role === "dealer" && sent && !received && <span className="text-xs text-neutral-5">Waiting for seller confirmation…</span>}
-          {!sent && <span className="text-xs text-neutral-5">Pending payment</span>}
+      <Card title="Payment" icon={CreditCard}>
+        <div className="bg-neutral-9 rounded-lg p-4 mb-4">
+          <p className="text-sm text-neutral-3">
+            Transfer <span className="font-bold text-black">£{tx.amount.toLocaleString()}</span> to the seller&apos;s bank account via direct bank transfer.
+          </p>
+          <p className="text-xs text-neutral-5 mt-1">Escrow is not used. Payment is made directly between parties.</p>
         </div>
-      </div>
-    </Card>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between p-3 rounded-lg border border-neutral-7">
+            <div className="flex items-center gap-2">
+              {sent ? <CheckCircle size={18} className="text-success" /> : <Circle size={18} className="text-neutral-6" />}
+              <span className={`text-sm font-medium ${sent ? "text-success" : "text-neutral-4"}`}>Payment Sent</span>
+            </div>
+            {role === "dealer" && !sent && (
+              <button
+                onClick={() => setShowConfirm(true)}
+                className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors"
+              >
+                Mark Payment as Sent
+              </button>
+            )}
+            {role === "seller" && !sent && <span className="text-xs text-neutral-5">Waiting for dealer...</span>}
+          </div>
+
+          <div className="flex items-center justify-between p-3 rounded-lg border border-neutral-7">
+            <div className="flex items-center gap-2">
+              {received ? <CheckCircle size={18} className="text-success" /> : <Circle size={18} className="text-neutral-6" />}
+              <span className={`text-sm font-medium ${received ? "text-success" : "text-neutral-4"}`}>Payment Received</span>
+            </div>
+            {role === "seller" && sent && !received && (
+              <button
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  await onUpdate({ paymentStatus: "received", status: "shipping" });
+                  setSaving(false);
+                }}
+                className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60"
+              >
+                Confirm Payment Received
+              </button>
+            )}
+            {role === "dealer" && sent && !received && <span className="text-xs text-neutral-5">Waiting for seller confirmation...</span>}
+            {!sent && <span className="text-xs text-neutral-5">Pending payment</span>}
+          </div>
+        </div>
+      </Card>
+    </>
   );
 }
 
@@ -848,6 +890,9 @@ function Sidebar({
           label: `Fulfilment method selected: ${tx.fulfilmentMethod === "ship" ? "Ship by Post" : "Meet in Person"}`,
           date: tx.fulfilmentSelectedAt,
         }
+      : null,
+    tx.paymentSentAt
+      ? { label: "Dealer marked payment as sent", date: tx.paymentSentAt }
       : null,
     tx.shippedAt
       ? { label: `Tracking submitted — ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.shippedAt }
