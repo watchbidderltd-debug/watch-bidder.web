@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "meetup_proposed_at" timestamp;

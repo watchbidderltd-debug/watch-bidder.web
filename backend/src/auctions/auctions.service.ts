@@ -392,6 +392,8 @@ export class AuctionsService {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         trackingUpdatedAt: transactionsTable.trackingUpdatedAt,
         deliveredAt: transactionsTable.deliveredAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        meetupProposedAt: transactionsTable.meetupProposedAt,
         meetupProposal: transactionsTable.meetupProposal,
         meetupDetails: transactionsTable.meetupDetails,
         verifiedAt: transactionsTable.verifiedAt,
@@ -483,6 +485,7 @@ export class AuctionsService {
       'completedAt',
       'autoAcceptedAt',
       'disputeRaisedAt',
+      'meetupProposedAt',
     ] as const;
 
     const coerced: Record<string, unknown> = { ...data };

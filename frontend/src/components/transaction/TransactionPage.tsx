@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -20,6 +20,9 @@ import {
   Truck,
   CalendarPlus,
   MessageCircle,
+  Calendar,
+  Send,
+  X,
 } from "lucide-react";
 import api from "@/lib/api";
 
@@ -60,6 +63,7 @@ export interface Transaction {
   completedAt: string | null;
   autoAcceptedAt: string | null;
   disputeRaisedAt: string | null;
+  meetupProposedAt: string | null;
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
 }
@@ -836,6 +840,8 @@ function VerificationCard({
   );
 }
 
+const PLACES_AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete";
+
 function MeetupCard({
   role,
   tx,
@@ -845,13 +851,52 @@ function MeetupCard({
   tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
 }) {
-  const [location, setLocation] = useState("");
-  const [dateTime, setDateTime] = useState("");
+  const [locationText, setLocationText] = useState("");
+  const [locationSelected, setLocationSelected] = useState(false);
+  const [predictions, setPredictions] = useState<{ placeId: string; description: string }[]>([]);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
   const [showing, setShowing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const proposal = tx.meetupProposal;
   const confirmed = !!tx.meetupDetails;
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_PLACES_API_KEY ?? "";
+  const todayDate = new Date().toISOString().split("T")[0];
 
+  const searchPlaces = async (value: string) => {
+    if (!apiKey || !value.trim()) { setPredictions([]); setShowDropdown(false); return; }
+    try {
+      const res = await fetch(PLACES_AUTOCOMPLETE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": "suggestions.placePrediction.placeId,suggestions.placePrediction.text" },
+        body: JSON.stringify({ input: value, includedRegionCodes: ["gb"], languageCode: "en" }),
+      });
+      const json = await res.json() as { suggestions?: Array<{ placePrediction?: { placeId?: string; text?: { text?: string } } }> };
+      const next = (json.suggestions ?? []).map((s) => ({ placeId: s.placePrediction?.placeId ?? "", description: s.placePrediction?.text?.text ?? "" })).filter((s) => s.placeId).slice(0, 5);
+      setPredictions(next);
+      setShowDropdown(next.length > 0);
+    } catch { setPredictions([]); setShowDropdown(false); }
+  };
+
+  const handleLocationChange = (v: string) => {
+    setLocationText(v);
+    setLocationSelected(false);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => searchPlaces(v), 300);
+  };
+
+  const selectPrediction = (desc: string) => {
+    setLocationText(desc);
+    setLocationSelected(true);
+    setPredictions([]);
+    setShowDropdown(false);
+  };
+
+  const resetForm = () => { setLocationText(""); setLocationSelected(false); setPredictions([]); setShowDropdown(false); setDate(""); setTime(""); setShowing(false); };
+
+  // Confirmed state
   if (confirmed) {
     return (
       <Card title="Arrange Meetup" icon={MapPin}>
@@ -867,6 +912,7 @@ function MeetupCard({
     );
   }
 
+  // Pending proposal state
   if (proposal && proposal.status === "pending") {
     const isProposer = proposal.proposedBy === role;
     return (
@@ -874,7 +920,7 @@ function MeetupCard({
         <div className="flex items-center gap-3 mb-4">
           <MapPin size={14} className="text-primary shrink-0" />
           <span className="text-sm font-semibold text-black">{proposal.location}</span>
-          <span className="text-xs text-neutral-5">{proposal.dateTime}</span>
+          <span className="text-xs text-neutral-5 ml-1">{proposal.dateTime}</span>
         </div>
         {isProposer ? (
           <div className="flex items-center gap-2 text-xs text-accent-orange font-medium">
@@ -887,11 +933,7 @@ function MeetupCard({
               disabled={saving}
               onClick={async () => {
                 setSaving(true);
-                await onUpdate({
-                  meetupDetails: { location: proposal.location, dateTime: proposal.dateTime },
-                  meetupProposal: { ...proposal, status: "accepted" },
-                  status: "shipping",
-                });
+                await onUpdate({ meetupDetails: { location: proposal.location, dateTime: proposal.dateTime }, meetupProposal: { ...proposal, status: "accepted" }, status: "verify_watch" });
                 setSaving(false);
               }}
               className="bg-success text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-success/90 transition-colors flex items-center gap-1.5 disabled:opacity-60"
@@ -915,11 +957,126 @@ function MeetupCard({
     );
   }
 
+  // No proposal yet — dealer sees waiting, seller sees CTA
+  if (role === "dealer") {
+    return (
+      <Card title="Arrange Meetup" icon={MapPin}>
+        <div className="text-center py-4">
+          <div className="w-10 h-10 bg-neutral-9 rounded-full flex items-center justify-center mx-auto mb-3">
+            <MapPin size={20} className="text-neutral-5" />
+          </div>
+          <p className="text-sm font-medium text-black mb-1">Waiting for seller to propose a meetup</p>
+          <p className="text-xs text-neutral-4">The seller will propose a location and time for the handover.</p>
+        </div>
+      </Card>
+    );
+  }
+
+  const canSubmit = (!locationSelected && !!apiKey ? false : !!locationText.trim()) && !!date && !!time;
+
   return (
-    <Card title="Arrange Meetup" icon={MapPin}>
-      {!showing ? (
+    <>
+      {/* Proposal modal */}
+      {showing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={resetForm}>
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+          <div className="relative bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            {/* Header */}
+            <div className="bg-primary/5 px-6 py-5 border-b border-neutral-8">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                    <CalendarPlus className="w-5 h-5 text-primary" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-black">Schedule Meetup</h2>
+                    <p className="text-xs text-neutral-4">Propose a time and place to meet</p>
+                  </div>
+                </div>
+                <button onClick={resetForm} className="p-2 hover:bg-neutral-8 rounded-lg transition-colors">
+                  <X className="w-5 h-5 text-neutral-4" />
+                </button>
+              </div>
+            </div>
+            {/* Body */}
+            <div className="px-6 py-5 space-y-5">
+              {/* Location */}
+              <div className="relative">
+                <label className="flex items-center gap-2 text-sm font-semibold text-black mb-2">
+                  <MapPin className="w-4 h-4 text-primary" />
+                  Meeting Location
+                </label>
+                <input
+                  type="text"
+                  value={locationText}
+                  onChange={(e) => handleLocationChange(e.target.value)}
+                  onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
+                  placeholder="Search for a location…"
+                  className="w-full bg-white border border-neutral-7 rounded-xl px-4 py-3 text-sm text-black placeholder:text-neutral-5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                />
+                {showDropdown && (
+                  <ul className="absolute z-10 mt-1 w-full bg-white border border-neutral-7 rounded-lg shadow-md overflow-hidden">
+                    {predictions.map((p) => (
+                      <li key={p.placeId} onMouseDown={() => selectPrediction(p.description)} className="px-3 py-2.5 text-sm text-black hover:bg-neutral-9 cursor-pointer border-b border-neutral-8 last:border-0">
+                        {p.description}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-[11px] text-neutral-5 mt-1.5">
+                  {apiKey ? "Choose a safe, public location like a jeweller's office or bank lobby." : "Google Places not configured — free-text in dev."}
+                </p>
+              </div>
+              {/* Date */}
+              <div>
+                <label className="flex items-center gap-2 text-sm font-semibold text-black mb-2">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  Date
+                </label>
+                <input type="date" value={date} min={todayDate} onChange={(e) => setDate(e.target.value)} className="w-full bg-white border border-neutral-7 rounded-xl px-4 py-3 text-sm text-black focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
+              </div>
+              {/* Time */}
+              <div>
+                <label className="flex items-center gap-2 text-sm font-semibold text-black mb-2">
+                  <Clock className="w-4 h-4 text-primary" />
+                  Time
+                </label>
+                <div className="grid grid-cols-4 gap-2 mb-2">
+                  {["10:00", "12:00", "14:00", "16:00", "17:00", "18:00", "19:00", "20:00"].map((t) => (
+                    <button key={t} onClick={() => setTime(t)} className={`py-2.5 rounded-lg text-sm font-medium transition-all ${time === t ? "bg-primary text-white shadow-sm" : "bg-neutral-9 text-neutral-3 hover:bg-neutral-8"}`}>{t}</button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-neutral-5 mb-1">Or enter a custom time:</p>
+                <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-full bg-white border border-neutral-7 rounded-xl px-4 py-2.5 text-sm text-black focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-neutral-8 bg-neutral-9/50 flex gap-3">
+              <button onClick={resetForm} className="flex-1 py-3 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-xl hover:bg-neutral-8 transition-colors">
+                Cancel
+              </button>
+              <button
+                disabled={saving || !canSubmit}
+                onClick={async () => {
+                  const readableDate = new Date(`${date}T${time}`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+                  const dateTimeStr = `${readableDate} at ${time}`;
+                  setSaving(true);
+                  await onUpdate({ meetupProposal: { location: locationText, dateTime: dateTimeStr, proposedBy: role, status: "pending" }, meetupProposedAt: new Date().toISOString() });
+                  setSaving(false);
+                  resetForm();
+                }}
+                className="flex-1 py-3 text-sm font-semibold text-white bg-primary rounded-xl hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center justify-center gap-2"
+              >
+                <Send className="w-4 h-4" />
+                {saving ? "Sending…" : "Send Proposal"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <Card title="Arrange Meetup" icon={MapPin}>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <p className="text-sm text-neutral-4">Propose a time and place to meet up.</p>
+          <p className="text-sm text-neutral-4">Propose a time and place to meet the dealer.</p>
           <button
             onClick={() => setShowing(true)}
             className="bg-primary text-white text-sm font-semibold px-5 py-2 rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shrink-0"
@@ -928,51 +1085,8 @@ function MeetupCard({
             Propose a Meeting
           </button>
         </div>
-      ) : (
-        <>
-          <div className="space-y-3 mb-4">
-            <div>
-              <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Location</label>
-              <input
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Starbucks, 123 High Street, London"
-                className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black placeholder:text-neutral-6 focus:outline-none focus:border-primary"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Date & Time</label>
-              <input
-                type="datetime-local"
-                value={dateTime}
-                onChange={(e) => setDateTime(e.target.value)}
-                className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black focus:outline-none focus:border-primary"
-              />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <button
-              disabled={saving || !location.trim() || !dateTime}
-              onClick={async () => {
-                setSaving(true);
-                await onUpdate({
-                  meetupProposal: { location, dateTime, proposedBy: role, status: "pending" },
-                });
-                setSaving(false);
-                setShowing(false);
-              }}
-              className="flex-1 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
-            >
-              {saving ? "Sending…" : "Send Proposal"}
-            </button>
-            <button onClick={() => setShowing(false)} className="px-4 text-sm font-semibold text-neutral-4 hover:text-black transition-colors">
-              Cancel
-            </button>
-          </div>
-        </>
-      )}
-    </Card>
+      </Card>
+    </>
   );
 }
 
@@ -1167,6 +1281,9 @@ function Sidebar({
       : null,
     tx.trackingUpdatedAt
       ? { label: `Seller updated tracking: ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.trackingUpdatedAt }
+      : null,
+    tx.meetupProposedAt && tx.meetupProposal
+      ? { label: `Seller proposed meetup at ${tx.meetupProposal.location} — ${tx.meetupProposal.dateTime}`, date: tx.meetupProposedAt }
       : null,
     tx.deliveredAt ? { label: "Dealer confirmed delivery received", date: tx.deliveredAt } : null,
     tx.verifiedAt && !tx.autoAcceptedAt
