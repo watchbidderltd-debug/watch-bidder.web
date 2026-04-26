@@ -505,6 +505,7 @@ export class AuctionsService {
   ) {
     const [tx] = await this.db
       .select({
+        status: transactionsTable.status,
         sellerId: transactionsTable.sellerId,
         dealerId: transactionsTable.dealerId,
         fulfilmentMethod: transactionsTable.fulfilmentMethod,
@@ -524,6 +525,94 @@ export class AuctionsService {
     if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
 
     const actor = userId === tx.sellerId ? 'seller' : 'dealer';
+
+    const requestedStatus =
+      typeof data.status === 'string' ? data.status : undefined;
+
+    if (requestedStatus) {
+      const isMeetup = tx.fulfilmentMethod === 'meetup';
+      const isShip = tx.fulfilmentMethod === 'ship';
+      const isCurrent = (...states: string[]) => states.includes(tx.status);
+
+      switch (requestedStatus) {
+        case 'fulfilment_selected': {
+          if (actor !== 'seller' || !isCurrent('deal_agreed', 'pending')) {
+            throw new BadRequestException(
+              'Invalid transition to fulfilment_selected',
+            );
+          }
+          break;
+        }
+        case 'payment': {
+          if (
+            actor !== 'dealer' ||
+            !isShip ||
+            !isCurrent('fulfilment_selected')
+          ) {
+            throw new BadRequestException('Invalid transition to payment');
+          }
+          break;
+        }
+        case 'shipping': {
+          if (actor !== 'seller' || !isShip || !isCurrent('payment')) {
+            throw new BadRequestException('Invalid transition to shipping');
+          }
+          break;
+        }
+        case 'delivery': {
+          if (actor !== 'seller' || !isShip || !isCurrent('shipping')) {
+            throw new BadRequestException('Invalid transition to delivery');
+          }
+          break;
+        }
+        case 'verification': {
+          if (actor !== 'dealer' || !isShip || !isCurrent('delivery')) {
+            throw new BadRequestException('Invalid transition to verification');
+          }
+          break;
+        }
+        case 'verify_watch': {
+          if (
+            actor !== 'dealer' ||
+            !isMeetup ||
+            !isCurrent('fulfilment_selected', 'verify_watch')
+          ) {
+            throw new BadRequestException('Invalid transition to verify_watch');
+          }
+          break;
+        }
+        case 'complete': {
+          if (actor !== 'dealer') {
+            throw new BadRequestException(
+              'Only dealer can complete transaction',
+            );
+          }
+
+          if (isShip) {
+            if (!isCurrent('verification')) {
+              throw new BadRequestException(
+                'Invalid transition to complete from shipping path',
+              );
+            }
+          } else if (isMeetup) {
+            if (!isCurrent('verify_watch')) {
+              throw new BadRequestException(
+                'Invalid transition to complete from meetup path',
+              );
+            }
+          } else {
+            throw new BadRequestException(
+              'Fulfilment method must be selected before completion',
+            );
+          }
+          break;
+        }
+        default:
+          throw new BadRequestException(
+            `Unsupported status transition target: ${requestedStatus}`,
+          );
+      }
+    }
 
     const TIMESTAMP_FIELDS = [
       'shippedAt',

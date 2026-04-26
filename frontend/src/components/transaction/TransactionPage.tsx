@@ -1191,77 +1191,84 @@ function MeetupCard({
 
 function MeetupVerifyCard({
   role,
-  tx,
   onUpdate,
   onDispute,
 }: {
   role: Role;
-  tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
   onDispute: () => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [showAcceptConfirm, setShowAcceptConfirm] = useState(false);
 
   if (role === "seller") {
     return (
       <Card title="Verify Watch" icon={Shield}>
         <div className="flex items-center gap-2 p-4 bg-neutral-9 rounded-lg">
           <Clock size={18} className="text-accent-orange" />
-          <p className="text-sm text-neutral-4">Waiting for the buyer to verify the watch after your meetup.</p>
+          <p className="text-sm text-neutral-4">Waiting for dealer to verify the watch.</p>
         </div>
-      </Card>
-    );
-  }
-
-  if (tx.verifiedAt) {
-    return (
-      <Card title="Verify Watch" icon={Shield}>
-        <div className="bg-success/10 rounded-lg p-4 mb-4 flex items-center gap-2">
-          <CheckCircle size={18} className="text-success" />
-          <span className="text-sm font-semibold text-success">Watch inspected and verified</span>
-        </div>
-        <p className="text-sm text-neutral-4 mb-4">Complete payment directly with the seller, then confirm to finalise.</p>
-        <button
-          disabled={saving}
-          onClick={async () => {
-            setSaving(true);
-            await onUpdate({ status: "complete", completedAt: new Date().toISOString() });
-            setSaving(false);
-          }}
-          className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-        >
-          <CreditCard size={16} />
-          Confirm Payment — Complete Transaction
-        </button>
       </Card>
     );
   }
 
   return (
-    <Card title="Verify Watch" icon={Shield}>
-      <p className="text-sm text-neutral-4 mb-4">Did the watch match the listing? Verify to proceed with payment.</p>
-      <div className="flex flex-col sm:flex-row gap-2">
-        <button
-          disabled={saving}
-          onClick={async () => {
-            setSaving(true);
-            await onUpdate({ verifiedAt: new Date().toISOString(), status: "verification" });
-            setSaving(false);
-          }}
-          className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-        >
-          <CheckCircle size={16} />
-          Watch Verified — Proceed to Payment
-        </button>
-        <button
-          onClick={onDispute}
-          className="flex-1 border border-error text-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
-        >
-          <XCircle size={16} />
-          Raise a Dispute
-        </button>
-      </div>
-    </Card>
+    <>
+      {showAcceptConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h2 className="text-lg font-semibold text-black mb-2">Confirm handover is complete and watch is as described?</h2>
+            <p className="text-sm text-neutral-4 mb-6">
+              Accepting completes this transaction immediately.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                disabled={saving}
+                onClick={() => setShowAcceptConfirm(false)}
+                className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  const now = new Date().toISOString();
+                  await onUpdate({ verifiedAt: now, status: "complete", completedAt: now });
+                  setSaving(false);
+                  setShowAcceptConfirm(false);
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-success rounded-lg hover:bg-success/90 transition-colors disabled:opacity-50"
+              >
+                {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                Yes, Accept
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Card title="Verify Watch" icon={Shield}>
+        <p className="text-sm text-neutral-4 mb-4">Inspect the watch in person, then accept or reject the handover.</p>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            disabled={saving}
+            onClick={() => setShowAcceptConfirm(true)}
+            className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            <CheckCircle size={16} />
+            Accept
+          </button>
+          <button
+            onClick={onDispute}
+            className="flex-1 border border-error text-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
+          >
+            <XCircle size={16} />
+            Reject
+          </button>
+        </div>
+      </Card>
+    </>
   );
 }
 
@@ -1540,7 +1547,7 @@ export default function TransactionPage({
                 <MeetupCard role={role} tx={tx} onUpdate={handleUpdate} />
               )}
               {displayPhase === "verify_watch" && (
-                <MeetupVerifyCard role={role} tx={tx} onUpdate={handleUpdate} onDispute={handleDispute} />
+                <MeetupVerifyCard role={role} onUpdate={handleUpdate} onDispute={handleDispute} />
               )}
             </>
           )}
