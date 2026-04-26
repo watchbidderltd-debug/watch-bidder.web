@@ -112,7 +112,7 @@ function getDisplayPhase(tx: Transaction): string {
   const s = tx.status;
   // Deal Agreed is always complete — show Fulfilment Selected as the active next step
   if (s === "pending" || s === "deal_agreed") return "fulfilment_selected";
-  if (tx.fulfilmentMethod !== "meetup") return s;
+  if (tx.fulfilmentMethod !== "meetup") return s === "fulfilment_selected" ? "payment" : s;
   if (s === "fulfilment_selected") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
   if (s === "shipping" || s === "delivery") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
   if (s === "verification") return "verify_watch";
