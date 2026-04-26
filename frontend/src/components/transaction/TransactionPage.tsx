@@ -102,6 +102,13 @@ const PHASE_BADGE: Record<string, string> = {
 
 const CARRIERS = ["Royal Mail", "DPD", "DHL", "UPS", "Other"];
 
+const CARRIER_TRACKING_URL: Record<string, (n: string) => string> = {
+  "Royal Mail": (n) => `https://www.royalmail.com/track-your-item#/tracking-results/${n}`,
+  DPD: (n) => `https://track.dpd.co.uk/search?reference=${n}`,
+  DHL: (n) => `https://www.dhl.com/en/express/tracking.html?AWB=${n}`,
+  UPS: (n) => `https://www.ups.com/track?tracknum=${n}`,
+};
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function phaseIndex(
@@ -598,6 +605,7 @@ function ShippingCard({
         </>
       ) : (
         <>
+          {/* Carrier + tracking info */}
           <div className="bg-neutral-9 rounded-lg p-4 mb-4">
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2">
@@ -610,8 +618,44 @@ function ShippingCard({
                 </button>
               )}
             </div>
-            <p className="text-sm text-neutral-4">Tracking: {tx.trackingNumber}</p>
+            <p className="text-sm text-neutral-4 mb-2">Tracking: {tx.trackingNumber}</p>
+            {tx.trackingCarrier && tx.trackingNumber && CARRIER_TRACKING_URL[tx.trackingCarrier] && (
+              <a
+                href={CARRIER_TRACKING_URL[tx.trackingCarrier]!(tx.trackingNumber)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              >
+                Track on {tx.trackingCarrier}&apos;s site →
+              </a>
+            )}
           </div>
+
+          {/* Tracking timeline — structure ready for live carrier data */}
+          <div className="space-y-0 mb-3">
+            {(
+              [
+                { label: "Shipped", time: formatDate(tx.shippedAt), done: true },
+                { label: "In Transit", time: null, done: false },
+                { label: "Out for Delivery", time: null, done: false },
+                { label: "Delivered", time: tx.deliveredAt ? formatDate(tx.deliveredAt) : null, done: !!tx.deliveredAt },
+              ] as { label: string; time: string | null; done: boolean }[]
+            ).map((step, i, arr) => (
+              <div key={step.label} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${step.done ? "bg-success text-white" : "border-2 border-neutral-6"}`}>
+                    {step.done && <Check size={12} />}
+                  </div>
+                  {i < arr.length - 1 && <div className={`w-0.5 h-8 ${step.done ? "bg-success" : "bg-neutral-7"}`} />}
+                </div>
+                <div className="pb-4">
+                  <p className={`text-sm font-medium ${step.done ? "text-black" : "text-neutral-5"}`}>{step.label}</p>
+                  <p className="text-[11px] text-neutral-5">{step.time ?? "--"}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-neutral-5 mb-4">Real-time tracking sync coming soon. Check the carrier&apos;s site for live updates.</p>
           {role === "dealer" && !tx.deliveredAt && (
             <button
               disabled={saving}
