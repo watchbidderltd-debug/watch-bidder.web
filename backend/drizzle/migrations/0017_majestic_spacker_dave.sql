@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "tracking_updated_at" timestamp;

@@ -46,6 +46,7 @@ export interface Transaction {
   paymentConfirmedAt: string | null;
   trackingCarrier: string | null;
   trackingNumber: string | null;
+  trackingUpdatedAt: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
   meetupProposal: {
@@ -508,55 +509,74 @@ function ShippingCard({
   tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
 }) {
-  const [carrier, setCarrier] = useState("Royal Mail");
-  const [trackingNum, setTrackingNum] = useState("");
+  const [carrier, setCarrier] = useState(tx.trackingCarrier ?? "Royal Mail");
+  const [trackingNum, setTrackingNum] = useState(tx.trackingNumber ?? "");
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const hasTracking = !!tx.trackingCarrier;
+
+  const submitForm = async () => {
+    setSaving(true);
+    const now = new Date().toISOString();
+    await onUpdate({
+      trackingCarrier: carrier,
+      trackingNumber: trackingNum,
+      ...(hasTracking
+        ? { trackingUpdatedAt: now }
+        : { shippedAt: now, status: "delivery" }),
+    });
+    setSaving(false);
+    setEditing(false);
+  };
+
+  const trackingForm = (
+    <>
+      <div className="space-y-3 mb-4">
+        <div>
+          <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Carrier</label>
+          <select
+            value={carrier}
+            onChange={(e) => setCarrier(e.target.value)}
+            className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:border-primary"
+          >
+            {CARRIERS.map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Tracking Number</label>
+          <input
+            type="text"
+            value={trackingNum}
+            onChange={(e) => setTrackingNum(e.target.value)}
+            placeholder="e.g. RM123456789GB"
+            className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black placeholder:text-neutral-6 focus:outline-none focus:border-primary"
+          />
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button
+          disabled={saving || !trackingNum.trim()}
+          onClick={submitForm}
+          className="flex-1 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
+        >
+          {saving ? "Submitting…" : hasTracking ? "Update Tracking" : "Submit Tracking"}
+        </button>
+        {editing && (
+          <button onClick={() => setEditing(false)} className="px-4 text-sm font-semibold text-neutral-4 hover:text-black transition-colors">
+            Cancel
+          </button>
+        )}
+      </div>
+    </>
+  );
 
   return (
     <Card title="Shipping" icon={Truck}>
       {!hasTracking ? (
         role === "seller" ? (
           <>
-            <p className="text-sm text-neutral-4 mb-4">Enter shipping details so the dealer can track delivery.</p>
-            <div className="space-y-3 mb-4">
-              <div>
-                <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Carrier</label>
-                <select
-                  value={carrier}
-                  onChange={(e) => setCarrier(e.target.value)}
-                  className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:border-primary"
-                >
-                  {CARRIERS.map((c) => <option key={c}>{c}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Tracking Number</label>
-                <input
-                  type="text"
-                  value={trackingNum}
-                  onChange={(e) => setTrackingNum(e.target.value)}
-                  placeholder="e.g. RM123456789GB"
-                  className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black placeholder:text-neutral-6 focus:outline-none focus:border-primary"
-                />
-              </div>
-            </div>
-            <button
-              disabled={saving || !trackingNum.trim()}
-              onClick={async () => {
-                setSaving(true);
-                await onUpdate({
-                  trackingCarrier: carrier,
-                  trackingNumber: trackingNum,
-                  shippedAt: new Date().toISOString(),
-                  status: "delivery",
-                });
-                setSaving(false);
-              }}
-              className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
-            >
-              {saving ? "Submitting…" : "Submit Tracking"}
-            </button>
+            <p className="text-sm text-neutral-4 mb-4">Enter your shipping details so the dealer can track the delivery.</p>
+            {trackingForm}
           </>
         ) : (
           <div className="text-center py-4">
@@ -564,15 +584,31 @@ function ShippingCard({
               <Truck size={20} className="text-neutral-5" />
             </div>
             <p className="text-sm font-medium text-black mb-1">Waiting for the seller to ship</p>
-            <p className="text-xs text-neutral-4">The seller will submit tracking once dispatched.</p>
+            <p className="text-xs text-neutral-4 mb-4">The seller will submit tracking details once the item has been dispatched.</p>
+            <button className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary/80 transition-colors">
+              <MessageCircle size={14} />
+              Message Seller
+            </button>
           </div>
         )
+      ) : editing ? (
+        <>
+          <p className="text-sm text-neutral-4 mb-4">Update the tracking details below.</p>
+          {trackingForm}
+        </>
       ) : (
         <>
           <div className="bg-neutral-9 rounded-lg p-4 mb-4">
-            <div className="flex items-center gap-2 mb-1">
-              <Truck size={16} className="text-primary" />
-              <span className="text-sm font-semibold text-black">{tx.trackingCarrier}</span>
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <Truck size={16} className="text-primary" />
+                <span className="text-sm font-semibold text-black">{tx.trackingCarrier}</span>
+              </div>
+              {role === "seller" && !tx.deliveredAt && (
+                <button onClick={() => setEditing(true)} className="text-xs font-semibold text-primary hover:underline">
+                  Edit
+                </button>
+              )}
             </div>
             <p className="text-sm text-neutral-4">Tracking: {tx.trackingNumber}</p>
           </div>
@@ -918,7 +954,10 @@ function Sidebar({
       ? { label: "Seller confirmed payment received", date: tx.paymentConfirmedAt }
       : null,
     tx.shippedAt
-      ? { label: `Tracking submitted — ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.shippedAt }
+      ? { label: `Seller submitted tracking: ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.shippedAt }
+      : null,
+    tx.trackingUpdatedAt
+      ? { label: `Seller updated tracking: ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.trackingUpdatedAt }
       : null,
     tx.deliveredAt ? { label: "Package delivered", date: tx.deliveredAt } : null,
     tx.verifiedAt ? { label: "Watch verified and accepted", date: tx.verifiedAt } : null,
@@ -1071,7 +1110,7 @@ export default function TransactionPage({
           {isShip && (status === "shipping" || status === "delivery") && (
             <ShippingCard role={role} tx={tx} onUpdate={handleUpdate} />
           )}
-          {isShip && (status === "delivery" || status === "verification") && (
+          {isShip && status === "verification" && (
             <VerificationCard role={role} onUpdate={handleUpdate} onDispute={handleDispute} />
           )}
 

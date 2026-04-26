@@ -389,6 +389,8 @@ export class AuctionsService {
         trackingCarrier: transactionsTable.trackingCarrier,
         trackingNumber: transactionsTable.trackingNumber,
         shippedAt: transactionsTable.shippedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        trackingUpdatedAt: transactionsTable.trackingUpdatedAt,
         deliveredAt: transactionsTable.deliveredAt,
         meetupProposal: transactionsTable.meetupProposal,
         meetupDetails: transactionsTable.meetupDetails,
@@ -440,6 +442,7 @@ export class AuctionsService {
       'paymentSentAt',
       'paymentConfirmedAt',
       'shippedAt',
+      'trackingUpdatedAt',
       'deliveredAt',
       'verifiedAt',
       'completedAt',

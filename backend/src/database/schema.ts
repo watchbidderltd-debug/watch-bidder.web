@@ -153,6 +153,7 @@ export const transactionsTable = pgTable('transactions', {
   trackingCarrier: text('tracking_carrier'),
   trackingNumber: text('tracking_number'),
   shippedAt: timestamp('shipped_at'),
+  trackingUpdatedAt: timestamp('tracking_updated_at'),
   deliveredAt: timestamp('delivered_at'),
   meetupProposal: jsonb('meetup_proposal').$type<{
     location: string;
