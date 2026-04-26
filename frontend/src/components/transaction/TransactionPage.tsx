@@ -872,6 +872,8 @@ function MeetupCard({
   const [time, setTime] = useState("");
   const [showing, setShowing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showAcceptConfirm, setShowAcceptConfirm] = useState(false);
+  const [showDeclineConfirm, setShowDeclineConfirm] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const proposal = tx.meetupProposal;
   const confirmed = !!tx.meetupDetails;
@@ -929,45 +931,124 @@ function MeetupCard({
   if (proposal && proposal.status === "pending") {
     const isProposer = proposal.proposedBy === role;
     return (
-      <Card title="Arrange Meetup" icon={MapPin}>
-        <div className="flex items-center gap-3 mb-4">
-          <MapPin size={14} className="text-primary shrink-0" />
-          <span className="text-sm font-semibold text-black">{proposal.location}</span>
-          <span className="text-xs text-neutral-5 ml-1">{proposal.dateTime}</span>
-        </div>
-        {isProposer ? (
-          <div className="flex items-center gap-2 text-xs text-accent-orange font-medium">
-            <Clock size={14} />
-            Waiting for the other party to accept…
-          </div>
-        ) : (
-          <div className="flex gap-2">
-            <button
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                await onUpdate({ meetupDetails: { location: proposal.location, dateTime: proposal.dateTime }, meetupProposal: { ...proposal, status: "accepted" }, status: "verify_watch" });
-                setSaving(false);
-              }}
-              className="bg-success text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-success/90 transition-colors flex items-center gap-1.5 disabled:opacity-60"
-            >
-              <CheckCircle size={14} /> Accept
-            </button>
-            <button
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                await onUpdate({ meetupProposal: null });
-                setSaving(false);
-              }}
-              className="border border-error text-error text-xs font-semibold px-4 py-2 rounded-lg hover:bg-error/5 transition-colors flex items-center gap-1.5 disabled:opacity-60"
-            >
-              <XCircle size={14} /> Decline
-            </button>
+      <>
+        {showAcceptConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !saving && setShowAcceptConfirm(false)}>
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+            <div className="relative bg-white rounded-2xl w-full max-w-md shadow-2xl p-6" onClick={(e) => e.stopPropagation()}>
+              <h2 className="text-lg font-semibold text-black mb-2">Accept this meetup proposal?</h2>
+              <p className="text-sm text-neutral-4 mb-3">
+                You are confirming the meetup at <span className="font-semibold text-black">{proposal.location}</span> on <span className="font-semibold text-black">{proposal.dateTime}</span>.
+              </p>
+              <p className="text-sm text-amber-700 mb-5">Step 3 (Arrange Meetup) will be marked complete and you will move to Verify &amp; Complete.</p>
+              <div className="flex justify-end gap-2">
+                <button
+                  disabled={saving}
+                  onClick={() => setShowAcceptConfirm(false)}
+                  className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    await onUpdate({ meetupDetails: { location: proposal.location, dateTime: proposal.dateTime }, meetupProposal: { ...proposal, status: "accepted" }, status: "verify_watch" });
+                    setShowAcceptConfirm(false);
+                    setSaving(false);
+                  }}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-success rounded-lg hover:bg-success/90 transition-colors disabled:opacity-50"
+                >
+                  Yes, Accept
+                </button>
+              </div>
+            </div>
           </div>
         )}
-      </Card>
+
+        {showDeclineConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !saving && setShowDeclineConfirm(false)}>
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+            <div className="relative bg-white rounded-2xl w-full max-w-md shadow-2xl p-6" onClick={(e) => e.stopPropagation()}>
+              <h2 className="text-lg font-semibold text-black mb-2">Decline this meetup proposal?</h2>
+              <p className="text-sm text-neutral-4 mb-3">
+                This proposal will be closed and the seller will be asked to propose a new meetup.
+              </p>
+              <p className="text-sm text-amber-700 mb-5">You can continue once a new proposal is sent.</p>
+              <div className="flex justify-end gap-2">
+                <button
+                  disabled={saving}
+                  onClick={() => setShowDeclineConfirm(false)}
+                  className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    await onUpdate({ meetupProposal: { ...proposal, status: "declined" } });
+                    setShowDeclineConfirm(false);
+                    setSaving(false);
+                  }}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-error rounded-lg hover:bg-error/90 transition-colors disabled:opacity-50"
+                >
+                  Yes, Decline
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <Card title="Arrange Meetup" icon={MapPin}>
+          <div className="flex items-center gap-3 mb-4">
+            <MapPin size={14} className="text-primary shrink-0" />
+            <span className="text-sm font-semibold text-black">{proposal.location}</span>
+            <span className="text-xs text-neutral-5 ml-1">{proposal.dateTime}</span>
+          </div>
+          {isProposer ? (
+            <div className="flex items-center gap-2 text-xs text-accent-orange font-medium">
+              <Clock size={14} />
+              Proposal sent — awaiting dealer response
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <button
+                disabled={saving}
+                onClick={() => setShowAcceptConfirm(true)}
+                className="bg-success text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-success/90 transition-colors flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <CheckCircle size={14} /> Accept
+              </button>
+              <button
+                disabled={saving}
+                onClick={() => setShowDeclineConfirm(true)}
+                className="border border-error text-error text-xs font-semibold px-4 py-2 rounded-lg hover:bg-error/5 transition-colors flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <XCircle size={14} /> Decline
+              </button>
+            </div>
+          )}
+        </Card>
+      </>
     );
+  }
+
+  // Declined proposal state
+  if (proposal && proposal.status === "declined") {
+    if (role === "dealer") {
+      return (
+        <Card title="Arrange Meetup" icon={MapPin}>
+          <div className="flex items-start gap-3">
+            <XCircle size={16} className="text-error shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-black mb-1">Proposal declined</p>
+              <p className="text-xs text-neutral-4">Waiting for seller to propose a new meetup slot.</p>
+            </div>
+          </div>
+        </Card>
+      );
+    }
   }
 
   // No proposal yet — dealer sees waiting, seller sees CTA
@@ -985,6 +1066,7 @@ function MeetupCard({
     );
   }
 
+  const isDeclined = proposal?.status === "declined";
   const canSubmit = (!locationSelected && !!apiKey ? false : !!locationText.trim()) && !!date && !!time;
 
   return (
@@ -1089,13 +1171,17 @@ function MeetupCard({
       )}
       <Card title="Arrange Meetup" icon={MapPin}>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <p className="text-sm text-neutral-4">Propose a time and place to meet the dealer.</p>
+          <p className="text-sm text-neutral-4">
+            {isDeclined
+              ? "Dealer declined. Please propose a new meetup slot."
+              : "Propose a time and place to meet the dealer."}
+          </p>
           <button
             onClick={() => setShowing(true)}
             className="bg-primary text-white text-sm font-semibold px-5 py-2 rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shrink-0"
           >
             <CalendarPlus size={14} />
-            Propose a Meeting
+            {isDeclined ? "Propose a New Meetup" : "Propose a Meeting"}
           </button>
         </div>
       </Card>

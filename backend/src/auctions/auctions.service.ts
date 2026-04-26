@@ -654,25 +654,42 @@ export class AuctionsService {
       );
     }
     if (newProposal?.status === 'accepted' && !tx.meetupDetails) {
+      const actorLabel = actor === 'dealer' ? 'Dealer' : 'Seller';
       emitters.push(() =>
         this.emitEvent(
           transactionId,
           actor,
           'meetup_accepted',
-          'Meetup accepted',
+          `${actorLabel} accepted meetup`,
         ),
       );
     }
 
     const currentProposal = tx.meetupProposal as { status?: string } | null;
 
-    if (data.meetupProposal === null && currentProposal?.status === 'pending') {
+    if (
+      newProposal?.status === 'declined' &&
+      currentProposal?.status === 'pending'
+    ) {
+      const actorLabel = actor === 'dealer' ? 'Dealer' : 'Seller';
       emitters.push(() =>
         this.emitEvent(
           transactionId,
           actor,
           'meetup_declined',
-          'Meetup proposal declined',
+          `${actorLabel} declined meetup`,
+        ),
+      );
+    }
+
+    if (data.meetupProposal === null && currentProposal?.status === 'pending') {
+      const actorLabel = actor === 'dealer' ? 'Dealer' : 'Seller';
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'meetup_declined',
+          `${actorLabel} declined meetup`,
         ),
       );
     }
