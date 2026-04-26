@@ -149,6 +149,7 @@ export const transactionsTable = pgTable('transactions', {
   fulfilmentSelectedAt: timestamp('fulfilment_selected_at'),
   paymentStatus: text('payment_status'), // 'sent'|'received'
   paymentSentAt: timestamp('payment_sent_at'),
+  paymentConfirmedAt: timestamp('payment_confirmed_at'),
   trackingCarrier: text('tracking_carrier'),
   trackingNumber: text('tracking_number'),
   shippedAt: timestamp('shipped_at'),

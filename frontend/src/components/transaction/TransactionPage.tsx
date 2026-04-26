@@ -43,6 +43,7 @@ export interface Transaction {
   fulfilmentSelectedAt: string | null;
   paymentStatus: string | null;
   paymentSentAt: string | null;
+  paymentConfirmedAt: string | null;
   trackingCarrier: string | null;
   trackingNumber: string | null;
   shippedAt: string | null;
@@ -379,13 +380,15 @@ function PaymentCard({
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const [showSentConfirm, setShowSentConfirm] = useState(false);
+  const [showReceivedConfirm, setShowReceivedConfirm] = useState(false);
   const sent = tx.paymentStatus === "sent" || tx.paymentStatus === "received";
   const received = tx.paymentStatus === "received";
 
   return (
     <>
-      {showConfirm && (
+      {/* Dealer: confirm payment sent */}
+      {showSentConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
             <h2 className="text-lg font-semibold text-black mb-2">Confirm payment sent?</h2>
@@ -399,29 +402,57 @@ function PaymentCard({
               <p className="text-sm text-amber-700">Only confirm if you have already sent the payment.</p>
             </div>
             <div className="flex gap-3 justify-end">
-              <button
-                disabled={saving}
-                onClick={() => setShowConfirm(false)}
-                className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50"
-              >
+              <button disabled={saving} onClick={() => setShowSentConfirm(false)} className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50">
                 Cancel
               </button>
               <button
                 disabled={saving}
                 onClick={async () => {
                   setSaving(true);
-                  await onUpdate({
-                    paymentStatus: "sent",
-                    paymentSentAt: new Date().toISOString(),
-                    status: "payment",
-                  });
+                  await onUpdate({ paymentStatus: "sent", paymentSentAt: new Date().toISOString(), status: "payment" });
                   setSaving(false);
-                  setShowConfirm(false);
+                  setShowSentConfirm(false);
                 }}
                 className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-primary rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
               >
                 {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                 Yes, Payment Sent
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Seller: confirm payment received */}
+      {showReceivedConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h2 className="text-lg font-semibold text-black mb-2">Confirm payment received?</h2>
+            <p className="text-sm text-neutral-4 mb-4">
+              Confirm you have received{" "}
+              <span className="font-semibold text-black">£{tx.amount.toLocaleString()}</span>{" "}
+              from the dealer. This will advance the transaction to Shipping.
+            </p>
+            <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
+              <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-700">Only confirm once the funds have arrived in your account.</p>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button disabled={saving} onClick={() => setShowReceivedConfirm(false)} className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50">
+                Cancel
+              </button>
+              <button
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  await onUpdate({ paymentStatus: "received", paymentConfirmedAt: new Date().toISOString(), status: "shipping" });
+                  setSaving(false);
+                  setShowReceivedConfirm(false);
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-primary rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                Yes, Payment Received
               </button>
             </div>
           </div>
@@ -442,10 +473,7 @@ function PaymentCard({
               <span className={`text-sm font-medium ${sent ? "text-success" : "text-neutral-4"}`}>Payment Sent</span>
             </div>
             {role === "dealer" && !sent && (
-              <button
-                onClick={() => setShowConfirm(true)}
-                className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors"
-              >
+              <button onClick={() => setShowSentConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors">
                 Mark Payment as Sent
               </button>
             )}
@@ -458,15 +486,7 @@ function PaymentCard({
               <span className={`text-sm font-medium ${received ? "text-success" : "text-neutral-4"}`}>Payment Received</span>
             </div>
             {role === "seller" && sent && !received && (
-              <button
-                disabled={saving}
-                onClick={async () => {
-                  setSaving(true);
-                  await onUpdate({ paymentStatus: "received", status: "shipping" });
-                  setSaving(false);
-                }}
-                className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60"
-              >
+              <button onClick={() => setShowReceivedConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors">
                 Confirm Payment Received
               </button>
             )}
@@ -893,6 +913,9 @@ function Sidebar({
       : null,
     tx.paymentSentAt
       ? { label: "Dealer marked payment as sent", date: tx.paymentSentAt }
+      : null,
+    tx.paymentConfirmedAt
+      ? { label: "Seller confirmed payment received", date: tx.paymentConfirmedAt }
       : null,
     tx.shippedAt
       ? { label: `Tracking submitted — ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.shippedAt }

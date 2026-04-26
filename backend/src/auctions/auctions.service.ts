@@ -384,6 +384,8 @@ export class AuctionsService {
         fulfilmentSelectedAt: transactionsTable.fulfilmentSelectedAt,
         paymentStatus: transactionsTable.paymentStatus,
         paymentSentAt: transactionsTable.paymentSentAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        paymentConfirmedAt: transactionsTable.paymentConfirmedAt,
         trackingCarrier: transactionsTable.trackingCarrier,
         trackingNumber: transactionsTable.trackingNumber,
         shippedAt: transactionsTable.shippedAt,
@@ -436,6 +438,7 @@ export class AuctionsService {
     const TIMESTAMP_FIELDS = [
       'fulfilmentSelectedAt',
       'paymentSentAt',
+      'paymentConfirmedAt',
       'shippedAt',
       'deliveredAt',
       'verifiedAt',
