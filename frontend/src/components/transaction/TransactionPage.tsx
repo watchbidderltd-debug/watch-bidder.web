@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Watch,
@@ -583,10 +584,12 @@ function ShippingCard({
   role,
   tx,
   onUpdate,
+  onMessage,
 }: {
   role: Role;
   tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
+  onMessage: () => void;
 }) {
   const [carrier, setCarrier] = useState(tx.trackingCarrier ?? "Royal Mail");
   const [trackingNum, setTrackingNum] = useState(tx.trackingNumber ?? "");
@@ -665,7 +668,10 @@ function ShippingCard({
             </div>
             <p className="text-sm font-medium text-black mb-1">Waiting for the seller to ship</p>
             <p className="text-xs text-neutral-4 mb-4">The seller will submit tracking details once the item has been dispatched.</p>
-            <button className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary/80 transition-colors">
+            <button
+              onClick={onMessage}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary/80 transition-colors"
+            >
               <MessageCircle size={14} />
               Message Seller
             </button>
@@ -1815,17 +1821,17 @@ function Sidebar({
   role,
   phases,
   displayPhase,
-  readOnly,
   events,
   onRaiseDispute,
+  onNavigateMessages,
 }: {
   tx: Transaction;
   role: Role;
   phases: { key: string; label: string }[];
   displayPhase: string;
-  readOnly: boolean;
   events: TransactionEvent[];
   onRaiseDispute: () => void;
+  onNavigateMessages: () => void;
 }) {
   const ci = phaseIndex(displayPhase, phases);
   const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
@@ -1872,12 +1878,13 @@ function Sidebar({
       <Card>
         <h3 className="text-sm font-bold text-black uppercase tracking-wide mb-4">Actions</h3>
         <div className="space-y-2">
-          {!readOnly && (
-            <button className="w-full flex items-center justify-center gap-2 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors">
-              <MessageSquare size={16} />
-              Message {role === "seller" ? "Dealer" : "Seller"}
-            </button>
-          )}
+          <button
+            onClick={onNavigateMessages}
+            className="w-full flex items-center justify-center gap-2 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
+          >
+            <MessageSquare size={16} />
+            Message {role === "seller" ? "Dealer" : "Seller"}
+          </button>
           <button
             disabled={isDisputed}
             onClick={onRaiseDispute}
@@ -1930,6 +1937,7 @@ export default function TransactionPage({
   fetchEndpoint: string;
   eventsEndpoint: string;
 }) {
+  const router = useRouter();
   const [tx, setTx] = useState<Transaction>(initialTx);
   const [events, setEvents] = useState<TransactionEvent[]>([]);
   const [showDisputeWizard, setShowDisputeWizard] = useState(false);
@@ -1973,6 +1981,19 @@ export default function TransactionPage({
     if (tx.disputeRaisedAt) return;
     setDisputeOrigin(origin);
     setShowDisputeWizard(true);
+  };
+
+  const handleNavigateMessages = async () => {
+    const otherUserId = role === "seller" ? tx.dealerId : tx.sellerId;
+    if (!otherUserId) return;
+
+    const { data } = await api.post<{ id: string }>(
+      "/messages/conversations/ensure",
+      { otherUserId },
+    );
+
+    const basePath = role === "seller" ? "/seller/messages" : "/dealer/messages";
+    router.push(`${basePath}?conv=${data.id}`);
   };
 
   const isShip = tx.fulfilmentMethod === "ship";
@@ -2084,7 +2105,12 @@ export default function TransactionPage({
             <PaymentCard role={role} tx={tx} onUpdate={handleUpdate} />
           )}
           {isShip && (status === "shipping" || status === "delivery") && (
-            <ShippingCard role={role} tx={tx} onUpdate={handleUpdate} />
+            <ShippingCard
+              role={role}
+              tx={tx}
+              onUpdate={handleUpdate}
+              onMessage={handleNavigateMessages}
+            />
           )}
           {isShip && status === "verification" && (
             <VerificationCard role={role} tx={tx} onUpdate={handleUpdate} onDispute={handleDispute} />
@@ -2125,9 +2151,9 @@ export default function TransactionPage({
               role={role}
               phases={phases}
               displayPhase={displayPhase}
-              readOnly={isComplete}
               events={events}
               onRaiseDispute={handleDispute}
+              onNavigateMessages={handleNavigateMessages}
             />
           </div>
         </div>

@@ -8,6 +8,7 @@ import { UsersModule } from './users/users.module';
 import { WatchRecognitionModule } from './watch-recognition/watch-recognition.module';
 import { PostcodesModule } from './postcodes/postcodes.module';
 import { AdminModule } from './admin/admin.module';
+import { MessagesModule } from './messages/messages.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { AdminModule } from './admin/admin.module';
     WatchRecognitionModule,
     PostcodesModule,
     AdminModule,
+    MessagesModule,
   ],
 })
 export class AppModule {}

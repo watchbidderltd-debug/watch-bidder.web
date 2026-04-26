@@ -185,6 +185,54 @@ export const disputesTable = pgTable('disputes', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
+export const conversationsTable = pgTable(
+  'conversations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    participantKey: text('participant_key').notNull(),
+    userAId: text('user_a_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    userBId: text('user_b_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('conversations_participant_key_uniq').on(t.participantKey),
+    index('conversations_user_a_idx').on(t.userAId),
+    index('conversations_user_b_idx').on(t.userBId),
+  ],
+);
+
+export const messagesTable = pgTable(
+  'messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversationsTable.id, { onDelete: 'cascade' }),
+    senderId: text('sender_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    receiverId: text('receiver_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    type: text('type').notNull().default('text'),
+    metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
+    read: boolean('read').notNull().default(false),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('messages_conversation_created_idx').on(t.conversationId, t.createdAt),
+    index('messages_receiver_read_idx').on(t.receiverId, t.read),
+    index('messages_sender_idx').on(t.senderId),
+  ],
+);
+
 export const transactionEventsTable = pgTable('transaction_events', {
   id: uuid('id').primaryKey().defaultRandom(),
   transactionId: uuid('transaction_id')

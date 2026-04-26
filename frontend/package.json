@@ -21,6 +21,7 @@
     "react-dom": "19.2.4",
     "react-hook-form": "^7.73.1",
     "react-phone-number-input": "^3.4.16",
+    "socket.io-client": "^4.8.3",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^4.3.6"
   },
