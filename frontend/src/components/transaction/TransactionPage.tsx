@@ -43,13 +43,9 @@ export interface Transaction {
   sellerName: string;
   dealerName: string;
   fulfilmentMethod: string | null;
-  fulfilmentSelectedAt: string | null;
   paymentStatus: string | null;
-  paymentSentAt: string | null;
-  paymentConfirmedAt: string | null;
   trackingCarrier: string | null;
   trackingNumber: string | null;
-  trackingUpdatedAt: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
   meetupProposal: {
@@ -63,9 +59,16 @@ export interface Transaction {
   completedAt: string | null;
   autoAcceptedAt: string | null;
   disputeRaisedAt: string | null;
-  meetupProposedAt: string | null;
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
+}
+
+export interface TransactionEvent {
+  id: string;
+  event: string;
+  actor: string;
+  description: string;
+  createdAt: string;
 }
 
 export type Role = "seller" | "dealer";
@@ -142,6 +145,17 @@ function formatDate(dateStr: string | null) {
     day: "numeric",
     month: "short",
     year: "numeric",
+  });
+}
+
+function formatDateTime(dateStr: string | null) {
+  if (!dateStr) return "—";
+  return new Date(dateStr).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 }
 
@@ -385,7 +399,6 @@ function FulfilmentCard({
           await onUpdate({
             fulfilmentMethod: selected,
             status: "fulfilment_selected",
-            fulfilmentSelectedAt: new Date().toISOString(),
           });
           setSaving(false);
         }}
@@ -436,7 +449,7 @@ function PaymentCard({
                 disabled={saving}
                 onClick={async () => {
                   setSaving(true);
-                  await onUpdate({ paymentStatus: "sent", paymentSentAt: new Date().toISOString(), status: "payment" });
+                  await onUpdate({ paymentStatus: "sent", status: "payment" });
                   setSaving(false);
                   setShowSentConfirm(false);
                 }}
@@ -472,7 +485,7 @@ function PaymentCard({
                 disabled={saving}
                 onClick={async () => {
                   setSaving(true);
-                  await onUpdate({ paymentStatus: "received", paymentConfirmedAt: new Date().toISOString(), status: "shipping" });
+                  await onUpdate({ paymentStatus: "received", status: "shipping" });
                   setSaving(false);
                   setShowReceivedConfirm(false);
                 }}
@@ -1061,7 +1074,7 @@ function MeetupCard({
                   const readableDate = new Date(`${date}T${time}`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
                   const dateTimeStr = `${readableDate} at ${time}`;
                   setSaving(true);
-                  await onUpdate({ meetupProposal: { location: locationText, dateTime: dateTimeStr, proposedBy: role, status: "pending" }, meetupProposedAt: new Date().toISOString() });
+                  await onUpdate({ meetupProposal: { location: locationText, dateTime: dateTimeStr, proposedBy: role, status: "pending" } });
                   setSaving(false);
                   resetForm();
                 }}
@@ -1191,7 +1204,7 @@ function CompletedTransactionSummaryCard({
   const otherPartyName = role === "seller" ? tx.dealerName : tx.sellerName;
   const fulfilmentLabel =
     tx.fulfilmentMethod === "meetup" ? "Meet in Person" : "Ship by Post";
-  const paymentDate = tx.paymentConfirmedAt ?? tx.paymentSentAt;
+  const paymentDate = tx.shippedAt; // payment confirmed just before shipping
   const fulfilmentEvent =
     tx.fulfilmentMethod === "meetup"
       ? getMeetupEventDate(tx.meetupDetails?.dateTime ?? null)
@@ -1252,48 +1265,17 @@ function Sidebar({
   phases,
   displayPhase,
   readOnly,
+  events,
 }: {
   tx: Transaction;
   role: Role;
   phases: { key: string; label: string }[];
   displayPhase: string;
   readOnly: boolean;
+  events: TransactionEvent[];
 }) {
   const ci = phaseIndex(displayPhase, phases);
   const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
-
-  const activityEntries: { label: string; date: string | null }[] = [
-    { label: "Deal agreed between both parties", date: tx.createdAt },
-    tx.fulfilmentSelectedAt
-      ? {
-          label: `Fulfilment method selected: ${tx.fulfilmentMethod === "ship" ? "Ship by Post" : "Meet in Person"}`,
-          date: tx.fulfilmentSelectedAt,
-        }
-      : null,
-    tx.paymentSentAt
-      ? { label: "Dealer marked payment as sent", date: tx.paymentSentAt }
-      : null,
-    tx.paymentConfirmedAt
-      ? { label: "Seller confirmed payment received", date: tx.paymentConfirmedAt }
-      : null,
-    tx.shippedAt
-      ? { label: `Seller submitted tracking: ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.shippedAt }
-      : null,
-    tx.trackingUpdatedAt
-      ? { label: `Seller updated tracking: ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.trackingUpdatedAt }
-      : null,
-    tx.meetupProposedAt && tx.meetupProposal
-      ? { label: `Seller proposed meetup at ${tx.meetupProposal.location} — ${tx.meetupProposal.dateTime}`, date: tx.meetupProposedAt }
-      : null,
-    tx.deliveredAt ? { label: "Dealer confirmed delivery received", date: tx.deliveredAt } : null,
-    tx.verifiedAt && !tx.autoAcceptedAt
-      ? { label: "Dealer accepted the watch", date: tx.verifiedAt }
-      : null,
-    tx.autoAcceptedAt
-      ? { label: "Verification auto-accepted after 48h", date: tx.autoAcceptedAt }
-      : null,
-    tx.completedAt ? { label: "Transaction complete", date: tx.completedAt } : null,
-  ].filter(Boolean) as { label: string; date: string | null }[];
 
   return (
     <div className="space-y-4">
@@ -1348,16 +1330,23 @@ function Sidebar({
       {/* Activity Log */}
       <Card>
         <h3 className="text-sm font-bold text-black uppercase tracking-wide mb-4">Activity Log</h3>
-        <div className="space-y-3">
-          {activityEntries.map((entry, i) => (
-            <div key={i} className="flex gap-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
-              <div>
-                <p className="text-xs font-medium text-black leading-snug">{entry.label}</p>
-                <p className="text-[11px] text-neutral-5">{formatDate(entry.date)}</p>
+        <div className="space-y-3 max-h-72 overflow-y-scroll">
+          {events.length === 0 ? (
+            <p className="text-xs text-neutral-5">No events yet.</p>
+          ) : (
+            events.map((e) => (
+              <div key={e.id} className="flex gap-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+                <div>
+                  <p className="text-xs font-medium text-black leading-snug">{e.description}</p>
+                  <p className="text-[11px] text-neutral-5">
+                    {e.actor !== "system" && <span className="capitalize">{e.actor} · </span>}
+                    {formatDateTime(e.createdAt)}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </Card>
     </div>
@@ -1371,13 +1360,20 @@ export default function TransactionPage({
   role,
   backHref,
   fetchEndpoint,
+  eventsEndpoint,
 }: {
   initialTx: Transaction;
   role: Role;
   backHref: string;
   fetchEndpoint: string;
+  eventsEndpoint: string;
 }) {
   const [tx, setTx] = useState<Transaction>(initialTx);
+  const [events, setEvents] = useState<TransactionEvent[]>([]);
+
+  useEffect(() => {
+    api.get<TransactionEvent[]>(eventsEndpoint).then((r) => setEvents(r.data)).catch(() => {});
+  }, [eventsEndpoint]);
 
   const displayPhase = getDisplayPhase(tx);
   const phases = !tx.fulfilmentMethod
@@ -1390,8 +1386,12 @@ export default function TransactionPage({
 
   const handleUpdate = async (data: Partial<Transaction>) => {
     await api.patch(`/auctions/transactions/${tx.id}`, data);
-    const res = await api.get<Transaction>(fetchEndpoint);
-    setTx(res.data);
+    const [txRes, evRes] = await Promise.all([
+      api.get<Transaction>(fetchEndpoint),
+      api.get<TransactionEvent[]>(eventsEndpoint),
+    ]);
+    setTx(txRes.data);
+    setEvents(evRes.data);
   };
 
   const handleDispute = () => {
@@ -1483,6 +1483,7 @@ export default function TransactionPage({
               phases={phases}
               displayPhase={displayPhase}
               readOnly={isComplete}
+              events={events}
             />
           </div>
         </div>

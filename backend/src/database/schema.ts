@@ -146,18 +146,13 @@ export const transactionsTable = pgTable('transactions', {
   amount: integer('amount').notNull(),
   status: text('status').notNull().default('pending'),
   fulfilmentMethod: text('fulfilment_method'), // 'ship'|'meetup'
-  fulfilmentSelectedAt: timestamp('fulfilment_selected_at'),
   paymentStatus: text('payment_status'), // 'sent'|'received'
-  paymentSentAt: timestamp('payment_sent_at'),
-  paymentConfirmedAt: timestamp('payment_confirmed_at'),
   trackingCarrier: text('tracking_carrier'),
   trackingNumber: text('tracking_number'),
   shippedAt: timestamp('shipped_at'),
-  trackingUpdatedAt: timestamp('tracking_updated_at'),
   deliveredAt: timestamp('delivered_at'),
   disputeRaisedAt: timestamp('dispute_raised_at'),
   autoAcceptedAt: timestamp('auto_accepted_at'),
-  meetupProposedAt: timestamp('meetup_proposed_at'),
   meetupProposal: jsonb('meetup_proposal').$type<{
     location: string;
     dateTime: string;
@@ -172,6 +167,17 @@ export const transactionsTable = pgTable('transactions', {
   completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export const transactionEventsTable = pgTable('transaction_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  transactionId: uuid('transaction_id')
+    .notNull()
+    .references(() => transactionsTable.id, { onDelete: 'cascade' }),
+  event: text('event').notNull(),
+  actor: text('actor').notNull(), // 'seller'|'dealer'|'system'
+  description: text('description').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {

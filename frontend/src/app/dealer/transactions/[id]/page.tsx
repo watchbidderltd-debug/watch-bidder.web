@@ -29,5 +29,5 @@ export default function DealerTransactionPage() {
     );
   }
 
-  return <TransactionPage initialTx={tx} role="dealer" backHref="/dealer/dashboard" fetchEndpoint={`/dealer/transactions/${id}`} />;
+  return <TransactionPage initialTx={tx} role="dealer" backHref="/dealer/dashboard" fetchEndpoint={`/dealer/transactions/${id}`} eventsEndpoint={`/dealer/transactions/${id}/events`} />;
 }

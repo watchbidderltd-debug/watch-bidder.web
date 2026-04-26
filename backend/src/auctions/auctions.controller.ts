@@ -92,6 +92,17 @@ export class AuctionsController {
     return result;
   }
 
+  @Get('transactions/:id/events')
+  @UseGuards(AuthGuard)
+  async getTransactionEvents(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const events = await this.auctionsService.getTransactionEvents(id, req.user.id);
+    if (!events) throw new NotFoundException('Transaction not found');
+    return events;
+  }
+
   @Get('transactions/:id')
   @UseGuards(AuthGuard)
   async getTransaction(

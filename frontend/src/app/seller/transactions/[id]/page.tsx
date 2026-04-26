@@ -29,5 +29,5 @@ export default function SellerTransactionPage() {
     );
   }
 
-  return <TransactionPage initialTx={tx} role="seller" backHref="/seller/dashboard" fetchEndpoint={`/auctions/transactions/${id}`} />;
+  return <TransactionPage initialTx={tx} role="seller" backHref="/seller/dashboard" fetchEndpoint={`/auctions/transactions/${id}`} eventsEndpoint={`/auctions/transactions/${id}/events`} />;
 }

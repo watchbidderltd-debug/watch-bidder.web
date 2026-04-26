@@ -26,6 +26,7 @@ import {
   auctionsTable,
   bidsTable,
   transactionsTable,
+  transactionEventsTable,
   userTable,
 } from '../database/schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
@@ -381,19 +382,11 @@ export class AuctionsService {
         sellerName: sellerUser.name,
         dealerName: dealerUser.name,
         fulfilmentMethod: transactionsTable.fulfilmentMethod,
-        fulfilmentSelectedAt: transactionsTable.fulfilmentSelectedAt,
         paymentStatus: transactionsTable.paymentStatus,
-        paymentSentAt: transactionsTable.paymentSentAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        paymentConfirmedAt: transactionsTable.paymentConfirmedAt,
         trackingCarrier: transactionsTable.trackingCarrier,
         trackingNumber: transactionsTable.trackingNumber,
         shippedAt: transactionsTable.shippedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        trackingUpdatedAt: transactionsTable.trackingUpdatedAt,
         deliveredAt: transactionsTable.deliveredAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        meetupProposedAt: transactionsTable.meetupProposedAt,
         meetupProposal: transactionsTable.meetupProposal,
         meetupDetails: transactionsTable.meetupDetails,
         verifiedAt: transactionsTable.verifiedAt,
@@ -445,6 +438,20 @@ export class AuctionsService {
           updatedAt: now,
         })
         .where(eq(transactionsTable.id, transactionId));
+      await Promise.all([
+        this.emitEvent(
+          transactionId,
+          'system',
+          'auto_accepted',
+          'Verification auto-accepted after 48h',
+        ),
+        this.emitEvent(
+          transactionId,
+          'system',
+          'transaction_complete',
+          'Transaction complete',
+        ),
+      ]);
       return {
         ...row,
         status: 'complete',
@@ -457,11 +464,21 @@ export class AuctionsService {
     return row;
   }
 
-  async updateTransaction(
+  private async emitEvent(
     transactionId: string,
-    userId: string,
-    data: Record<string, unknown>,
+    actor: string,
+    event: string,
+    description: string,
   ) {
+    await this.db.insert(transactionEventsTable).values({
+      transactionId,
+      actor,
+      event,
+      description,
+    });
+  }
+
+  async getTransactionEvents(transactionId: string, userId: string) {
     const [tx] = await this.db
       .select({
         sellerId: transactionsTable.sellerId,
@@ -474,18 +491,47 @@ export class AuctionsService {
     if (!tx) return null;
     if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
 
+    return this.db
+      .select()
+      .from(transactionEventsTable)
+      .where(eq(transactionEventsTable.transactionId, transactionId))
+      .orderBy(asc(transactionEventsTable.createdAt));
+  }
+
+  async updateTransaction(
+    transactionId: string,
+    userId: string,
+    data: Record<string, unknown>,
+  ) {
+    const [tx] = await this.db
+      .select({
+        sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
+        fulfilmentMethod: transactionsTable.fulfilmentMethod,
+        paymentStatus: transactionsTable.paymentStatus,
+        trackingCarrier: transactionsTable.trackingCarrier,
+        deliveredAt: transactionsTable.deliveredAt,
+        verifiedAt: transactionsTable.verifiedAt,
+        completedAt: transactionsTable.completedAt,
+        meetupProposal: transactionsTable.meetupProposal,
+        meetupDetails: transactionsTable.meetupDetails,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId))
+      .limit(1);
+
+    if (!tx) return null;
+    if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
+
+    const actor = userId === tx.sellerId ? 'seller' : 'dealer';
+
     const TIMESTAMP_FIELDS = [
-      'fulfilmentSelectedAt',
-      'paymentSentAt',
-      'paymentConfirmedAt',
       'shippedAt',
-      'trackingUpdatedAt',
       'deliveredAt',
       'verifiedAt',
       'completedAt',
       'autoAcceptedAt',
       'disputeRaisedAt',
-      'meetupProposedAt',
     ] as const;
 
     const coerced: Record<string, unknown> = { ...data };
@@ -504,7 +550,148 @@ export class AuctionsService {
       .where(eq(transactionsTable.id, transactionId))
       .returning();
 
-    return updated ?? null;
+    if (!updated) return null;
+
+    // Emit events based on state transitions.
+    // Keep insertion order deterministic for the activity log.
+    const emitters: Array<() => Promise<void>> = [];
+
+    const newFulfilment = data.fulfilmentMethod as string | undefined;
+    if (!tx.fulfilmentMethod && newFulfilment) {
+      const method =
+        newFulfilment === 'ship' ? 'Ship by Post' : 'Meet in Person';
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'fulfilment_selected',
+          `Seller selected fulfilment: ${method}`,
+        ),
+      );
+    }
+
+    const newPaymentStatus = data.paymentStatus as string | undefined;
+    if (!tx.paymentStatus && newPaymentStatus === 'sent') {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'payment_sent',
+          'Dealer marked payment as sent',
+        ),
+      );
+    }
+    if (tx.paymentStatus !== 'received' && newPaymentStatus === 'received') {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'payment_confirmed',
+          'Seller confirmed payment received',
+        ),
+      );
+    }
+
+    const newCarrier = data.trackingCarrier as string | undefined;
+    const newTrackingNum = data.trackingNumber as string | undefined;
+    if (newCarrier) {
+      if (!tx.trackingCarrier) {
+        emitters.push(() =>
+          this.emitEvent(
+            transactionId,
+            actor,
+            'tracking_submitted',
+            `Seller submitted tracking: ${newCarrier} ${newTrackingNum ?? ''}`,
+          ),
+        );
+      } else {
+        emitters.push(() =>
+          this.emitEvent(
+            transactionId,
+            actor,
+            'tracking_updated',
+            `Seller updated tracking: ${newCarrier} ${newTrackingNum ?? ''}`,
+          ),
+        );
+      }
+    }
+
+    if (!tx.deliveredAt && data.deliveredAt) {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'delivery_confirmed',
+          'Dealer confirmed delivery received',
+        ),
+      );
+    }
+
+    if (!tx.verifiedAt && data.verifiedAt && !data.autoAcceptedAt) {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'watch_verified',
+          'Dealer accepted the watch',
+        ),
+      );
+    }
+
+    const newProposal = data.meetupProposal as
+      | { status?: string; location?: string; dateTime?: string }
+      | null
+      | undefined;
+
+    if (newProposal && newProposal.status === 'pending') {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'meetup_proposed',
+          `Seller proposed meetup at ${newProposal.location} — ${newProposal.dateTime}`,
+        ),
+      );
+    }
+    if (newProposal?.status === 'accepted' && !tx.meetupDetails) {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'meetup_accepted',
+          'Meetup accepted',
+        ),
+      );
+    }
+
+    const currentProposal = tx.meetupProposal as { status?: string } | null;
+
+    if (data.meetupProposal === null && currentProposal?.status === 'pending') {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          actor,
+          'meetup_declined',
+          'Meetup proposal declined',
+        ),
+      );
+    }
+
+    if (!tx.completedAt && (data.completedAt || data.status === 'complete')) {
+      emitters.push(() =>
+        this.emitEvent(
+          transactionId,
+          'system',
+          'transaction_complete',
+          'Transaction complete',
+        ),
+      );
+    }
+
+    for (const emit of emitters) {
+      await emit();
+    }
+    return updated;
   }
 
   async findTransactionsForSeller(sellerId: string) {
@@ -614,6 +801,13 @@ export class AuctionsService {
       amount: accepted.amount,
       status: 'deal_agreed',
     });
+
+    await this.emitEvent(
+      transactionId,
+      'system',
+      'deal_agreed',
+      'Deal agreed between both parties',
+    );
 
     return { transactionId };
   }
