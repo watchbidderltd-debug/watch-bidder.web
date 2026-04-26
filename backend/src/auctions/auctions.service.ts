@@ -25,6 +25,7 @@ import { PostcodesService } from '../postcodes/postcodes.service';
 import {
   auctionsTable,
   bidsTable,
+  disputesTable,
   transactionsTable,
   transactionEventsTable,
   userTable,
@@ -418,6 +419,109 @@ export class AuctionsService {
 
     const row = rows[0] ?? null;
 
+    let disputeFields: {
+      disputeReference: string | null;
+      disputeFiledBy: 'seller' | 'dealer' | null;
+      disputeFiledAt: Date | null;
+      disputeReason: string | null;
+      disputeOutcome: string | null;
+      disputeEvidence: string[];
+      disputeDescription: string | null;
+    } | null = null;
+
+    const disputeRaisedAtDate = row?.disputeRaisedAt
+      ? new Date(String(row.disputeRaisedAt))
+      : null;
+
+    if (row?.disputeRaisedAt) {
+      const disputeResult = await this.db.execute(
+        sql<{
+          id: string;
+          submitter_id: string;
+          issue_category: string;
+          preferred_outcome: string;
+          evidence_urls: unknown;
+          description: string;
+          created_at: Date;
+        }>`
+          select
+            id,
+            submitter_id,
+            issue_category,
+            preferred_outcome,
+            evidence_urls,
+            description,
+            created_at
+          from disputes
+          where transaction_id = ${transactionId}
+          order by created_at desc
+          limit 1
+        `,
+      );
+
+      const latestDispute = disputeResult.rows[0];
+
+      if (latestDispute) {
+        const submitterId =
+          typeof latestDispute.submitter_id === 'string'
+            ? latestDispute.submitter_id
+            : '';
+        const disputeId =
+          typeof latestDispute.id === 'string' ? latestDispute.id : '';
+        const issueCategory =
+          typeof latestDispute.issue_category === 'string'
+            ? latestDispute.issue_category
+            : null;
+        const preferredOutcome =
+          typeof latestDispute.preferred_outcome === 'string'
+            ? latestDispute.preferred_outcome
+            : null;
+        const description =
+          typeof latestDispute.description === 'string'
+            ? latestDispute.description
+            : null;
+        const createdAt =
+          latestDispute.created_at instanceof Date
+            ? latestDispute.created_at
+            : disputeRaisedAtDate;
+
+        const disputeFiledBy: 'seller' | 'dealer' | null =
+          submitterId === row.sellerId
+            ? 'seller'
+            : submitterId === row.dealerId
+              ? 'dealer'
+              : null;
+
+        const evidenceUrls = Array.isArray(latestDispute.evidence_urls)
+          ? latestDispute.evidence_urls.filter(
+              (v): v is string => typeof v === 'string',
+            )
+          : [];
+
+        disputeFields = {
+          disputeReference: disputeId
+            ? `DSP-${disputeId.split('-')[0].toUpperCase()}`
+            : null,
+          disputeFiledBy,
+          disputeFiledAt: createdAt,
+          disputeReason: issueCategory,
+          disputeOutcome: preferredOutcome,
+          disputeEvidence: evidenceUrls,
+          disputeDescription: description,
+        };
+      } else {
+        disputeFields = {
+          disputeReference: null,
+          disputeFiledBy: null,
+          disputeFiledAt: disputeRaisedAtDate,
+          disputeReason: null,
+          disputeOutcome: null,
+          disputeEvidence: [],
+          disputeDescription: null,
+        };
+      }
+    }
+
     // Lazy auto-accept: 48h verification window expired with no action
     if (
       row &&
@@ -458,10 +562,15 @@ export class AuctionsService {
         verifiedAt: now,
         completedAt: now,
         autoAcceptedAt: now,
+        ...(disputeFields ?? {}),
       };
     }
 
-    return row;
+    if (!row) return null;
+    return {
+      ...row,
+      ...(disputeFields ?? {}),
+    };
   }
 
   private async emitEvent(
@@ -529,6 +638,18 @@ export class AuctionsService {
     const requestedStatus =
       typeof data.status === 'string' ? data.status : undefined;
 
+    const [activeDisputeRow] = await this.db
+      .select({ id: transactionsTable.id })
+      .from(transactionsTable)
+      .where(
+        and(
+          eq(transactionsTable.id, transactionId),
+          sql`"dispute_raised_at" is not null`,
+        ),
+      )
+      .limit(1);
+    const hasActiveDispute = !!activeDisputeRow;
+
     if (requestedStatus) {
       const isMeetup = tx.fulfilmentMethod === 'meetup';
       const isShip = tx.fulfilmentMethod === 'ship';
@@ -585,6 +706,12 @@ export class AuctionsService {
           if (actor !== 'dealer') {
             throw new BadRequestException(
               'Only dealer can complete transaction',
+            );
+          }
+
+          if (hasActiveDispute) {
+            throw new BadRequestException(
+              'Transaction is under dispute and cannot be completed',
             );
           }
 
@@ -800,6 +927,94 @@ export class AuctionsService {
     return updated;
   }
 
+  async raiseDispute(
+    transactionId: string,
+    userId: string,
+    payload: {
+      issueCategory: string;
+      description: string;
+      preferredOutcome: string;
+      additionalNotes?: string;
+    },
+    files: Express.Multer.File[] = [],
+  ) {
+    const [tx] = await this.db
+      .select({
+        id: transactionsTable.id,
+        sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId))
+      .limit(1);
+
+    if (!tx) return null;
+    if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
+
+    const [activeDisputeRow] = await this.db
+      .select({ id: transactionsTable.id })
+      .from(transactionsTable)
+      .where(
+        and(
+          eq(transactionsTable.id, transactionId),
+          sql`"dispute_raised_at" is not null`,
+        ),
+      )
+      .limit(1);
+
+    if (activeDisputeRow) {
+      throw new BadRequestException('Transaction is already under dispute');
+    }
+
+    if (
+      !payload.issueCategory?.trim() ||
+      !payload.description?.trim() ||
+      !payload.preferredOutcome?.trim()
+    ) {
+      throw new BadRequestException(
+        'issueCategory, description, and preferredOutcome are required',
+      );
+    }
+
+    let evidenceUrls: string[] = [];
+    if (files.length > 0) {
+      evidenceUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
+    }
+
+    const now = new Date();
+    await this.db.insert(disputesTable).values({
+      transactionId,
+      submitterId: userId,
+      issueCategory: payload.issueCategory.trim(),
+      description: payload.description.trim(),
+      preferredOutcome: payload.preferredOutcome.trim(),
+      evidenceUrls,
+      additionalNotes: payload.additionalNotes?.trim() || null,
+      createdAt: now,
+    });
+
+    await this.db
+      .update(transactionsTable)
+      .set({ disputeRaisedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(transactionsTable.id, transactionId),
+          sql`"dispute_raised_at" is null`,
+        ),
+      );
+
+    const actor = userId === tx.sellerId ? 'seller' : 'dealer';
+    const actorLabel = actor === 'seller' ? 'Seller' : 'Dealer';
+    await this.emitEvent(
+      transactionId,
+      actor,
+      'dispute_raised',
+      `${actorLabel} raised a dispute`,
+    );
+
+    return { ok: true };
+  }
+
   async findTransactionsForSeller(sellerId: string) {
     const dealerUser = alias(userTable, 'dealer_user');
     return this.db
@@ -807,6 +1022,8 @@ export class AuctionsService {
         id: transactionsTable.id,
         amount: transactionsTable.amount,
         status: transactionsTable.status,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        disputeRaisedAt: transactionsTable.disputeRaisedAt,
         createdAt: transactionsTable.createdAt,
         updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,
@@ -833,6 +1050,8 @@ export class AuctionsService {
         id: transactionsTable.id,
         amount: transactionsTable.amount,
         status: transactionsTable.status,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        disputeRaisedAt: transactionsTable.disputeRaisedAt,
         createdAt: transactionsTable.createdAt,
         updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,

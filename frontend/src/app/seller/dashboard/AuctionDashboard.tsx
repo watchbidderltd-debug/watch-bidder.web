@@ -34,6 +34,7 @@ interface SellerTransaction {
   id: string;
   amount: number;
   status: string;
+  disputeRaisedAt: string | null;
   brand: string;
   model: string;
   reference: string;
@@ -52,6 +53,20 @@ const TX_STATUS_LABELS: Record<string, string> = {
   complete: "Complete",
   pending: "Deal Agreed",
 };
+
+function getTxBadge(tx: SellerTransaction) {
+  const isDisputed = tx.status === "disputed" || !!tx.disputeRaisedAt;
+  if (isDisputed) {
+    return {
+      label: "Disputed",
+      className: "text-error bg-error/10",
+    };
+  }
+  return {
+    label: TX_STATUS_LABELS[tx.status] ?? tx.status,
+    className: "text-primary bg-primary/10",
+  };
+}
 
 function fmt(n: number) {
   return `£${Number(n).toLocaleString()}`;
@@ -337,12 +352,14 @@ export default function AuctionDashboard({
             <p className="text-sm text-neutral-4">No active transactions.</p>
           ) : (
             <div className="flex flex-col gap-3">
-              {activeTransactions.map((tx) => (
-                <Link
-                  key={tx.id}
-                  href={`/seller/transactions/${tx.id}`}
-                  className="bg-white border border-neutral-8 p-4 md:p-5 hover:border-primary/30 hover:shadow-sm transition-all block group rounded-lg"
-                >
+              {activeTransactions.map((tx) => {
+                const badge = getTxBadge(tx);
+                return (
+                  <Link
+                    key={tx.id}
+                    href={`/seller/transactions/${tx.id}`}
+                    className="bg-white border border-neutral-8 p-4 md:p-5 hover:border-primary/30 hover:shadow-sm transition-all block group rounded-lg"
+                  >
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 bg-success/10 rounded-lg flex items-center justify-center shrink-0">
                       <Handshake className="w-6 h-6 text-success" />
@@ -357,8 +374,8 @@ export default function AuctionDashboard({
                             </span>
                           )}
                         </p>
-                        <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                          {TX_STATUS_LABELS[tx.status] ?? tx.status}
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${badge.className}`}>
+                          {badge.label}
                         </span>
                       </div>
                       <p className="text-xs text-neutral-5 mt-0.5">
@@ -381,8 +398,9 @@ export default function AuctionDashboard({
                     </div>
                     <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-primary transition-colors shrink-0" />
                   </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>

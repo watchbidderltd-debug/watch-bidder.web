@@ -169,6 +169,22 @@ export const transactionsTable = pgTable('transactions', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
+export const disputesTable = pgTable('disputes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  transactionId: uuid('transaction_id')
+    .notNull()
+    .references(() => transactionsTable.id, { onDelete: 'cascade' }),
+  submitterId: text('submitter_id')
+    .notNull()
+    .references(() => userTable.id),
+  issueCategory: text('issue_category').notNull(),
+  description: text('description').notNull(),
+  preferredOutcome: text('preferred_outcome').notNull(),
+  evidenceUrls: jsonb('evidence_urls').$type<string[]>().notNull().default([]),
+  additionalNotes: text('additional_notes'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
 export const transactionEventsTable = pgTable('transaction_events', {
   id: uuid('id').primaryKey().defaultRandom(),
   transactionId: uuid('transaction_id')

@@ -58,6 +58,47 @@ export class DealerController {
     return tx;
   }
 
+  @Post('transactions/:id/disputes')
+  @UseGuards(AuthGuard)
+  @UseInterceptors(
+    FilesInterceptor('evidence', 5, {
+      limits: { fileSize: 10 * 1024 * 1024 },
+      fileFilter: (_, file, cb) => {
+        if (!file.mimetype.startsWith('image/')) {
+          cb(new BadRequestException('Only image evidence is allowed'), false);
+        } else {
+          cb(null, true);
+        }
+      },
+    }),
+  )
+  async raiseTransactionDispute(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      issueCategory?: string;
+      description?: string;
+      preferredOutcome?: string;
+      additionalNotes?: string;
+    },
+    @UploadedFiles() files: Express.Multer.File[],
+    @Req() req: { user: { id: string } },
+  ) {
+    const result = await this.auctionsService.raiseDispute(
+      id,
+      req.user.id,
+      {
+        issueCategory: body.issueCategory ?? '',
+        description: body.description ?? '',
+        preferredOutcome: body.preferredOutcome ?? '',
+        additionalNotes: body.additionalNotes,
+      },
+      files ?? [],
+    );
+    if (!result) throw new NotFoundException('Transaction not found');
+    return result;
+  }
+
   @Get('auctions')
   @UseGuards(AuthGuard)
   findAuctions(@Req() req: { user: { id: string } }) {
