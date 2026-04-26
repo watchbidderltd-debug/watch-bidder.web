@@ -155,6 +155,8 @@ export const transactionsTable = pgTable('transactions', {
   shippedAt: timestamp('shipped_at'),
   trackingUpdatedAt: timestamp('tracking_updated_at'),
   deliveredAt: timestamp('delivered_at'),
+  disputeRaisedAt: timestamp('dispute_raised_at'),
+  autoAcceptedAt: timestamp('auto_accepted_at'),
   meetupProposal: jsonb('meetup_proposal').$type<{
     location: string;
     dateTime: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -58,6 +58,8 @@ export interface Transaction {
   meetupDetails: { location: string; dateTime: string } | null;
   verifiedAt: string | null;
   completedAt: string | null;
+  autoAcceptedAt: string | null;
+  disputeRaisedAt: string | null;
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
 }
@@ -712,16 +714,35 @@ function ShippingCard({
   );
 }
 
+function useVerificationCountdown(deliveredAt: string | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  if (!deliveredAt) return null;
+  const deadline = new Date(deliveredAt).getTime() + 48 * 60 * 60 * 1000;
+  const remaining = deadline - now;
+  if (remaining <= 0) return { hours: 0, minutes: 0 };
+  const hours = Math.floor(remaining / 3600000);
+  const minutes = Math.floor((remaining % 3600000) / 60000);
+  return { hours, minutes };
+}
+
 function VerificationCard({
   role,
+  tx,
   onUpdate,
   onDispute,
 }: {
   role: Role;
+  tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
   onDispute: () => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [showAcceptConfirm, setShowAcceptConfirm] = useState(false);
+  const countdown = useVerificationCountdown(tx.deliveredAt);
 
   if (role === "seller") {
     return (
@@ -731,37 +752,74 @@ function VerificationCard({
             <Clock size={20} className="text-neutral-5" />
           </div>
           <p className="text-sm font-medium text-black mb-1">Waiting for the dealer to verify</p>
-          <p className="text-xs text-neutral-4">The dealer has 48 hours to inspect and confirm the watch.</p>
+          <p className="text-xs text-neutral-4">The dealer has 48 hours to inspect and confirm the watch. You&apos;ll be notified once they respond.</p>
         </div>
       </Card>
     );
   }
 
   return (
-    <Card title="Verification" icon={Shield}>
-      <p className="text-sm text-neutral-4 mb-4">Verify your watch has been received and is as described.</p>
-      <div className="flex flex-col sm:flex-row gap-3">
-        <button
-          disabled={saving}
-          onClick={async () => {
-            setSaving(true);
-            await onUpdate({ verifiedAt: new Date().toISOString(), status: "complete", completedAt: new Date().toISOString() });
-            setSaving(false);
-          }}
-          className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-        >
-          <CheckCircle size={16} />
-          Accept — Watch verified
-        </button>
-        <button
-          onClick={onDispute}
-          className="flex-1 border border-error text-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
-        >
-          <XCircle size={16} />
-          Reject — Raise dispute
-        </button>
-      </div>
-    </Card>
+    <>
+      {showAcceptConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h2 className="text-lg font-semibold text-black mb-2">Confirm watch is as described?</h2>
+            <p className="text-sm text-neutral-4 mb-6">
+              Accepting completes the transaction. This action cannot be undone.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button disabled={saving} onClick={() => setShowAcceptConfirm(false)} className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50">
+                Cancel
+              </button>
+              <button
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  const now = new Date().toISOString();
+                  await onUpdate({ verifiedAt: now, status: "complete", completedAt: now });
+                  setSaving(false);
+                  setShowAcceptConfirm(false);
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-success rounded-lg hover:bg-success/90 transition-colors disabled:opacity-50"
+              >
+                {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                Yes, Accept
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <Card title="Verification" icon={Shield}>
+        <p className="text-sm text-neutral-4 mb-4">Verify your watch has been received and authenticated.</p>
+        {countdown !== null && (
+          <div className="bg-accent-orange/10 rounded-lg p-4 mb-4 flex items-center gap-3">
+            <Clock size={18} className="text-accent-orange" />
+            <div>
+              <p className="text-sm font-semibold text-accent-orange">
+                {countdown.hours}h {countdown.minutes}m remaining
+              </p>
+              <p className="text-[11px] text-neutral-5">You have 48 hours to verify. Auto-accepted after timeout.</p>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button
+            onClick={() => setShowAcceptConfirm(true)}
+            className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2"
+          >
+            <CheckCircle size={16} />
+            Accept — Watch received and verified
+          </button>
+          <button
+            onClick={onDispute}
+            className="flex-1 bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
+          >
+            <XCircle size={16} />
+            Reject — Issue with watch
+          </button>
+        </div>
+      </Card>
+    </>
   );
 }
 
@@ -1032,7 +1090,12 @@ function Sidebar({
       ? { label: `Seller updated tracking: ${tx.trackingCarrier} ${tx.trackingNumber}`, date: tx.trackingUpdatedAt }
       : null,
     tx.deliveredAt ? { label: "Dealer confirmed delivery received", date: tx.deliveredAt } : null,
-    tx.verifiedAt ? { label: "Watch verified and accepted", date: tx.verifiedAt } : null,
+    tx.verifiedAt && !tx.autoAcceptedAt
+      ? { label: "Dealer accepted the watch", date: tx.verifiedAt }
+      : null,
+    tx.autoAcceptedAt
+      ? { label: "Verification auto-accepted after 48h", date: tx.autoAcceptedAt }
+      : null,
     tx.completedAt ? { label: "Transaction completed", date: tx.completedAt } : null,
   ].filter(Boolean) as { label: string; date: string | null }[];
 
@@ -1183,7 +1246,7 @@ export default function TransactionPage({
             <ShippingCard role={role} tx={tx} onUpdate={handleUpdate} />
           )}
           {isShip && status === "verification" && (
-            <VerificationCard role={role} onUpdate={handleUpdate} onDispute={handleDispute} />
+            <VerificationCard role={role} tx={tx} onUpdate={handleUpdate} onDispute={handleDispute} />
           )}
 
           {/* Meetup path */}

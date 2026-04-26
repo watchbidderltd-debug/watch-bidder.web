@@ -396,6 +396,10 @@ export class AuctionsService {
         meetupDetails: transactionsTable.meetupDetails,
         verifiedAt: transactionsTable.verifiedAt,
         completedAt: transactionsTable.completedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        autoAcceptedAt: transactionsTable.autoAcceptedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        disputeRaisedAt: transactionsTable.disputeRaisedAt,
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
       })
@@ -417,7 +421,38 @@ export class AuctionsService {
       )
       .limit(1);
 
-    return rows[0] ?? null;
+    const row = rows[0] ?? null;
+
+    // Lazy auto-accept: 48h verification window expired with no action
+    if (
+      row &&
+      row.status === 'verification' &&
+      row.deliveredAt &&
+      !row.disputeRaisedAt &&
+      !row.verifiedAt &&
+      new Date(row.deliveredAt).getTime() + 48 * 60 * 60 * 1000 < Date.now()
+    ) {
+      const now = new Date();
+      await this.db
+        .update(transactionsTable)
+        .set({
+          status: 'complete',
+          verifiedAt: now,
+          completedAt: now,
+          autoAcceptedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(transactionsTable.id, transactionId));
+      return {
+        ...row,
+        status: 'complete',
+        verifiedAt: now,
+        completedAt: now,
+        autoAcceptedAt: now,
+      };
+    }
+
+    return row;
   }
 
   async updateTransaction(
@@ -446,6 +481,8 @@ export class AuctionsService {
       'deliveredAt',
       'verifiedAt',
       'completedAt',
+      'autoAcceptedAt',
+      'disputeRaisedAt',
     ] as const;
 
     const coerced: Record<string, unknown> = { ...data };
