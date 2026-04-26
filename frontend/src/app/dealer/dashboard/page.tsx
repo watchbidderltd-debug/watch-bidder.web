@@ -121,6 +121,9 @@ export default function DealerDashboard() {
   const activeTransactions = transactions.filter(
     (tx) => tx.status !== "complete" && tx.status !== "completed",
   );
+  const completedTransactions = transactions.filter(
+    (tx) => tx.status === "complete" || tx.status === "completed",
+  );
 
   const activeAuctions = auctions
     .filter((a) => a.myBidAmount !== null)
@@ -147,64 +150,6 @@ export default function DealerDashboard() {
           Browse auctions, manage your bids and track transactions.
         </p>
       </div>
-
-      {/* Active Transactions */}
-      <section className="mb-8">
-        <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
-          <Handshake className="w-4 h-4 text-neutral-4" />
-          <h2 className="text-sm font-semibold text-black">
-            Active Transactions
-          </h2>
-        </div>
-        {activeTransactions.length === 0 ? (
-          <p className="text-sm text-neutral-4">No active transactions yet.</p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {activeTransactions.map((tx) => (
-              <Link
-                key={tx.id}
-                href={`/dealer/transactions/${tx.id}`}
-                className="bg-white border border-neutral-8 p-4 md:p-5 rounded-lg hover:border-primary/30 hover:shadow-sm transition-all block group"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-success/10 rounded-lg flex items-center justify-center shrink-0">
-                    <Handshake className="w-6 h-6 text-success" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-black">
-                        {tx.brand} {tx.model}
-                        {tx.reference && (
-                          <span className="font-normal text-neutral-4">
-                            {" "}
-                            · {tx.reference}
-                          </span>
-                        )}
-                      </p>
-                      <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                        {TX_STATUS_LABELS[tx.status] ?? tx.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-neutral-5 mt-0.5">
-                      Won for{" "}
-                      <span className="font-semibold text-black">
-                        {fmt(tx.amount)}
-                      </span>
-                      {tx.sellerName && (
-                        <> from <span className="font-semibold text-black">{tx.sellerName}</span></>
-                      )}
-                    </p>
-                    <p className="text-[11px] text-neutral-5 mt-0.5">
-                      Updated {timeAgo(tx.updatedAt)}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-primary transition-colors shrink-0" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Active Auctions */}
       <section className="mb-8">
@@ -294,6 +239,127 @@ export default function DealerDashboard() {
                       </div>
                     </div>
                   </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Active Transactions */}
+      <section className="mb-8">
+        <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+          <Handshake className="w-4 h-4 text-neutral-4" />
+          <h2 className="text-sm font-semibold text-black">
+            Active Transactions
+          </h2>
+        </div>
+        {activeTransactions.length === 0 ? (
+          <p className="text-sm text-neutral-4">No active transactions yet.</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {activeTransactions.map((tx) => (
+              <Link
+                key={tx.id}
+                href={`/dealer/transactions/${tx.id}`}
+                className="bg-white border border-neutral-8 p-4 md:p-5 rounded-lg hover:border-primary/30 hover:shadow-sm transition-all block group"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-success/10 rounded-lg flex items-center justify-center shrink-0">
+                    <Handshake className="w-6 h-6 text-success" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-bold text-black">
+                        {tx.brand} {tx.model}
+                        {tx.reference && (
+                          <span className="font-normal text-neutral-4">
+                            {" "}
+                            · {tx.reference}
+                          </span>
+                        )}
+                      </p>
+                      <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                        {TX_STATUS_LABELS[tx.status] ?? tx.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-5 mt-0.5">
+                      Won for{" "}
+                      <span className="font-semibold text-black">
+                        {fmt(tx.amount)}
+                      </span>
+                      {tx.sellerName && (
+                        <> from <span className="font-semibold text-black">{tx.sellerName}</span></>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-neutral-5 mt-0.5">
+                      Updated {timeAgo(tx.updatedAt)}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-primary transition-colors shrink-0" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Completed Transactions */}
+      <section className="mb-8">
+        <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+          <Handshake className="w-4 h-4 text-neutral-4" />
+          <h2 className="text-sm font-semibold text-black">
+            Completed Transactions
+          </h2>
+        </div>
+        {completedTransactions.length === 0 ? (
+          <p className="text-sm text-neutral-4">No completed transactions yet.</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {completedTransactions.map((tx) => (
+              <Link
+                key={tx.id}
+                href={`/dealer/transactions/${tx.id}`}
+                className="bg-white border border-neutral-8 p-4 md:p-5 rounded-lg hover:border-success/40 hover:shadow-sm transition-all block group"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-success/10 rounded-lg flex items-center justify-center shrink-0">
+                    <Handshake className="w-6 h-6 text-success" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-bold text-black">
+                        {tx.brand} {tx.model}
+                        {tx.reference && (
+                          <span className="font-normal text-neutral-4">
+                            {" "}
+                            · {tx.reference}
+                          </span>
+                        )}
+                      </p>
+                      <span className="text-xs font-semibold text-success bg-success/10 px-2 py-0.5 rounded-full">
+                        Complete
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-5 mt-0.5">
+                      Won for{" "}
+                      <span className="font-semibold text-black">
+                        {fmt(tx.amount)}
+                      </span>
+                      {tx.sellerName && (
+                        <>
+                          {" "}from{" "}
+                          <span className="font-semibold text-black">
+                            {tx.sellerName}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-neutral-5 mt-0.5">
+                      Updated {timeAgo(tx.updatedAt)}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-success transition-colors shrink-0" />
                 </div>
               </Link>
             ))}

@@ -141,6 +141,19 @@ function formatDate(dateStr: string | null) {
   });
 }
 
+function getMeetupEventDate(dateTime: string | null) {
+  if (!dateTime) return "—";
+  const parsed = new Date(dateTime);
+  if (Number.isNaN(parsed.getTime())) return dateTime;
+  return parsed.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 // ── Card wrapper ──────────────────────────────────────────────────────────────
 
 function Card({
@@ -341,7 +354,7 @@ function FulfilmentCard({
 
   return (
     <Card title="Fulfilment Method" icon={Truck}>
-      <p className="text-sm text-neutral-4 mb-4">Choose how you'd like to fulfil this transaction.</p>
+      <p className="text-sm text-neutral-4 mb-4">Choose how you&apos;d like to fulfil this transaction.</p>
       <div className={`grid gap-3 mb-4 ${availableOptions.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
         {availableOptions.map((opt) => (
           <button
@@ -1053,6 +1066,70 @@ function CompleteCard() {
   );
 }
 
+function CompletedTransactionSummaryCard({
+  tx,
+  role,
+}: {
+  tx: Transaction;
+  role: Role;
+}) {
+  const otherPartyLabel = role === "seller" ? "Dealer" : "Seller";
+  const otherPartyName = role === "seller" ? tx.dealerName : tx.sellerName;
+  const fulfilmentLabel =
+    tx.fulfilmentMethod === "meetup" ? "Meet in Person" : "Ship by Post";
+  const paymentDate = tx.paymentConfirmedAt ?? tx.paymentSentAt;
+  const fulfilmentEvent =
+    tx.fulfilmentMethod === "meetup"
+      ? getMeetupEventDate(tx.meetupDetails?.dateTime ?? null)
+      : formatDate(tx.shippedAt);
+
+  return (
+    <Card title="Final Transaction Summary" icon={CheckCircle}>
+      <p className="text-sm text-neutral-4 mb-4">
+        This transaction is complete and now read-only.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
+          <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Watch</p>
+          <p className="text-sm font-semibold text-black">
+            {tx.brand} {tx.model}
+            {tx.reference ? ` ${tx.reference}` : ""}
+          </p>
+        </div>
+        <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
+          <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Final Amount</p>
+          <p className="text-sm font-semibold text-black">£{tx.amount.toLocaleString()}</p>
+        </div>
+        <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
+          <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Fulfilment Method</p>
+          <p className="text-sm font-semibold text-black">{fulfilmentLabel}</p>
+        </div>
+        <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
+          <p className="text-[11px] text-neutral-5 uppercase tracking-wide">{otherPartyLabel}</p>
+          <p className="text-sm font-semibold text-black">{otherPartyName}</p>
+        </div>
+      </div>
+
+      <div className="mt-4 border border-neutral-7 rounded-lg divide-y divide-neutral-7">
+        {[
+          { label: "Deal Agreed", value: formatDate(tx.createdAt) },
+          { label: "Payment", value: formatDate(paymentDate) },
+          {
+            label: tx.fulfilmentMethod === "meetup" ? "Meetup" : "Shipped",
+            value: fulfilmentEvent,
+          },
+          { label: "Completed", value: formatDate(tx.completedAt) },
+        ].map((row) => (
+          <div key={row.label} className="flex items-center justify-between px-3 py-2.5">
+            <span className="text-xs text-neutral-5">{row.label}</span>
+            <span className="text-xs font-semibold text-black">{row.value}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
 function Sidebar({
@@ -1060,11 +1137,13 @@ function Sidebar({
   role,
   phases,
   displayPhase,
+  readOnly,
 }: {
   tx: Transaction;
   role: Role;
   phases: { key: string; label: string }[];
   displayPhase: string;
+  readOnly: boolean;
 }) {
   const ci = phaseIndex(displayPhase, phases);
   const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
@@ -1096,7 +1175,7 @@ function Sidebar({
     tx.autoAcceptedAt
       ? { label: "Verification auto-accepted after 48h", date: tx.autoAcceptedAt }
       : null,
-    tx.completedAt ? { label: "Transaction completed", date: tx.completedAt } : null,
+    tx.completedAt ? { label: "Transaction complete", date: tx.completedAt } : null,
   ].filter(Boolean) as { label: string; date: string | null }[];
 
   return (
@@ -1133,20 +1212,21 @@ function Sidebar({
         </div>
       </Card>
 
-      {/* Actions */}
-      <Card>
-        <h3 className="text-sm font-bold text-black uppercase tracking-wide mb-4">Actions</h3>
-        <div className="space-y-2">
-          <button className="w-full flex items-center justify-center gap-2 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors">
-            <MessageSquare size={16} />
-            Message {role === "seller" ? "Dealer" : "Seller"}
-          </button>
-          <button className="w-full flex items-center justify-center gap-2 bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors">
-            <AlertTriangle size={16} />
-            Raise Dispute
-          </button>
-        </div>
-      </Card>
+      {!readOnly && (
+        <Card>
+          <h3 className="text-sm font-bold text-black uppercase tracking-wide mb-4">Actions</h3>
+          <div className="space-y-2">
+            <button className="w-full flex items-center justify-center gap-2 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors">
+              <MessageSquare size={16} />
+              Message {role === "seller" ? "Dealer" : "Seller"}
+            </button>
+            <button className="w-full flex items-center justify-center gap-2 bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors">
+              <AlertTriangle size={16} />
+              Raise Dispute
+            </button>
+          </div>
+        </Card>
+      )}
 
       {/* Activity Log */}
       <Card>
@@ -1205,6 +1285,7 @@ export default function TransactionPage({
   const isShip = tx.fulfilmentMethod === "ship";
   const isMeetup = tx.fulfilmentMethod === "meetup";
   const status = tx.status === "pending" ? "deal_agreed" : tx.status;
+  const isComplete = status === "complete";
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -1268,13 +1349,24 @@ export default function TransactionPage({
             </Card>
           )}
 
-          {status === "complete" && <CompleteCard />}
+          {isComplete && (
+            <>
+              <CompleteCard />
+              <CompletedTransactionSummaryCard tx={tx} role={role} />
+            </>
+          )}
         </div>
 
         {/* Right sidebar */}
         <div className="lg:col-span-1">
           <div className="sticky top-6">
-            <Sidebar tx={tx} role={role} phases={phases} displayPhase={displayPhase} />
+            <Sidebar
+              tx={tx}
+              role={role}
+              phases={phases}
+              displayPhase={displayPhase}
+              readOnly={isComplete}
+            />
           </div>
         </div>
       </div>

@@ -526,12 +526,7 @@ export class AuctionsService {
         eq(transactionsTable.auctionId, auctionsTable.id),
       )
       .innerJoin(dealerUser, eq(transactionsTable.dealerId, dealerUser.id))
-      .where(
-        and(
-          eq(transactionsTable.sellerId, sellerId),
-          ne(transactionsTable.status, 'complete'),
-        ),
-      )
+      .where(eq(transactionsTable.sellerId, sellerId))
       .orderBy(desc(transactionsTable.createdAt));
   }
 
