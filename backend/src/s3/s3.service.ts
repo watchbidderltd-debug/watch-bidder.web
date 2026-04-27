@@ -48,8 +48,8 @@ export class S3Service {
     }
   }
 
-  async upload(file: Express.Multer.File): Promise<string> {
-    const key = `auctions/${Date.now()}-${randomUUID()}-${file.originalname}`;
+  async upload(file: Express.Multer.File, folder = 'auctions'): Promise<string> {
+    const key = `${folder}/${Date.now()}-${randomUUID()}-${file.originalname}`;
     try {
       await this.client.send(
         new PutObjectCommand({

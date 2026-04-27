@@ -57,6 +57,10 @@ export const auth = betterAuth({
         type: "string",
         required: false,
       },
+      registrationStep: {
+        type: "string",
+        required: false,
+      },
     },
   },
 });

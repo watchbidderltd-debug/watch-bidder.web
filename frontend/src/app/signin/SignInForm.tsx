@@ -53,7 +53,17 @@ export default function SignInForm() {
         return;
       }
 
-      const role = (data?.user as { role?: string })?.role;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const user = data?.user as any;
+      const role = user?.role as string | undefined;
+      const registrationStep = user?.registrationStep as string | undefined;
+
+      // Incomplete registration — resume where they left off
+      if (registrationStep) {
+        router.push('/register');
+        return;
+      }
+
       if (role === 'admin') {
         router.push('/admin/dashboard');
       } else if (role === 'dealer_pending') {
@@ -63,8 +73,11 @@ export default function SignInForm() {
       } else if (role === 'dealer_rejected') {
         await signOut();
         router.push('/register/rejected-application');
-      } else {
+      } else if (role === 'seller') {
         router.push('/seller/dashboard');
+      } else {
+        // Unknown/null role — account exists but registration incomplete
+        router.push('/register');
       }
     } catch {
       setServerError("Something went wrong. Please try again.");

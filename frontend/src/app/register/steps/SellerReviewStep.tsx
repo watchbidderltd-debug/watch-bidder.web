@@ -1,16 +1,14 @@
-"use client";
+'use client';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { registerUser } from '../actions';
+import { finalizeRegistration } from '../actions';
 
 interface Props {
   fullName: string;
   email: string;
   phone: string;
-  password: string;
   postalCode: string;
-  postalArea: string;
 }
 
 const Row = ({ label, value }: { label: string; value: string }) => (
@@ -20,14 +18,7 @@ const Row = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-export default function SellerReviewStep({
-  fullName,
-  email,
-  phone,
-  password,
-  postalCode,
-  postalArea,
-}: Props) {
+export default function SellerReviewStep({ fullName, email, phone, postalCode }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -36,18 +27,10 @@ export default function SellerReviewStep({
     setLoading(true);
     setError('');
 
-    const result = await registerUser({
-      name: fullName,
-      email,
-      password,
-      role: 'seller',
-      phone,
-      postalCode,
-      postalArea,
-    });
+    const result = await finalizeRegistration();
 
     if (!result.success) {
-      setError(result.error);
+      setError(result.error ?? 'Something went wrong. Please try again.');
       setLoading(false);
       return;
     }
@@ -56,7 +39,6 @@ export default function SellerReviewStep({
   };
 
   return (
-    // seller-review-step: read-only summary before final submit
     <div className="seller-review-step space-y-4">
 
       {/* seller-review-step__summary-card */}
@@ -67,25 +49,22 @@ export default function SellerReviewStep({
           <Row label="Name" value={fullName} />
           <Row label="Email" value={email} />
           <Row label="Phone" value={phone} />
-          <Row label="Password" value={'•'.repeat(Math.min(password.length, 10))} />
-          <Row label="Location" value={postalCode + (postalArea ? ` — ${postalArea}` : '')} />
+          <Row label="Location" value={postalCode} />
         </div>
       </div>
 
-      {/* seller-review-step__error */}
       {error && (
         <p className="seller-review-step__error rounded-lg border border-error/20 bg-error/5 px-4 py-3 text-sm text-error">
           {error}
         </p>
       )}
 
-      {/* seller-review-step__submit-btn */}
       <button
         onClick={handleSubmit}
         disabled={loading}
         className="seller-review-step__submit-btn w-full rounded-lg bg-primary py-3.5 text-base font-medium text-white hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
       >
-        {loading ? 'Creating account…' : 'Complete Registration'}
+        {loading ? 'Completing…' : 'Complete Registration'}
       </button>
 
     </div>

@@ -1,8 +1,10 @@
-"use client";
+'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { useSession, signUp } from '@/lib/auth-client';
 import AccountTypeStep from './steps/AccountTypeStep';
 import AboutYouStep from './steps/AboutYouStep';
 import PasswordStep from './steps/PasswordStep';
@@ -13,6 +15,12 @@ import DealerAddressStep, {
 } from './steps/DealerAddressStep';
 import DealerReviewStep from './steps/DealerReviewStep';
 import type { AboutYouValues, PasswordValues } from '@/lib/validations/register';
+import {
+  initOnboarding,
+  completeSellerStep4,
+  completeDealerStep4,
+  getDealerApplicationSummary,
+} from './actions';
 
 type AccountType = 'seller' | 'dealer' | '';
 
@@ -36,8 +44,6 @@ interface FormState {
   fullName: string;
   email: string;
   phone: string;
-  password: string;
-  confirmPassword: string;
   postalCode: string;
   postalArea: string;
   businessName: string;
@@ -47,6 +53,8 @@ interface FormState {
   addressLongitude: string;
   city: string;
   documents: File[];
+  // Dealer resume: URLs from DB when File[] are unavailable
+  resumeDocumentUrls: string[];
 }
 
 interface RegisterFlowProps {
@@ -54,14 +62,16 @@ interface RegisterFlowProps {
 }
 
 export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
+  const router = useRouter();
+  const { data: session, isPending: sessionLoading } = useSession();
+
+  const [resumeReady, setResumeReady] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [accountType, setAccountType] = useState<AccountType>(initialRole);
   const [form, setForm] = useState<FormState>({
     fullName: '',
     email: '',
     phone: '',
-    password: '',
-    confirmPassword: '',
     postalCode: '',
     postalArea: '',
     businessName: '',
@@ -71,7 +81,74 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     addressLongitude: '',
     city: '',
     documents: [],
+    resumeDocumentUrls: [],
   });
+
+  // processing overlay shown during async operations (account creation, DB saves)
+  const [processing, setProcessing] = useState(false);
+  const [processingMessage, setProcessingMessage] = useState('');
+  // banner error shown above the current step
+  const [stepError, setStepError] = useState('');
+  // error props threaded into PasswordStep only (needs to stay on same step)
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordLoading, setPasswordLoading] = useState(false);
+
+  // ── Resume detection ──────────────────────────────────────────────────────
+  useEffect(() => {
+    if (sessionLoading) return;
+
+    const restoreRegistrationState = async () => {
+      if (!session?.user) return;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const regStep = (session.user as any).registrationStep as string | null;
+
+      if (!regStep) {
+        // Already fully registered — redirect to appropriate dashboard
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const role = (session.user as any).role as string | undefined;
+        if (role === 'seller') router.push('/seller/dashboard');
+        else if (role === 'dealer') router.push('/dealer/dashboard');
+        else if (role === 'dealer_pending') router.push('/register/pending-approval');
+        return;
+      }
+
+      const [type, stepStr] = regStep.split('_');
+      const step = parseInt(stepStr, 10);
+
+      setAccountType(type as AccountType);
+      setCurrentStep(step);
+
+      // Restore what we know from session
+      setForm((prev) => ({
+        ...prev,
+        fullName: session.user.name ?? '',
+        email: session.user.email ?? '',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        phone: (session.user as any).phone ?? '',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        postalCode: (session.user as any).postalCode ?? '',
+      }));
+
+      // Dealer resuming at step 5: fetch dealer application summary
+      if (type === 'dealer' && step === 5) {
+        const data = await getDealerApplicationSummary();
+        if (data) {
+          setForm((prev) => ({
+            ...prev,
+            businessName: data.businessName,
+            businessAddress: data.addressFormatted,
+            city: data.city,
+            resumeDocumentUrls: data.documentUrls,
+          }));
+        }
+      }
+    };
+
+    void restoreRegistrationState().finally(() => {
+      setResumeReady(true);
+    });
+  }, [session, sessionLoading, router]);
 
   const steps = accountType === 'dealer' ? DEALER_STEPS : SELLER_STEPS;
   const totalSteps = steps.length;
@@ -83,25 +160,105 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     if (currentStep > 1) setCurrentStep((s) => s - 1);
   };
 
+  // ── Step 2: About You ─────────────────────────────────────────────────────
   const handleAboutYouComplete = (values: AboutYouValues) => {
     setForm((prev) => ({ ...prev, ...values }));
     next();
   };
 
-  const handlePasswordComplete = (values: PasswordValues) => {
-    setForm((prev) => ({ ...prev, ...values }));
+  // ── Step 3: Password → create account ────────────────────────────────────
+  const handlePasswordComplete = async (values: PasswordValues) => {
+    setPasswordLoading(true);
+    setPasswordError('');
+
+    const result = await signUp.email({
+      email: form.email,
+      password: values.password,
+      name: form.fullName,
+      phone: form.phone,
+    });
+
+    if (result.error) {
+      setPasswordLoading(false);
+      setPasswordError(
+        result.error.message ?? 'Account creation failed. Please try again.',
+      );
+      return;
+    }
+
+    // Persist phone + mark onboarding step in DB
+    const init = await initOnboarding(
+      accountType as 'seller' | 'dealer',
+      form.phone,
+    );
+
+    if (!init.success) {
+      setPasswordLoading(false);
+      setPasswordError(init.error ?? 'Setup failed. Please try again.');
+      return;
+    }
+
+    setPasswordLoading(false);
     next();
   };
 
-  const handlePostalCodeComplete = (postalCode: string) => {
+  // ── Step 4 (seller): Postal code → save to DB ────────────────────────────
+  const handlePostalCodeComplete = async (postalCode: string) => {
+    setProcessing(true);
+    setProcessingMessage('Saving your location…');
+    setStepError('');
+
+    const result = await completeSellerStep4(postalCode);
+
+    setProcessing(false);
+    if (!result.success) {
+      setStepError(result.error ?? 'Failed to save location. Please try again.');
+      return;
+    }
+
     setForm((prev) => ({ ...prev, postalCode }));
     next();
   };
 
-  const handleDealerAddressComplete = (values: DealerAddressValues) => {
-    setForm((prev) => ({ ...prev, ...values }));
+  // ── Step 4 (dealer): Business details → upload + save to DB ──────────────
+  const handleDealerAddressComplete = async (values: DealerAddressValues) => {
+    setProcessing(true);
+    setProcessingMessage('Uploading documents…');
+    setStepError('');
+
+    const fd = new FormData();
+    fd.append('businessName', values.businessName);
+    fd.append('city', values.city);
+    fd.append('addressFormatted', values.businessAddress);
+    fd.append('addressPlaceId', values.addressPlaceId);
+    fd.append('addressLatitude', values.addressLatitude);
+    fd.append('addressLongitude', values.addressLongitude);
+    for (const file of values.documents) fd.append('documents', file);
+
+    const result = await completeDealerStep4(fd);
+
+    setProcessing(false);
+    if (!result.success) {
+      setStepError(result.error ?? 'Failed to save business details. Please try again.');
+      return;
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      ...values,
+      resumeDocumentUrls: result.documentUrls ?? [],
+    }));
     next();
   };
+
+  // ── Loading while session check runs ─────────────────────────────────────
+  if (sessionLoading || !resumeReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-white">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     // register-layout: two-column split (decorative left + form right)
@@ -152,7 +309,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
       {/* ── /REGISTER LEFT PANEL ── */}
 
       {/* ── REGISTER RIGHT PANEL ── form side */}
-      <div className="register-right-panel flex flex-1 flex-col bg-white">
+      <div className="register-right-panel relative flex flex-1 flex-col bg-white">
 
         {/* register-progress-bar: fills as user advances through steps */}
         <div className="register-progress-bar h-1.5 w-full bg-neutral-8">
@@ -161,6 +318,14 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
             style={{ width: `${(currentStep / totalSteps) * 100}%` }}
           />
         </div>
+
+        {/* Processing overlay — covers right panel during async DB/upload operations */}
+        {processing && (
+          <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-white/90">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-sm text-neutral-4">{processingMessage}</p>
+          </div>
+        )}
 
         {/* register-form-container: centers the form card */}
         <div className="register-form-container flex flex-1 items-center justify-center px-6 py-8 md:px-8 md:py-0">
@@ -171,7 +336,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
               <button
                 onClick={handleBack}
                 className={`flex items-center gap-1 text-sm font-medium text-neutral-3 hover:text-black transition-colors ${
-                  currentStep === 1 ? 'invisible' : ''
+                  currentStep === 1 || currentStep > 3 ? 'invisible' : ''
                 }`}
               >
                 <ArrowLeft size={16} /> Back
@@ -202,6 +367,19 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
               {stepLabel.subtitle}
             </p>
 
+            {/* Step error banner */}
+            {stepError && (
+              <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-error/20 bg-error/5 px-4 py-3 text-sm text-error">
+                <span>{stepError}</span>
+                <button
+                  onClick={() => setStepError('')}
+                  className="shrink-0 font-medium hover:opacity-70"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
             {/* ── STEP 1: account-type-step ── */}
             {currentStep === 1 && (
               <AccountTypeStep
@@ -223,14 +401,20 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
               />
             )}
 
-            {/* ── STEP 3: password-step ── */}
+            {/* ── STEP 3: password-step → creates account ── */}
             {currentStep === 3 && (
               <PasswordStep
-                defaultValues={{
-                  password: form.password,
-                  confirmPassword: form.confirmPassword,
-                }}
+                loading={passwordLoading}
+                serverError={passwordError}
                 onComplete={handlePasswordComplete}
+              />
+            )}
+
+            {/* ── STEP 4: postal-code-step (seller only) ── */}
+            {currentStep === 4 && accountType === 'seller' && (
+              <PostalCodeStep
+                defaultValue={form.postalCode}
+                onComplete={handlePostalCodeComplete}
               />
             )}
 
@@ -250,40 +434,30 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
               />
             )}
 
-            {/* ── STEP 4: postal-code-step (seller only) ── */}
-            {currentStep === 4 && accountType === 'seller' && (
-              <PostalCodeStep
-                defaultValue={form.postalCode}
-                onComplete={handlePostalCodeComplete}
-              />
-            )}
-
-            {/* ── STEP 5: confirmation-step (seller only) ── */}
+            {/* ── STEP 5: seller-review-step ── */}
             {currentStep === 5 && accountType === 'seller' && (
               <SellerReviewStep
                 fullName={form.fullName}
                 email={form.email}
                 phone={form.phone}
-                password={form.password}
                 postalCode={form.postalCode}
-                postalArea={form.postalArea}
               />
             )}
 
-            {/* ── STEP 5: dealer-review-step (dealer only) ── */}
+            {/* ── STEP 5: dealer-review-step ── */}
             {currentStep === 5 && accountType === 'dealer' && (
               <DealerReviewStep
                 fullName={form.fullName}
-                businessName={form.businessName}
                 email={form.email}
                 phone={form.phone}
-                password={form.password}
-                city={form.city}
+                businessName={form.businessName}
                 businessAddress={form.businessAddress}
-                addressPlaceId={form.addressPlaceId}
-                addressLatitude={form.addressLatitude}
-                addressLongitude={form.addressLongitude}
-                documents={form.documents}
+                city={form.city}
+                documentUrls={
+                  form.resumeDocumentUrls.length > 0
+                    ? form.resumeDocumentUrls
+                    : []
+                }
               />
             )}
 

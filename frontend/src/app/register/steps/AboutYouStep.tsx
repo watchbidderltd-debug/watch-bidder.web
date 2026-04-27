@@ -34,11 +34,15 @@ export default function AboutYouStep({ defaultValues, onComplete }: Props) {
 
   const onSubmit = async (values: AboutYouValues) => {
     setChecking(true);
-    const { available } = await checkEmailAvailability(values.email);
+    const { available, hasIncompleteRegistration } = await checkEmailAvailability(values.email);
     setChecking(false);
 
     if (!available) {
-      setError('email', { message: 'This email is already registered' });
+      setError('email', {
+        message: hasIncompleteRegistration
+          ? 'You already started registration with this email. Sign in to continue.'
+          : 'This email is already registered. Please sign in instead.',
+      });
       return;
     }
 

@@ -19,6 +19,8 @@ export const userTable = pgTable('user', {
   phone: text('phone'),
   postalCode: text('postalCode'),
   postalArea: text('postalArea'),
+  // Tracks incomplete registration: 'seller_4'|'seller_5'|'dealer_4'|'dealer_5' — null when done
+  registrationStep: text('registrationStep'),
   // Dealer address from Google Places (nullable — populated via dealer profile)
   addressFormatted: text('address_formatted'),
   addressPlaceId: varchar('address_place_id', { length: 255 }),

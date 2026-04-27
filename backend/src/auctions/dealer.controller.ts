@@ -165,7 +165,7 @@ export class DealerController {
       throw new BadRequestException('At least one document is required');
     }
     const urls = await Promise.all(
-      files.map((f) => this.s3.upload(f)),
+      files.map((f) => this.s3.upload(f, 'dealer-documents')),
     );
     return { urls };
   }

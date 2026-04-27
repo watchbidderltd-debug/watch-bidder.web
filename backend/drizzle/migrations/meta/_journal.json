@@ -162,6 +162,20 @@
       "when": 1777260000000,
       "tag": "0022_feisty_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1777291887948,
+      "tag": "0023_petite_morlocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1777300000000,
+      "tag": "0024_rename_registration_step",
+      "breakpoints": true
     }
   ]
 }

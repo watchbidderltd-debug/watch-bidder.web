@@ -3,18 +3,25 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, Eye, EyeOff } from 'lucide-react';
+import { Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { passwordSchema, type PasswordValues } from '@/lib/validations/register';
 
 const inputBase =
   'w-full rounded-lg border bg-white py-3 pl-11 pr-11 text-sm text-black outline-none transition-colors placeholder:text-neutral-5 focus:border-primary focus:ring-1 focus:ring-primary';
 
 interface Props {
-  defaultValues: PasswordValues;
+  defaultValues?: PasswordValues;
+  loading?: boolean;
+  serverError?: string;
   onComplete: (values: PasswordValues) => void;
 }
 
-export default function PasswordStep({ defaultValues, onComplete }: Props) {
+export default function PasswordStep({
+  defaultValues = { password: '', confirmPassword: '' },
+  loading = false,
+  serverError,
+  onComplete,
+}: Props) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -100,12 +107,21 @@ export default function PasswordStep({ defaultValues, onComplete }: Props) {
         )}
       </div>
 
+      {/* password-step__server-error */}
+      {serverError && (
+        <p className="rounded-lg border border-error/20 bg-error/5 px-4 py-3 text-sm text-error">
+          {serverError}
+        </p>
+      )}
+
       {/* password-step__continue-btn */}
       <button
         type="submit"
-        className="password-step__continue-btn mt-2 w-full rounded-lg bg-primary py-3.5 text-base font-medium text-white hover:bg-primary/90 transition-colors"
+        disabled={loading}
+        className="password-step__continue-btn mt-2 w-full rounded-lg bg-primary py-3.5 text-base font-medium text-white hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
       >
-        Continue
+        {loading && <Loader2 size={16} className="animate-spin" />}
+        {loading ? 'Creating account…' : 'Continue'}
       </button>
     </form>
   );
