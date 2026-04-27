@@ -942,6 +942,7 @@ function MeetupCard({
         headers: { "Content-Type": "application/json", "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": "suggestions.placePrediction.placeId,suggestions.placePrediction.text" },
         body: JSON.stringify({ input: value, includedRegionCodes: ["gb"], languageCode: "en" }),
       });
+      if (!res.ok) { setPredictions([]); setShowDropdown(false); return; }
       const json = await res.json() as { suggestions?: Array<{ placePrediction?: { placeId?: string; text?: { text?: string } } }> };
       const next = (json.suggestions ?? []).map((s) => ({ placeId: s.placePrediction?.placeId ?? "", description: s.placePrediction?.text?.text ?? "" })).filter((s) => s.placeId).slice(0, 5);
       setPredictions(next);
@@ -1942,6 +1943,7 @@ export default function TransactionPage({
   const [events, setEvents] = useState<TransactionEvent[]>([]);
   const [showDisputeWizard, setShowDisputeWizard] = useState(false);
   const [disputeOrigin, setDisputeOrigin] = useState<DisputeOrigin>("general");
+  const [updateError, setUpdateError] = useState("");
 
   const disputeEndpoint = role === "seller" ? "/auctions/transactions" : "/dealer/transactions";
 
@@ -1955,7 +1957,9 @@ export default function TransactionPage({
   };
 
   useEffect(() => {
-    api.get<TransactionEvent[]>(eventsEndpoint).then((r) => setEvents(r.data)).catch(() => {});
+    api.get<TransactionEvent[]>(eventsEndpoint)
+      .then((r) => setEvents(r.data))
+      .catch(() => {});
   }, [eventsEndpoint]);
 
   const displayPhase = getDisplayPhase(tx);
@@ -1973,8 +1977,13 @@ export default function TransactionPage({
   const statusBadgeClass = isDisputed ? "bg-error/10 text-error" : badgeClass;
 
   const handleUpdate = async (data: Partial<Transaction>) => {
-    await api.patch(`/auctions/transactions/${tx.id}`, data);
-    await refreshTransactionState();
+    try {
+      setUpdateError("");
+      await api.patch(`/auctions/transactions/${tx.id}`, data);
+      await refreshTransactionState();
+    } catch {
+      setUpdateError("Action failed. Please try again.");
+    }
   };
 
   const handleDispute = (origin: DisputeOrigin = "general") => {
@@ -1987,13 +1996,16 @@ export default function TransactionPage({
     const otherUserId = role === "seller" ? tx.dealerId : tx.sellerId;
     if (!otherUserId) return;
 
-    const { data } = await api.post<{ id: string }>(
-      "/messages/conversations/ensure",
-      { otherUserId },
-    );
-
-    const basePath = role === "seller" ? "/seller/messages" : "/dealer/messages";
-    router.push(`${basePath}?conv=${data.id}`);
+    try {
+      const { data } = await api.post<{ id: string }>(
+        "/messages/conversations/ensure",
+        { otherUserId },
+      );
+      const basePath = role === "seller" ? "/seller/messages" : "/dealer/messages";
+      router.push(`${basePath}?conv=${data.id}`);
+    } catch {
+      setUpdateError("Failed to open messages. Please try again.");
+    }
   };
 
   const isShip = tx.fulfilmentMethod === "ship";
@@ -2002,6 +2014,11 @@ export default function TransactionPage({
   const isComplete = status === "complete";
   return (
     <div className="space-y-4 sm:space-y-5">
+      {updateError && (
+        <div className="rounded-xl border border-error/20 bg-error/5 px-5 py-3 text-sm text-error">
+          {updateError}
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center gap-3 sm:gap-4">
         <Link href={backHref} className="p-2 rounded-lg hover:bg-neutral-8 transition-colors">

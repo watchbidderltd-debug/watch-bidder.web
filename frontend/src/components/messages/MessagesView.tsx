@@ -86,6 +86,7 @@ export default function MessagesView({
   const [showChatMobile, setShowChatMobile] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const activeConversationIdRef = useRef<string | null>(null);
@@ -169,8 +170,13 @@ export default function MessagesView({
     let cancelled = false;
 
     const connectSocket = async () => {
-      const sessionResult = await authClient.getSession();
-      const token = sessionResult.data?.session?.token;
+      let token: string | undefined;
+      try {
+        const sessionResult = await authClient.getSession();
+        token = sessionResult.data?.session?.token;
+      } catch {
+        return;
+      }
 
       if (cancelled) return;
 
@@ -261,6 +267,7 @@ export default function MessagesView({
     if (!text || !activeConversationId || sending) return;
 
     setSending(true);
+    setSendError("");
     try {
       const message = await api.post<Message>("/messages", {
         conversationId: activeConversationId,
@@ -268,6 +275,8 @@ export default function MessagesView({
       });
       setMessages((prev) => appendUniqueMessage(prev, message.data));
       setNewMessage("");
+    } catch {
+      setSendError("Failed to send message. Please try again.");
     } finally {
       setSending(false);
     }
@@ -405,6 +414,9 @@ export default function MessagesView({
         </div>
 
         <div className="px-3 md:px-6 py-3 md:py-4 border-t border-neutral-7 bg-white">
+          {sendError && (
+            <p className="text-xs text-error mb-2">{sendError}</p>
+          )}
           <div className="flex items-center gap-2 md:gap-3">
             <input
               type="text"

@@ -114,6 +114,7 @@ export default function DealerDashboard() {
   const [auctions, setAuctions] = useState<DealerAuction[]>([]);
   const [transactions, setTransactions] = useState<DealerTransaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -125,6 +126,7 @@ export default function DealerDashboard() {
         setAuctions(aRes.data);
         setTransactions(tRes.data);
       })
+      .catch(() => setFetchError('Failed to load dashboard data. Please refresh.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -150,6 +152,14 @@ export default function DealerDashboard() {
     return (
       <div className="flex items-center justify-center py-32">
         <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (fetchError) {
+    return (
+      <div className="rounded-xl border border-error/20 bg-error/5 px-6 py-5 text-sm text-error">
+        {fetchError}
       </div>
     );
   }

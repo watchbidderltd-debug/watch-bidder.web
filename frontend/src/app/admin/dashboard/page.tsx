@@ -29,12 +29,14 @@ const barDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export default function AdminDashboardPage() {
   const [dealers, setDealers] = useState<DealerApplication[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
   const [approveTarget, setApproveTarget] = useState<DealerApplication | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     api.get<DealerApplication[]>('/admin/dealers')
       .then(({ data }) => setDealers(data))
+      .catch(() => setFetchError('Failed to load dealer applications. Please refresh.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -62,6 +64,14 @@ export default function AdminDashboardPage() {
     { title: 'Transaction Value', value: '£0', icon: PoundSterling },
     { title: 'Revenue (2%)', value: '£0', icon: TrendingUp },
   ];
+
+  if (fetchError) {
+    return (
+      <div className="rounded-xl border border-error/20 bg-error/5 px-6 py-5 text-sm text-error">
+        {fetchError}
+      </div>
+    );
+  }
 
   return (
     <>
