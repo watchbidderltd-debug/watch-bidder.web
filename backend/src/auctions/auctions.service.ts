@@ -542,20 +542,24 @@ export class AuctionsService {
           updatedAt: now,
         })
         .where(eq(transactionsTable.id, transactionId));
-      await Promise.all([
-        this.emitEvent(
-          transactionId,
-          'system',
-          'auto_accepted',
-          'Verification auto-accepted after 48h',
-        ),
-        this.emitEvent(
-          transactionId,
-          'system',
-          'transaction_complete',
-          'Transaction complete',
-        ),
-      ]);
+      try {
+        await Promise.all([
+          this.emitEvent(
+            transactionId,
+            'system',
+            'auto_accepted',
+            'Verification auto-accepted after 48h',
+          ),
+          this.emitEvent(
+            transactionId,
+            'system',
+            'transaction_complete',
+            'Transaction complete',
+          ),
+        ]);
+      } catch (err) {
+        console.error('[AuctionsService] auto-accept event emit failed:', err);
+      }
       return {
         ...row,
         status: 'complete',
@@ -922,7 +926,11 @@ export class AuctionsService {
     }
 
     for (const emit of emitters) {
-      await emit();
+      try {
+        await emit();
+      } catch (err) {
+        console.error('[AuctionsService] event emit failed:', err);
+      }
     }
     return updated;
   }

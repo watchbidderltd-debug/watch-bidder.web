@@ -115,11 +115,12 @@ export class AdminService {
     );
 
     const signinUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/signin`;
-    await this.transporter.sendMail({
-      from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
-      to: dealer.userEmail,
-      subject: "You're approved — welcome to Luvore",
-      html: `<!DOCTYPE html>
+    try {
+      await this.transporter.sendMail({
+        from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
+        to: dealer.userEmail,
+        subject: "You're approved — welcome to Luvore",
+        html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
@@ -200,7 +201,14 @@ export class AdminService {
   </table>
 </body>
 </html>`,
-    });
+      });
+    } catch (err) {
+      console.error(
+        '[AdminService] Failed to send approval email to',
+        dealer.userEmail,
+        err,
+      );
+    }
   }
 
   async reject(id: string): Promise<void> {
@@ -216,11 +224,12 @@ export class AdminService {
       sql`UPDATE "user" SET role = 'dealer_rejected' WHERE id = ${dealer.userId}`,
     );
 
-    await this.transporter.sendMail({
-      from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
-      to: dealer.userEmail,
-      subject: 'Update on your Luvore dealer application',
-      html: `<!DOCTYPE html>
+    try {
+      await this.transporter.sendMail({
+        from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
+        to: dealer.userEmail,
+        subject: 'Update on your Luvore dealer application',
+        html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
@@ -269,6 +278,13 @@ export class AdminService {
   </table>
 </body>
 </html>`,
-    });
+      });
+    } catch (err) {
+      console.error(
+        '[AdminService] Failed to send rejection email to',
+        dealer.userEmail,
+        err,
+      );
+    }
   }
 }
