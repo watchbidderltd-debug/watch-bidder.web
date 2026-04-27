@@ -57,6 +57,22 @@ export const auth = betterAuth({
         type: "string",
         required: false,
       },
+      addressFormatted: {
+        type: "string",
+        required: false,
+      },
+      addressPlaceId: {
+        type: "string",
+        required: false,
+      },
+      addressLatitude: {
+        type: "string",
+        required: false,
+      },
+      addressLongitude: {
+        type: "string",
+        required: false,
+      },
       registrationStep: {
         type: "string",
         required: false,

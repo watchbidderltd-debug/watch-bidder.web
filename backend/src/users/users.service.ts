@@ -14,6 +14,9 @@ export class UsersService {
   ) {}
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const lat = dto.addressLatitude ? Number(dto.addressLatitude) : null;
+    const lng = dto.addressLongitude ? Number(dto.addressLongitude) : null;
+
     const [updated] = await this.db
       .update(userTable)
       .set({
@@ -21,6 +24,10 @@ export class UsersService {
         phone: dto.phone ?? null,
         postalCode: dto.postalCode ?? null,
         postalArea: dto.postalArea ?? null,
+        addressFormatted: dto.addressFormatted ?? null,
+        addressPlaceId: dto.addressPlaceId ?? null,
+        addressLatitude: Number.isFinite(lat as number) ? String(lat) : null,
+        addressLongitude: Number.isFinite(lng as number) ? String(lng) : null,
       })
       .where(eq(userTable.id, userId))
       .returning();
