@@ -7,7 +7,11 @@ import {
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
-import { conversationsTable, messagesTable, userTable } from '../database/schema';
+import {
+  conversationsTable,
+  messagesTable,
+  userTable,
+} from '../database/schema';
 
 @Injectable()
 export class MessagesService {
@@ -34,7 +38,9 @@ export class MessagesService {
     }
 
     if (conversation.userAId !== userId && conversation.userBId !== userId) {
-      throw new BadRequestException('You are not a participant in this conversation');
+      throw new BadRequestException(
+        'You are not a participant in this conversation',
+      );
     }
 
     return conversation;
@@ -266,7 +272,10 @@ export class MessagesService {
       .select({ count: sql<number>`count(*)::int` })
       .from(messagesTable)
       .where(
-        and(eq(messagesTable.receiverId, userId), eq(messagesTable.read, false)),
+        and(
+          eq(messagesTable.receiverId, userId),
+          eq(messagesTable.read, false),
+        ),
       )
       .limit(1);
 
