@@ -434,7 +434,7 @@ function FulfilmentCard({
         ))}
       </div>
       <button
-        disabled={saving}
+        disabled={saving || !!tx.disputeRaisedAt}
         onClick={async () => {
           setSaving(true);
           await onUpdate({
@@ -487,7 +487,7 @@ function PaymentCard({
                 Cancel
               </button>
               <button
-                disabled={saving}
+                disabled={saving || !!tx.disputeRaisedAt}
                 onClick={async () => {
                   setSaving(true);
                   await onUpdate({ paymentStatus: "sent", status: "payment" });
@@ -523,7 +523,7 @@ function PaymentCard({
                 Cancel
               </button>
               <button
-                disabled={saving}
+                disabled={saving || !!tx.disputeRaisedAt}
                 onClick={async () => {
                   setSaving(true);
                   await onUpdate({ paymentStatus: "received", status: "shipping" });
@@ -554,7 +554,7 @@ function PaymentCard({
               <span className={`text-sm font-medium ${sent ? "text-success" : "text-neutral-4"}`}>Payment Sent</span>
             </div>
             {role === "dealer" && !sent && (
-              <button onClick={() => setShowSentConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors">
+              <button disabled={!!tx.disputeRaisedAt} onClick={() => setShowSentConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60">
                 Mark Payment as Sent
               </button>
             )}
@@ -567,7 +567,7 @@ function PaymentCard({
               <span className={`text-sm font-medium ${received ? "text-success" : "text-neutral-4"}`}>Payment Received</span>
             </div>
             {role === "seller" && sent && !received && (
-              <button onClick={() => setShowReceivedConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors">
+              <button disabled={!!tx.disputeRaisedAt} onClick={() => setShowReceivedConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60">
                 Confirm Payment Received
               </button>
             )}
@@ -638,7 +638,7 @@ function ShippingCard({
       </div>
       <div className="flex gap-2">
         <button
-          disabled={saving || !trackingNum.trim()}
+          disabled={saving || !trackingNum.trim() || !!tx.disputeRaisedAt}
           onClick={submitForm}
           className="flex-1 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
         >
@@ -751,7 +751,7 @@ function ShippingCard({
                     Cancel
                   </button>
                   <button
-                    disabled={saving}
+                    disabled={saving || !!tx.disputeRaisedAt}
                     onClick={async () => {
                       setSaving(true);
                       await onUpdate({ deliveredAt: new Date().toISOString(), status: "verification" });
@@ -769,8 +769,9 @@ function ShippingCard({
           )}
           {role === "dealer" && !tx.deliveredAt && (
             <button
+              disabled={!!tx.disputeRaisedAt}
               onClick={() => setShowDeliveryConfirm(true)}
-              className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
+              className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
             >
               Confirm Delivery Received
             </button>
@@ -1005,7 +1006,7 @@ function MeetupCard({
                   Cancel
                 </button>
                 <button
-                  disabled={saving}
+                  disabled={saving || !!tx.disputeRaisedAt}
                   onClick={async () => {
                     setSaving(true);
                     await onUpdate({ meetupDetails: { location: proposal.location, dateTime: proposal.dateTime }, meetupProposal: { ...proposal, status: "accepted" }, status: "verify_watch" });
@@ -1039,7 +1040,7 @@ function MeetupCard({
                   Cancel
                 </button>
                 <button
-                  disabled={saving}
+                  disabled={saving || !!tx.disputeRaisedAt}
                   onClick={async () => {
                     setSaving(true);
                     await onUpdate({ meetupProposal: { ...proposal, status: "declined" } });
@@ -1069,14 +1070,14 @@ function MeetupCard({
           ) : (
             <div className="flex gap-2">
               <button
-                disabled={saving}
+                disabled={saving || !!tx.disputeRaisedAt}
                 onClick={() => setShowAcceptConfirm(true)}
                 className="bg-success text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-success/90 transition-colors flex items-center gap-1.5 disabled:opacity-60"
               >
                 <CheckCircle size={14} /> Accept
               </button>
               <button
-                disabled={saving}
+                disabled={saving || !!tx.disputeRaisedAt}
                 onClick={() => setShowDeclineConfirm(true)}
                 className="border border-error text-error text-xs font-semibold px-4 py-2 rounded-lg hover:bg-error/5 transition-colors flex items-center gap-1.5 disabled:opacity-60"
               >
@@ -1206,7 +1207,7 @@ function MeetupCard({
                 Cancel
               </button>
               <button
-                disabled={saving || !canSubmit}
+                disabled={saving || !canSubmit || !!tx.disputeRaisedAt}
                 onClick={async () => {
                   const readableDate = new Date(`${date}T${time}`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
                   const dateTimeStr = `${readableDate} at ${time}`;
@@ -1232,8 +1233,9 @@ function MeetupCard({
               : "Propose a time and place to meet the dealer."}
           </p>
           <button
+            disabled={!!tx.disputeRaisedAt}
             onClick={() => setShowing(true)}
-            className="bg-primary text-white text-sm font-semibold px-5 py-2 rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shrink-0"
+            className="bg-primary text-white text-sm font-semibold px-5 py-2 rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shrink-0 disabled:opacity-60"
           >
             <CalendarPlus size={14} />
             {isDeclined ? "Propose a New Meetup" : "Propose a Meeting"}

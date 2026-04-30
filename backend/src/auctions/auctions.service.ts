@@ -655,6 +655,12 @@ export class AuctionsService {
     const hasActiveDispute = !!activeDisputeRow;
 
     if (requestedStatus) {
+      if (hasActiveDispute) {
+        throw new BadRequestException(
+          'Transaction is under dispute and cannot be advanced',
+        );
+      }
+
       const isMeetup = tx.fulfilmentMethod === 'meetup';
       const isShip = tx.fulfilmentMethod === 'ship';
       const isCurrent = (...states: string[]) => states.includes(tx.status);
@@ -710,12 +716,6 @@ export class AuctionsService {
           if (actor !== 'dealer') {
             throw new BadRequestException(
               'Only dealer can complete transaction',
-            );
-          }
-
-          if (hasActiveDispute) {
-            throw new BadRequestException(
-              'Transaction is under dispute and cannot be completed',
             );
           }
 
