@@ -83,7 +83,6 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   const [now, setNow] = useState(Date.now());
   const [showConfirm, setShowConfirm] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [radiusMiles, setRadiusMiles] = useState(100);
   const [bids, setBids] = useState<Bid[]>([]);
   const [showAllBids, setShowAllBids] = useState(false);
 
@@ -570,29 +569,6 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
             {showAllBids ? "All Bids" : "Top Bids"}
           </h2>
 
-          {/* Radius filter */}
-          <div className="flex items-center gap-3 bg-white border border-neutral-8 rounded-lg px-4 py-2.5 w-full sm:w-70 shrink-0">
-            <MapPin className="w-4 h-4 text-primary shrink-0" />
-            <div className="flex flex-col gap-1 flex-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-neutral-4">
-                  Radius
-                </span>
-                <span className="text-xs font-bold text-primary w-20 text-right">
-                  {radiusMiles >= 500 ? "Nationwide" : `${radiusMiles} mi`}
-                </span>
-              </div>
-              <input
-                type="range"
-                min="5"
-                max="500"
-                step="5"
-                value={radiusMiles}
-                onChange={(e) => setRadiusMiles(Number(e.target.value))}
-                className="w-full h-1.5 accent-primary cursor-pointer"
-              />
-            </div>
-          </div>
         </div>
 
         {bids.length === 0 ? (
@@ -600,22 +576,10 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
         ) : (() => {
           const topBids = bids.slice(0, 3);
           const displayBids = showAllBids ? bids : topBids;
-          const hiddenTopBidCount = topBids.filter(
-            (b) =>
-              radiusMiles < 500 &&
-              b.distanceMiles !== null &&
-              b.distanceMiles > radiusMiles,
-          ).length;
 
           return (
             <div className="flex flex-col gap-3">
               {displayBids.map((bid, index) => {
-                const withinRadius =
-                  radiusMiles >= 500 ||
-                  bid.distanceMiles === null ||
-                  bid.distanceMiles <= radiusMiles;
-                if (!withinRadius) return null;
-
                 return (
                   <div
                     key={bid.id}
@@ -688,25 +652,6 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                   </div>
                 );
               })}
-
-              {hiddenTopBidCount > 0 && (
-                <div className="bg-primary/5 border border-primary/20 rounded-xl px-4 md:px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-black">
-                      {hiddenTopBidCount} top bid{hiddenTopBidCount > 1 ? "s" : ""} outside your radius
-                    </p>
-                    <p className="text-xs text-neutral-4 mt-0.5">
-                      Expand to see all top bids
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setRadiusMiles(500)}
-                    className="text-sm font-semibold text-primary border border-primary rounded-lg px-4 py-2 hover:bg-primary/5 transition-colors whitespace-nowrap"
-                  >
-                    Show Nationwide
-                  </button>
-                </div>
-              )}
 
               {bids.length > 3 && (
                 <button
