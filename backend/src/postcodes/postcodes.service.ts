@@ -83,11 +83,16 @@ export class PostcodesService implements OnModuleInit {
     }
   }
 
-  private async discoverLatestRelease(): Promise<{ url: string; release: string }> {
+  private async discoverLatestRelease(): Promise<{
+    url: string;
+    release: string;
+  }> {
     const res = await fetch(ARCGIS_SEARCH_URL);
     if (!res.ok) throw new Error(`ArcGIS search failed: ${res.status}`);
 
-    const data = (await res.json()) as { results: Array<{ id: string; title: string }> };
+    const data = (await res.json()) as {
+      results: Array<{ id: string; title: string }>;
+    };
     const item = data.results[0];
     if (!item) throw new Error('No NSPL items found on ArcGIS portal');
 
@@ -145,7 +150,11 @@ export class PostcodesService implements OnModuleInit {
     release: string,
   ): Promise<void> {
     const startedAt = new Date();
-    await this.upsertMeta({ lastRunAt: startedAt, lastRunStatus: 'failed', lastRunError: null });
+    await this.upsertMeta({
+      lastRunAt: startedAt,
+      lastRunStatus: 'failed',
+      lastRunError: null,
+    });
 
     try {
       const rowCount = await this.streamParseAndInsert(stream);
@@ -172,7 +181,9 @@ export class PostcodesService implements OnModuleInit {
     }
   }
 
-  private async streamParseAndInsert(stream: NodeJS.ReadableStream): Promise<number> {
+  private async streamParseAndInsert(
+    stream: NodeJS.ReadableStream,
+  ): Promise<number> {
     const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
 
     let headers: string[] = [];
@@ -187,7 +198,9 @@ export class PostcodesService implements OnModuleInit {
 
     for await (const line of rl) {
       if (isFirstLine) {
-        headers = line.split(',').map((h) => h.replace(/"/g, '').trim().toLowerCase());
+        headers = line
+          .split(',')
+          .map((h) => h.replace(/"/g, '').trim().toLowerCase());
         idxPcds = headers.indexOf('pcds');
         idxLat = headers.indexOf('lat');
         idxLong = headers.indexOf('long');
@@ -195,7 +208,9 @@ export class PostcodesService implements OnModuleInit {
         isFirstLine = false;
 
         if (idxPcds === -1 || idxLat === -1 || idxLong === -1) {
-          throw new Error(`ONSPD CSV missing expected columns. Found: ${headers.join(', ')}`);
+          throw new Error(
+            `ONSPD CSV missing expected columns. Found: ${headers.join(', ')}`,
+          );
         }
         continue;
       }
@@ -204,7 +219,8 @@ export class PostcodesService implements OnModuleInit {
       const pcds = cols[idxPcds]?.replace(/"/g, '').trim();
       const lat = cols[idxLat]?.replace(/"/g, '').trim();
       const lng = cols[idxLong]?.replace(/"/g, '').trim();
-      const doterm = idxDoterm >= 0 ? cols[idxDoterm]?.replace(/"/g, '').trim() : '';
+      const doterm =
+        idxDoterm >= 0 ? cols[idxDoterm]?.replace(/"/g, '').trim() : '';
 
       if (!pcds || !lat || !lng || lat === '99.999999') continue; // skip invalid / no-coordinate rows
 
@@ -257,7 +273,9 @@ export class PostcodesService implements OnModuleInit {
       });
   }
 
-  private async upsertMeta(fields: Partial<typeof onspdMetaTable.$inferInsert>): Promise<void> {
+  private async upsertMeta(
+    fields: Partial<typeof onspdMetaTable.$inferInsert>,
+  ): Promise<void> {
     await this.db
       .insert(onspdMetaTable)
       .values({ id: 1, ...fields })
@@ -281,9 +299,7 @@ export class PostcodesService implements OnModuleInit {
       .from(ukPostcodesTable)
       .where(
         sql`${ukPostcodesTable.postcode} LIKE ${normalized + '%'} AND ${ukPostcodesTable.status} = 'live'`,
-      )
-;
-
+      );
     return rows;
   }
 
@@ -305,9 +321,15 @@ export class PostcodesService implements OnModuleInit {
 
   private async downloadFile(url: string, dest: string): Promise<void> {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`Download failed: ${response.status} ${response.statusText}`);
+    if (!response.ok)
+      throw new Error(
+        `Download failed: ${response.status} ${response.statusText}`,
+      );
     if (!response.body) throw new Error('Response has no body');
     const fileStream = fs.createWriteStream(dest);
-    await pipeline(response.body as unknown as NodeJS.ReadableStream, fileStream);
+    await pipeline(
+      response.body as unknown as NodeJS.ReadableStream,
+      fileStream,
+    );
   }
 }

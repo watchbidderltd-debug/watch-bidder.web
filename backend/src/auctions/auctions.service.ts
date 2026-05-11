@@ -535,36 +535,26 @@ export class AuctionsService {
       await this.db
         .update(transactionsTable)
         .set({
-          status: 'complete',
+          status: 'payment',
           verifiedAt: now,
-          completedAt: now,
           autoAcceptedAt: now,
           updatedAt: now,
         })
         .where(eq(transactionsTable.id, transactionId));
       try {
-        await Promise.all([
-          this.emitEvent(
-            transactionId,
-            'system',
-            'auto_accepted',
-            'Verification auto-accepted after 48h',
-          ),
-          this.emitEvent(
-            transactionId,
-            'system',
-            'transaction_complete',
-            'Transaction complete',
-          ),
-        ]);
+        await this.emitEvent(
+          transactionId,
+          'system',
+          'auto_accepted',
+          'Verification auto-accepted after 48h — proceeding to payment',
+        );
       } catch (err) {
         console.error('[AuctionsService] auto-accept event emit failed:', err);
       }
       return {
         ...row,
-        status: 'complete',
+        status: 'payment',
         verifiedAt: now,
-        completedAt: now,
         autoAcceptedAt: now,
         ...(disputeFields ?? {}),
       };
@@ -678,20 +668,18 @@ export class AuctionsService {
           if (
             actor !== 'dealer' ||
             !isShip ||
-            !isCurrent('fulfilment_selected')
+            !isCurrent('verification')
           ) {
             throw new BadRequestException('Invalid transition to payment');
           }
           break;
         }
-        case 'shipping': {
-          if (actor !== 'seller' || !isShip || !isCurrent('payment')) {
-            throw new BadRequestException('Invalid transition to shipping');
-          }
-          break;
-        }
         case 'delivery': {
-          if (actor !== 'seller' || !isShip || !isCurrent('shipping')) {
+          if (
+            actor !== 'seller' ||
+            !isShip ||
+            !isCurrent('shipping', 'fulfilment_selected')
+          ) {
             throw new BadRequestException('Invalid transition to delivery');
           }
           break;
@@ -713,20 +701,14 @@ export class AuctionsService {
           break;
         }
         case 'complete': {
-          if (actor !== 'dealer') {
-            throw new BadRequestException(
-              'Only dealer can complete transaction',
-            );
-          }
-
           if (isShip) {
-            if (!isCurrent('verification')) {
+            if (actor !== 'seller' || !isCurrent('payment')) {
               throw new BadRequestException(
                 'Invalid transition to complete from shipping path',
               );
             }
           } else if (isMeetup) {
-            if (!isCurrent('verify_watch')) {
+            if (actor !== 'dealer' || !isCurrent('verify_watch')) {
               throw new BadRequestException(
                 'Invalid transition to complete from meetup path',
               );

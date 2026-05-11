@@ -92,10 +92,10 @@ type DisputeOrigin = "general" | "verification";
 const SHIP_PHASES = [
   { key: "deal_agreed", label: "Deal Agreed" },
   { key: "fulfilment_selected", label: "Fulfilment" },
-  { key: "payment", label: "Payment" },
   { key: "shipping", label: "Shipping" },
   { key: "delivery", label: "Delivery" },
   { key: "verification", label: "Verification" },
+  { key: "payment", label: "Payment" },
   { key: "complete", label: "Complete" },
 ];
 
@@ -172,7 +172,7 @@ function getDisplayPhase(tx: Transaction): string {
   const s = tx.status;
   // Deal Agreed is always complete — show Fulfilment Selected as the active next step
   if (s === "pending" || s === "deal_agreed") return "fulfilment_selected";
-  if (tx.fulfilmentMethod !== "meetup") return s === "fulfilment_selected" ? "payment" : s;
+  if (tx.fulfilmentMethod !== "meetup") return s === "fulfilment_selected" ? "shipping" : s;
   if (s === "fulfilment_selected") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
   if (s === "shipping" || s === "delivery") return tx.meetupDetails ? "verify_watch" : "arrange_meetup";
   if (s === "verification") return "verify_watch";
@@ -490,7 +490,7 @@ function PaymentCard({
                 disabled={saving || !!tx.disputeRaisedAt}
                 onClick={async () => {
                   setSaving(true);
-                  await onUpdate({ paymentStatus: "sent", status: "payment" });
+                  await onUpdate({ paymentStatus: "sent" });
                   setSaving(false);
                   setShowSentConfirm(false);
                 }}
@@ -512,7 +512,7 @@ function PaymentCard({
             <p className="text-sm text-neutral-4 mb-4">
               Confirm you have received{" "}
               <span className="font-semibold text-black">£{tx.amount.toLocaleString()}</span>{" "}
-              from the dealer. This will advance the transaction to Shipping.
+              from the dealer. This will complete the transaction.
             </p>
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
               <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
@@ -526,7 +526,7 @@ function PaymentCard({
                 disabled={saving || !!tx.disputeRaisedAt}
                 onClick={async () => {
                   setSaving(true);
-                  await onUpdate({ paymentStatus: "received", status: "shipping" });
+                  await onUpdate({ paymentStatus: "received", status: "complete", completedAt: new Date().toISOString() });
                   setSaving(false);
                   setShowReceivedConfirm(false);
                 }}
@@ -842,7 +842,7 @@ function VerificationCard({
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
             <h2 className="text-lg font-semibold text-black mb-2">Confirm watch is as described?</h2>
             <p className="text-sm text-neutral-4 mb-6">
-              Accepting completes the transaction. This action cannot be undone.
+              Accepting will advance the transaction to the payment step.
             </p>
             <div className="flex gap-3 justify-end">
               <button disabled={saving} onClick={() => setShowAcceptConfirm(false)} className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50">
@@ -853,7 +853,7 @@ function VerificationCard({
                 onClick={async () => {
                   setSaving(true);
                   const now = new Date().toISOString();
-                  await onUpdate({ verifiedAt: now, status: "complete", completedAt: now });
+                  await onUpdate({ verifiedAt: now, status: "payment" });
                   setSaving(false);
                   setShowAcceptConfirm(false);
                 }}
@@ -2120,10 +2120,7 @@ export default function TransactionPage({
           )}
 
           {/* Ship path */}
-          {isShip && (status === "fulfilment_selected" || status === "payment") && (
-            <PaymentCard role={role} tx={tx} onUpdate={handleUpdate} />
-          )}
-          {isShip && (status === "shipping" || status === "delivery") && (
+          {isShip && (status === "fulfilment_selected" || status === "shipping" || status === "delivery") && (
             <ShippingCard
               role={role}
               tx={tx}
@@ -2133,6 +2130,9 @@ export default function TransactionPage({
           )}
           {isShip && status === "verification" && (
             <VerificationCard role={role} tx={tx} onUpdate={handleUpdate} onDispute={handleDispute} />
+          )}
+          {isShip && status === "payment" && (
+            <PaymentCard role={role} tx={tx} onUpdate={handleUpdate} />
           )}
 
           {/* Meetup path */}
