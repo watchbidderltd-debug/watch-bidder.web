@@ -2124,6 +2124,16 @@ export default function TransactionPage({
             <FulfilmentCard role={role} tx={tx} onUpdate={handleUpdate} />
           )}
 
+          {/* Seller-only: what to expect before shipping */}
+          {role === "seller" && (status === "deal_agreed" || (isShip && status === "fulfilment_selected")) && (
+            <div className="bg-primary/5 border border-primary/15 rounded-xl px-5 py-4">
+              <p className="text-sm font-semibold text-black mb-1">What to expect</p>
+              <p className="text-sm text-neutral-4">
+                After your watch arrives, the dealer will verify it. Depending on its condition and details, they may propose a revised price. You&apos;ll be able to accept the revised price or, if you disagree, raise a dispute.
+              </p>
+            </div>
+          )}
+
           {/* Ship path */}
           {isShip && (status === "fulfilment_selected" || status === "shipping" || status === "delivery") && (
             <ShippingCard
