@@ -161,10 +161,19 @@ export const transactionsTable = pgTable('transactions', {
     proposedBy: string;
     status: string;
   } | null>(),
+  revisedPriceProposal: jsonb('revised_price_proposal').$type<{
+    amount: number;
+    reason: string;
+    photoUrls: string[];
+    proposedAt: string;
+    status: 'pending' | 'withdrawn';
+  } | null>(),
   meetupDetails: jsonb('meetup_details').$type<{
     location: string;
     dateTime: string;
   } | null>(),
+  verificationTimerPausedAt: timestamp('verification_timer_paused_at'),
+  verificationTimerPausedMs: integer('verification_timer_paused_ms').notNull().default(0),
   verifiedAt: timestamp('verified_at'),
   completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),

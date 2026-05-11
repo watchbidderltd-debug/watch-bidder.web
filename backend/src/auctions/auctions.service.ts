@@ -390,11 +390,16 @@ export class AuctionsService {
         deliveredAt: transactionsTable.deliveredAt,
         meetupProposal: transactionsTable.meetupProposal,
         meetupDetails: transactionsTable.meetupDetails,
+        revisedPriceProposal: transactionsTable.revisedPriceProposal,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
         verifiedAt: transactionsTable.verifiedAt,
         completedAt: transactionsTable.completedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         autoAcceptedAt: transactionsTable.autoAcceptedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
@@ -528,8 +533,22 @@ export class AuctionsService {
       row.status === 'verification' &&
       row.deliveredAt &&
       !row.disputeRaisedAt &&
+      !row.revisedPriceProposal &&
       !row.verifiedAt &&
-      new Date(row.deliveredAt).getTime() + 48 * 60 * 60 * 1000 < Date.now()
+      (() => {
+        const activePausedMs = row.verificationTimerPausedAt
+          ? Date.now() -
+            new Date(String(row.verificationTimerPausedAt)).getTime()
+          : 0;
+        const totalPausedMs =
+          (Number(row.verificationTimerPausedMs) || 0) + activePausedMs;
+        return (
+          new Date(row.deliveredAt).getTime() +
+            totalPausedMs +
+            48 * 60 * 60 * 1000 <
+          Date.now()
+        );
+      })()
     ) {
       const now = new Date();
       await this.db
@@ -665,11 +684,7 @@ export class AuctionsService {
           break;
         }
         case 'payment': {
-          if (
-            actor !== 'dealer' ||
-            !isShip ||
-            !isCurrent('verification')
-          ) {
+          if (actor !== 'dealer' || !isShip || !isCurrent('verification')) {
             throw new BadRequestException('Invalid transition to payment');
           }
           break;
@@ -933,6 +948,10 @@ export class AuctionsService {
         id: transactionsTable.id,
         sellerId: transactionsTable.sellerId,
         dealerId: transactionsTable.dealerId,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        revisedPriceProposal: transactionsTable.revisedPriceProposal,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
       })
       .from(transactionsTable)
       .where(eq(transactionsTable.id, transactionId))
@@ -983,9 +1002,14 @@ export class AuctionsService {
       createdAt: now,
     });
 
+    const alreadyPaused = !!tx.revisedPriceProposal;
     await this.db
       .update(transactionsTable)
-      .set({ disputeRaisedAt: now, updatedAt: now })
+      .set({
+        disputeRaisedAt: now,
+        updatedAt: now,
+        ...(alreadyPaused ? {} : { verificationTimerPausedAt: now }),
+      })
       .where(
         and(
           eq(transactionsTable.id, transactionId),
@@ -1005,6 +1029,135 @@ export class AuctionsService {
     return { ok: true };
   }
 
+  async proposeRevisedPrice(
+    transactionId: string,
+    userId: string,
+    payload: { amount: number; reason: string },
+    files: Express.Multer.File[],
+  ) {
+    const [tx] = await this.db
+      .select({
+        status: transactionsTable.status,
+        sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
+        disputeRaisedAt: transactionsTable.disputeRaisedAt,
+        revisedPriceProposal: transactionsTable.revisedPriceProposal,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId))
+      .limit(1);
+
+    if (!tx) return null;
+    if (tx.dealerId !== userId) {
+      throw new BadRequestException(
+        'Only the dealer can propose a revised price',
+      );
+    }
+    if (tx.status !== 'verification') {
+      throw new BadRequestException(
+        'Revised price proposal only available during verification',
+      );
+    }
+    if (tx.disputeRaisedAt) {
+      throw new BadRequestException('Transaction is under dispute');
+    }
+    if (tx.revisedPriceProposal) {
+      throw new BadRequestException('A proposal is already outstanding');
+    }
+
+    let photoUrls: string[] = [];
+    if (files.length > 0) {
+      photoUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
+    }
+
+    const proposal = {
+      amount: payload.amount,
+      reason: payload.reason.trim(),
+      photoUrls,
+      proposedAt: new Date().toISOString(),
+      status: 'pending' as const,
+    };
+
+    const now = new Date();
+    const [updated] = await this.db
+      .update(transactionsTable)
+      .set({
+        revisedPriceProposal: proposal,
+        updatedAt: now,
+        // dispute not active → not yet paused → start pause window
+        ...(tx.disputeRaisedAt ? {} : { verificationTimerPausedAt: now }),
+      })
+      .where(eq(transactionsTable.id, transactionId))
+      .returning();
+
+    await this.emitEvent(
+      transactionId,
+      'dealer',
+      'revised_price_proposed',
+      `Dealer proposed revised price: £${payload.amount} — ${payload.reason.trim()}`,
+    );
+
+    return updated;
+  }
+
+  async withdrawRevisedPrice(transactionId: string, userId: string) {
+    const [tx] = await this.db
+      .select({
+        dealerId: transactionsTable.dealerId,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        revisedPriceProposal: transactionsTable.revisedPriceProposal,
+        disputeRaisedAt: transactionsTable.disputeRaisedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId))
+      .limit(1);
+
+    if (!tx) return null;
+    if (tx.dealerId !== userId) {
+      throw new BadRequestException(
+        'Only the dealer can withdraw a revised price proposal',
+      );
+    }
+    if (!tx.revisedPriceProposal) {
+      throw new BadRequestException('No outstanding proposal to withdraw');
+    }
+
+    const now = new Date();
+    const disputeStillActive = !!tx.disputeRaisedAt;
+    const pausedAt = tx.verificationTimerPausedAt
+      ? new Date(String(tx.verificationTimerPausedAt))
+      : null;
+    const accumulatedMs =
+      !disputeStillActive && pausedAt
+        ? (Number(tx.verificationTimerPausedMs) || 0) +
+          (now.getTime() - pausedAt.getTime())
+        : Number(tx.verificationTimerPausedMs) || 0;
+
+    const [updated] = await this.db
+      .update(transactionsTable)
+      .set({
+        revisedPriceProposal: null,
+        updatedAt: now,
+        verificationTimerPausedMs: accumulatedMs,
+        ...(disputeStillActive ? {} : { verificationTimerPausedAt: null }),
+      })
+      .where(eq(transactionsTable.id, transactionId))
+      .returning();
+
+    await this.emitEvent(
+      transactionId,
+      'dealer',
+      'revised_price_withdrawn',
+      'Dealer withdrew revised price proposal',
+    );
+
+    return updated;
+  }
+
   async findTransactionsForSeller(sellerId: string) {
     const dealerUser = alias(userTable, 'dealer_user');
     return this.db
@@ -1012,7 +1165,7 @@ export class AuctionsService {
         id: transactionsTable.id,
         amount: transactionsTable.amount,
         status: transactionsTable.status,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
         createdAt: transactionsTable.createdAt,
         updatedAt: transactionsTable.updatedAt,
@@ -1040,7 +1193,7 @@ export class AuctionsService {
         id: transactionsTable.id,
         amount: transactionsTable.amount,
         status: transactionsTable.status,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
         createdAt: transactionsTable.createdAt,
         updatedAt: transactionsTable.updatedAt,

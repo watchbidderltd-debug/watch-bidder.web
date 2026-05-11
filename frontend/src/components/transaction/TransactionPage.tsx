@@ -62,6 +62,15 @@ export interface Transaction {
     status: string;
   } | null;
   meetupDetails: { location: string; dateTime: string } | null;
+  revisedPriceProposal: {
+    amount: number;
+    reason: string;
+    photoUrls: string[];
+    proposedAt: string;
+    status: 'pending' | 'withdrawn';
+  } | null;
+  verificationTimerPausedAt: string | null;
+  verificationTimerPausedMs: number;
   verifiedAt: string | null;
   completedAt: string | null;
   autoAcceptedAt: string | null;
@@ -796,14 +805,23 @@ function ShippingCard({
   );
 }
 
-function useVerificationCountdown(deliveredAt: string | null) {
+function useVerificationCountdown(
+  deliveredAt: string | null,
+  pausedAt: string | null,
+  pausedMs: number,
+) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, []);
   if (!deliveredAt) return null;
-  const deadline = new Date(deliveredAt).getTime() + 48 * 60 * 60 * 1000;
+  const activePausedMs = pausedAt
+    ? now - new Date(pausedAt).getTime()
+    : 0;
+  const totalPausedMs = pausedMs + activePausedMs;
+  const deadline =
+    new Date(deliveredAt).getTime() + totalPausedMs + 48 * 60 * 60 * 1000;
   const remaining = deadline - now;
   if (remaining <= 0) return { hours: 0, minutes: 0 };
   const hours = Math.floor(remaining / 3600000);
@@ -811,31 +829,157 @@ function useVerificationCountdown(deliveredAt: string | null) {
   return { hours, minutes };
 }
 
+function RevisedPriceModal({
+  tx,
+  endpoint,
+  onClose,
+  onSubmitted,
+}: {
+  tx: Transaction;
+  endpoint: string;
+  onClose: () => void;
+  onSubmitted: () => Promise<void>;
+}) {
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async () => {
+    const parsed = parseInt(amount);
+    if (!parsed || parsed <= 0) { setError("Enter a valid amount"); return; }
+    if (!reason.trim()) { setError("Reason is required"); return; }
+    setSaving(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("amount", String(parsed));
+      form.append("reason", reason.trim());
+      for (const f of photos) form.append("photos", f);
+      await api.post(`${endpoint}/${tx.id}/revised-price`, form);
+      await onSubmitted();
+      onClose();
+    } catch {
+      setError("Failed to send proposal. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+      <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+        <h2 className="text-lg font-semibold text-black mb-1">Propose a Revised Price</h2>
+        <p className="text-sm text-neutral-4 mb-5">
+          If your inspection reveals condition or authenticity details that affect the value, you can propose a revised price. The seller will be notified.
+        </p>
+        <div className="space-y-4 mb-5">
+          <div>
+            <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Revised Price (£)</label>
+            <input
+              type="number"
+              min="1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder={`Original: £${tx.amount.toLocaleString()}`}
+              className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black placeholder:text-neutral-5 focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Reason (required)</label>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={3}
+              placeholder="Describe what you found during inspection..."
+              className="mt-1 w-full border border-neutral-7 rounded-lg px-3 py-2 text-sm text-black placeholder:text-neutral-5 focus:outline-none focus:border-primary resize-none"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-neutral-4 uppercase tracking-wide">Photos (optional but recommended)</label>
+            <label className="mt-1 flex items-center gap-2 border border-dashed border-neutral-6 rounded-lg px-3 py-2.5 cursor-pointer hover:border-primary transition-colors">
+              <Upload size={14} className="text-neutral-5" />
+              <span className="text-sm text-neutral-4">
+                {photos.length > 0 ? `${photos.length} photo${photos.length > 1 ? "s" : ""} selected` : "Add photos"}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => setPhotos(Array.from(e.target.files ?? []))}
+              />
+            </label>
+          </div>
+        </div>
+        {error && <p className="text-xs text-error mb-3">{error}</p>}
+        <div className="flex gap-3 justify-end">
+          <button disabled={saving} onClick={onClose} className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50">
+            Cancel
+          </button>
+          <button
+            disabled={saving}
+            onClick={handleSubmit}
+            className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-primary rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+            Send Proposal
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function VerificationCard({
   role,
   tx,
   onUpdate,
   onDispute,
+  onRefresh,
+  revisedPriceEndpoint,
 }: {
   role: Role;
   tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
   onDispute: (origin?: DisputeOrigin) => void;
+  onRefresh: () => Promise<void>;
+  revisedPriceEndpoint: string;
 }) {
   const [saving, setSaving] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [showAcceptConfirm, setShowAcceptConfirm] = useState(false);
-  const countdown = useVerificationCountdown(tx.deliveredAt);
+  const [showProposalModal, setShowProposalModal] = useState(false);
+  const countdown = useVerificationCountdown(
+    tx.deliveredAt,
+    tx.verificationTimerPausedAt,
+    tx.verificationTimerPausedMs,
+  );
+  const proposal = tx.revisedPriceProposal;
+  const hasPendingProposal = proposal?.status === "pending";
 
   if (role === "seller") {
     return (
       <Card title="Verification" icon={Shield}>
-        <div className="text-center py-4">
-          <div className="w-10 h-10 bg-neutral-9 rounded-full flex items-center justify-center mx-auto mb-3">
-            <Clock size={20} className="text-neutral-5" />
+        {hasPendingProposal ? (
+          <div className="space-y-3">
+            <div className="bg-accent-orange/10 border border-accent-orange/20 rounded-lg p-4">
+              <p className="text-sm font-semibold text-accent-orange mb-1">Dealer proposed a revised price</p>
+              <p className="text-2xl font-bold text-black mb-1">£{proposal!.amount.toLocaleString()}</p>
+              <p className="text-sm text-neutral-4">{proposal!.reason}</p>
+            </div>
+            <p className="text-xs text-neutral-5">The ability to accept or reject this proposal is coming in the next update.</p>
           </div>
-          <p className="text-sm font-medium text-black mb-1">Waiting for the dealer to verify</p>
-          <p className="text-xs text-neutral-4">The dealer has 48 hours to inspect and confirm the watch. You&apos;ll be notified once they respond.</p>
-        </div>
+        ) : (
+          <div className="text-center py-4">
+            <div className="w-10 h-10 bg-neutral-9 rounded-full flex items-center justify-center mx-auto mb-3">
+              <Clock size={20} className="text-neutral-5" />
+            </div>
+            <p className="text-sm font-medium text-black mb-1">Waiting for the dealer to verify</p>
+            <p className="text-xs text-neutral-4">The dealer has 48 hours to inspect and confirm the watch. You&apos;ll be notified once they respond.</p>
+          </div>
+        )}
       </Card>
     );
   }
@@ -871,6 +1015,14 @@ function VerificationCard({
           </div>
         </div>
       )}
+      {showProposalModal && (
+        <RevisedPriceModal
+          tx={tx}
+          endpoint={revisedPriceEndpoint}
+          onClose={() => setShowProposalModal(false)}
+          onSubmitted={onRefresh}
+        />
+      )}
       <Card title="Verification" icon={Shield}>
         <p className="text-sm text-neutral-4 mb-4">Verify your watch has been received and authenticated.</p>
         {tx.disputeRaisedAt && (
@@ -879,7 +1031,15 @@ function VerificationCard({
             <p className="text-[11px] text-neutral-5 mt-1">The verification timer is paused while a dispute is active.</p>
           </div>
         )}
-        {countdown !== null && !tx.disputeRaisedAt && (
+        {hasPendingProposal && (
+          <div className="bg-accent-orange/10 border border-accent-orange/20 rounded-lg p-4 mb-4">
+            <p className="text-sm font-semibold text-accent-orange mb-1">Revised price sent — awaiting seller response</p>
+            <p className="text-lg font-bold text-black">£{proposal!.amount.toLocaleString()}</p>
+            <p className="text-sm text-neutral-4 mt-0.5">{proposal!.reason}</p>
+            <p className="text-[11px] text-neutral-5 mt-2">The 48-hour timer is paused while the proposal is outstanding.</p>
+          </div>
+        )}
+        {countdown !== null && !tx.disputeRaisedAt && !hasPendingProposal && (
           <div className="bg-accent-orange/10 rounded-lg p-4 mb-4 flex items-center gap-3">
             <Clock size={18} className="text-accent-orange" />
             <div>
@@ -890,24 +1050,50 @@ function VerificationCard({
             </div>
           </div>
         )}
-        <div className="flex flex-col sm:flex-row gap-3">
+        {hasPendingProposal ? (
           <button
-            disabled={!!tx.disputeRaisedAt}
-            onClick={() => setShowAcceptConfirm(true)}
-            className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+            disabled={withdrawing}
+            onClick={async () => {
+              setWithdrawing(true);
+              try {
+                await api.delete(`${revisedPriceEndpoint}/${tx.id}/revised-price`);
+                await onRefresh();
+              } finally {
+                setWithdrawing(false);
+              }
+            }}
+            className="w-full border border-neutral-6 text-neutral-3 text-sm font-semibold py-2.5 rounded-lg hover:bg-neutral-9 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            <CheckCircle size={16} />
-            Accept — Watch received and verified
+            {withdrawing && <span className="w-3.5 h-3.5 border-2 border-neutral-4 border-t-transparent rounded-full animate-spin" />}
+            Withdraw Proposal
           </button>
-          <button
-            disabled={!!tx.disputeRaisedAt}
-            onClick={() => onDispute("verification")}
-            className="flex-1 bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <XCircle size={16} />
-            Reject — Issue with watch
-          </button>
-        </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <button
+              disabled={!!tx.disputeRaisedAt}
+              onClick={() => setShowAcceptConfirm(true)}
+              className="w-full bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <CheckCircle size={16} />
+              Accept — Watch received and verified
+            </button>
+            <button
+              disabled={!!tx.disputeRaisedAt}
+              onClick={() => setShowProposalModal(true)}
+              className="w-full bg-white border border-primary text-primary text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/5 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              Propose Revised Price
+            </button>
+            <button
+              disabled={!!tx.disputeRaisedAt}
+              onClick={() => onDispute("verification")}
+              className="w-full bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <XCircle size={16} />
+              Reject — Issue with watch
+            </button>
+          </div>
+        )}
       </Card>
     </>
   );
@@ -1953,6 +2139,7 @@ export default function TransactionPage({
   const [updateError, setUpdateError] = useState("");
 
   const disputeEndpoint = role === "seller" ? "/auctions/transactions" : "/dealer/transactions";
+  const revisedPriceEndpoint = role === "seller" ? "/auctions/transactions" : "/dealer/transactions";
 
   const refreshTransactionState = async () => {
     const [txRes, evRes] = await Promise.all([
@@ -2144,7 +2331,7 @@ export default function TransactionPage({
             />
           )}
           {isShip && status === "verification" && (
-            <VerificationCard role={role} tx={tx} onUpdate={handleUpdate} onDispute={handleDispute} />
+            <VerificationCard role={role} tx={tx} onUpdate={handleUpdate} onDispute={handleDispute} onRefresh={refreshTransactionState} revisedPriceEndpoint={revisedPriceEndpoint} />
           )}
           {isShip && status === "payment" && (
             <PaymentCard role={role} tx={tx} onUpdate={handleUpdate} />

@@ -99,6 +99,57 @@ export class DealerController {
     return result;
   }
 
+  @Post('transactions/:id/revised-price')
+  @UseGuards(AuthGuard)
+  @UseInterceptors(
+    FilesInterceptor('photos', 5, {
+      limits: { fileSize: 10 * 1024 * 1024 },
+      fileFilter: (_, file, cb) => {
+        if (!file.mimetype.startsWith('image/')) {
+          cb(new BadRequestException('Only image files are allowed'), false);
+        } else {
+          cb(null, true);
+        }
+      },
+    }),
+  )
+  async proposeRevisedPrice(
+    @Param('id') id: string,
+    @Body() body: { amount?: string; reason?: string },
+    @UploadedFiles() files: Express.Multer.File[],
+    @Req() req: { user: { id: string } },
+  ) {
+    const amount = parseInt(body.amount ?? '');
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new BadRequestException('amount must be a positive integer');
+    }
+    if (!body.reason?.trim()) {
+      throw new BadRequestException('reason is required');
+    }
+    const result = await this.auctionsService.proposeRevisedPrice(
+      id,
+      req.user.id,
+      { amount, reason: body.reason },
+      files ?? [],
+    );
+    if (!result) throw new NotFoundException('Transaction not found');
+    return result;
+  }
+
+  @Delete('transactions/:id/revised-price')
+  @UseGuards(AuthGuard)
+  async withdrawRevisedPrice(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const result = await this.auctionsService.withdrawRevisedPrice(
+      id,
+      req.user.id,
+    );
+    if (!result) throw new NotFoundException('Transaction not found');
+    return result;
+  }
+
   @Get('auctions')
   @UseGuards(AuthGuard)
   findAuctions(@Req() req: { user: { id: string } }) {

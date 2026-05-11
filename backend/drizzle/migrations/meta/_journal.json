@@ -176,6 +176,20 @@
       "when": 1777300000000,
       "tag": "0024_rename_registration_step",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1747000000000,
+      "tag": "0025_add_revised_price_proposal",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1747001000000,
+      "tag": "0026_add_verification_timer_pause",
+      "breakpoints": true
     }
   ]
 }
