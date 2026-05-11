@@ -29,6 +29,7 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  BadgeCheck,
 } from "lucide-react";
 import api from "@/lib/api";
 
@@ -659,6 +660,10 @@ function ShippingCard({
         role === "seller" ? (
           <>
             <p className="text-sm text-neutral-4 mb-4">Enter your shipping details so the dealer can track the delivery.</p>
+            <div className="flex items-center gap-3 bg-success/10 rounded-lg px-4 py-3 mb-4">
+              <BadgeCheck size={18} className="text-success shrink-0" />
+              <p className="text-sm text-success font-medium">You&apos;re shipping to a verified dealer on our network.</p>
+            </div>
             {trackingForm}
           </>
         ) : (
