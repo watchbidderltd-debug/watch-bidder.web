@@ -987,7 +987,9 @@ export class AuctionsService {
 
     let evidenceUrls: string[] = [];
     if (files.length > 0) {
-      evidenceUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
+      evidenceUrls = await Promise.all(
+        files.map((f) => this.s3.upload(f, 'disputes')),
+      );
     }
 
     const now = new Date();
@@ -1067,7 +1069,9 @@ export class AuctionsService {
 
     let photoUrls: string[] = [];
     if (files.length > 0) {
-      photoUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
+      photoUrls = await Promise.all(
+        files.map((f) => this.s3.upload(f, 'revised-price')),
+      );
     }
 
     const proposal = {
