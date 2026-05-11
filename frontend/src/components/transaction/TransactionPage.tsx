@@ -95,7 +95,7 @@ export interface TransactionEvent {
 }
 
 export type Role = "seller" | "dealer";
-type DisputeOrigin = "general" | "verification";
+type DisputeOrigin = "general" | "verification" | "revised_price";
 
 // ── Phase config ──────────────────────────────────────────────────────────────
 
@@ -142,6 +142,7 @@ const DISPUTE_ISSUE_CATEGORIES = [
   'Watch was not received',
   'Payment not received',
   'Seller/dealer is unresponsive',
+  'Disagreement over revised price',
   "Other",
 ];
 
@@ -960,18 +961,9 @@ function VerificationCard({
   const hasPendingProposal = proposal?.status === "pending";
 
   if (role === "seller") {
-    return (
-      <Card title="Verification" icon={Shield}>
-        {hasPendingProposal ? (
-          <div className="space-y-3">
-            <div className="bg-accent-orange/10 border border-accent-orange/20 rounded-lg p-4">
-              <p className="text-sm font-semibold text-accent-orange mb-1">Dealer proposed a revised price</p>
-              <p className="text-2xl font-bold text-black mb-1">£{proposal!.amount.toLocaleString()}</p>
-              <p className="text-sm text-neutral-4">{proposal!.reason}</p>
-            </div>
-            <p className="text-xs text-neutral-5">The ability to accept or reject this proposal is coming in the next update.</p>
-          </div>
-        ) : (
+    if (!hasPendingProposal) {
+      return (
+        <Card title="Verification" icon={Shield}>
           <div className="text-center py-4">
             <div className="w-10 h-10 bg-neutral-9 rounded-full flex items-center justify-center mx-auto mb-3">
               <Clock size={20} className="text-neutral-5" />
@@ -979,8 +971,111 @@ function VerificationCard({
             <p className="text-sm font-medium text-black mb-1">Waiting for the dealer to verify</p>
             <p className="text-xs text-neutral-4">The dealer has 48 hours to inspect and confirm the watch. You&apos;ll be notified once they respond.</p>
           </div>
+        </Card>
+      );
+    }
+
+    const diff = proposal!.amount - tx.amount;
+    const diffSign = diff >= 0 ? "+" : "−";
+    const diffAbs = Math.abs(diff);
+
+    return (
+      <>
+        {showAcceptConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+            <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+              <h2 className="text-lg font-semibold text-black mb-2">Accept revised price?</h2>
+              <p className="text-sm text-neutral-4 mb-4">
+                You are agreeing to receive{" "}
+                <span className="font-bold text-black">£{proposal!.amount.toLocaleString()}</span>{" "}
+                instead of the original{" "}
+                <span className="font-semibold">£{tx.amount.toLocaleString()}</span>.
+                The transaction will advance to payment at the revised amount.
+              </p>
+              <div className="flex gap-3 justify-end">
+                <button disabled={saving} onClick={() => setShowAcceptConfirm(false)} className="px-5 py-2.5 text-sm font-semibold text-neutral-3 border border-neutral-7 rounded-lg hover:bg-neutral-8 transition-colors disabled:opacity-50">
+                  Cancel
+                </button>
+                <button
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await api.post(`${revisedPriceEndpoint}/${tx.id}/revised-price/accept`);
+                      await onRefresh();
+                    } finally {
+                      setSaving(false);
+                      setShowAcceptConfirm(false);
+                    }
+                  }}
+                  className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-success rounded-lg hover:bg-success/90 transition-colors disabled:opacity-50"
+                >
+                  {saving && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                  Yes, Accept
+                </button>
+              </div>
+            </div>
+          </div>
         )}
-      </Card>
+        <Card title="Revised Price Proposal" icon={Shield}>
+          <div className="space-y-4">
+            {/* Amount comparison */}
+            <div className="bg-neutral-9 rounded-lg p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Original</p>
+                  <p className="text-lg font-semibold text-neutral-4 line-through">£{tx.amount.toLocaleString()}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Revised</p>
+                  <p className="text-2xl font-bold text-black">£{proposal!.amount.toLocaleString()}</p>
+                </div>
+              </div>
+              <p className={`text-sm font-semibold ${diff >= 0 ? "text-success" : "text-error"}`}>
+                {diffSign} £{diffAbs.toLocaleString()} ({diffSign}{Math.abs(Math.round((diff / tx.amount) * 100))}%)
+              </p>
+            </div>
+
+            {/* Reason */}
+            <div>
+              <p className="text-xs font-semibold text-neutral-4 uppercase tracking-wide mb-1">Dealer&apos;s reason</p>
+              <p className="text-sm text-neutral-3">{proposal!.reason}</p>
+            </div>
+
+            {/* Photos */}
+            {proposal!.photoUrls.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-neutral-4 uppercase tracking-wide mb-2">Photos</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {proposal!.photoUrls.map((url, i) => (
+                    <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="block aspect-square rounded-lg overflow-hidden border border-neutral-7 hover:opacity-90 transition-opacity">
+                      <img src={url} alt={`Evidence ${i + 1}`} className="w-full h-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                onClick={() => setShowAcceptConfirm(true)}
+                className="w-full bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2"
+              >
+                <CheckCircle size={16} />
+                Accept Revised Price — £{proposal!.amount.toLocaleString()}
+              </button>
+              <button
+                onClick={() => onDispute("revised_price")}
+                className="w-full bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
+              >
+                <XCircle size={16} />
+                Reject and Raise Dispute
+              </button>
+            </div>
+          </div>
+        </Card>
+      </>
     );
   }
 
@@ -1656,6 +1751,10 @@ function DisputeWizardModal({
     if (origin === "verification") {
       setIssueCategory("Watch doesn't match the listing description");
       setAdditionalNotes("Dispute initiated from the verification step.");
+    }
+    if (origin === "revised_price") {
+      setIssueCategory("Disagreement over revised price");
+      setAdditionalNotes("Dispute raised after rejecting the dealer's revised price proposal.");
     }
   }, [open, origin]);
 

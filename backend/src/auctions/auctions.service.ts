@@ -1004,6 +1004,8 @@ export class AuctionsService {
       createdAt: now,
     });
 
+    const actor = userId === tx.sellerId ? 'seller' : 'dealer';
+    const rejectingProposal = actor === 'seller' && !!tx.revisedPriceProposal;
     const alreadyPaused = !!tx.revisedPriceProposal;
     await this.db
       .update(transactionsTable)
@@ -1011,6 +1013,7 @@ export class AuctionsService {
         disputeRaisedAt: now,
         updatedAt: now,
         ...(alreadyPaused ? {} : { verificationTimerPausedAt: now }),
+        ...(rejectingProposal ? { revisedPriceProposal: null } : {}),
       })
       .where(
         and(
@@ -1019,13 +1022,14 @@ export class AuctionsService {
         ),
       );
 
-    const actor = userId === tx.sellerId ? 'seller' : 'dealer';
-    const actorLabel = actor === 'seller' ? 'Seller' : 'Dealer';
+    const eventDescription = rejectingProposal
+      ? 'Seller rejected revised price and raised a dispute'
+      : `${actor === 'seller' ? 'Seller' : 'Dealer'} raised a dispute`;
     await this.emitEvent(
       transactionId,
       actor,
       'dispute_raised',
-      `${actorLabel} raised a dispute`,
+      eventDescription,
     );
 
     return { ok: true };
@@ -1157,6 +1161,73 @@ export class AuctionsService {
       'dealer',
       'revised_price_withdrawn',
       'Dealer withdrew revised price proposal',
+    );
+
+    return updated;
+  }
+
+  async acceptRevisedPrice(transactionId: string, userId: string) {
+    const [tx] = await this.db
+      .select({
+        sellerId: transactionsTable.sellerId,
+        status: transactionsTable.status,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        revisedPriceProposal: transactionsTable.revisedPriceProposal,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId))
+      .limit(1);
+
+    if (!tx) return null;
+    if (tx.sellerId !== userId) {
+      throw new BadRequestException(
+        'Only the seller can accept a revised price proposal',
+      );
+    }
+    if (tx.status !== 'verification') {
+      throw new BadRequestException(
+        'Revised price can only be accepted during verification',
+      );
+    }
+    if (!tx.revisedPriceProposal) {
+      throw new BadRequestException('No outstanding revised price proposal');
+    }
+
+    const now = new Date();
+    const pausedAt = tx.verificationTimerPausedAt
+      ? new Date(String(tx.verificationTimerPausedAt))
+      : null;
+    const accumulatedMs = pausedAt
+      ? (Number(tx.verificationTimerPausedMs) || 0) +
+        (now.getTime() - pausedAt.getTime())
+      : Number(tx.verificationTimerPausedMs) || 0;
+
+    const revisedAmount = (tx.revisedPriceProposal as { amount: number })
+      .amount;
+
+    const [updated] = await this.db
+      .update(transactionsTable)
+      .set({
+        amount: revisedAmount,
+        verifiedAt: now,
+        status: 'payment',
+        revisedPriceProposal: null,
+        verificationTimerPausedMs: accumulatedMs,
+        verificationTimerPausedAt: null,
+        updatedAt: now,
+      })
+      .where(eq(transactionsTable.id, transactionId))
+      .returning();
+
+    await this.emitEvent(
+      transactionId,
+      'seller',
+      'revised_price_accepted',
+      `Seller accepted revised price: £${revisedAmount}`,
     );
 
     return updated;
