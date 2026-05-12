@@ -1233,6 +1233,67 @@ export class AuctionsService {
     return updated;
   }
 
+  async rejectRevisedPrice(transactionId: string, userId: string) {
+    const [tx] = await this.db
+      .select({
+        sellerId: transactionsTable.sellerId,
+        status: transactionsTable.status,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        revisedPriceProposal: transactionsTable.revisedPriceProposal,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.id, transactionId))
+      .limit(1);
+
+    if (!tx) return null;
+    if (tx.sellerId !== userId) {
+      throw new BadRequestException(
+        'Only the seller can reject a revised price proposal',
+      );
+    }
+    if (tx.status !== 'verification') {
+      throw new BadRequestException(
+        'Revised price can only be rejected during verification',
+      );
+    }
+    if (!tx.revisedPriceProposal) {
+      throw new BadRequestException('No outstanding revised price proposal');
+    }
+
+    const now = new Date();
+    const pausedAt = tx.verificationTimerPausedAt
+      ? new Date(String(tx.verificationTimerPausedAt))
+      : null;
+    const accumulatedMs = pausedAt
+      ? (Number(tx.verificationTimerPausedMs) || 0) +
+        (now.getTime() - pausedAt.getTime())
+      : Number(tx.verificationTimerPausedMs) || 0;
+
+    const [updated] = await this.db
+      .update(transactionsTable)
+      .set({
+        revisedPriceProposal: null,
+        verificationTimerPausedMs: accumulatedMs,
+        verificationTimerPausedAt: null,
+        updatedAt: now,
+      })
+      .where(eq(transactionsTable.id, transactionId))
+      .returning();
+
+    await this.emitEvent(
+      transactionId,
+      'seller',
+      'revised_price_rejected',
+      'Seller rejected revised price proposal',
+    );
+
+    return updated;
+  }
+
   async findTransactionsForSeller(sellerId: string) {
     const dealerUser = alias(userTable, 'dealer_user');
     return this.db

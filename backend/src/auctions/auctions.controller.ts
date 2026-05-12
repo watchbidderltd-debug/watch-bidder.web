@@ -223,6 +223,20 @@ export class AuctionsController {
     return result;
   }
 
+  @Post('transactions/:id/revised-price/reject')
+  @UseGuards(AuthGuard)
+  async rejectRevisedPrice(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const result = await this.auctionsService.rejectRevisedPrice(
+      id,
+      req.user.id,
+    );
+    if (!result) throw new NotFoundException('Transaction not found');
+    return result;
+  }
+
   @Delete('transactions/:id/revised-price')
   @UseGuards(AuthGuard)
   async withdrawRevisedPrice(

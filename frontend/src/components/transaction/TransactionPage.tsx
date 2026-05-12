@@ -950,6 +950,7 @@ function VerificationCard({
 }) {
   const [saving, setSaving] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [showAcceptConfirm, setShowAcceptConfirm] = useState(false);
   const [showProposalModal, setShowProposalModal] = useState(false);
   const countdown = useVerificationCountdown(
@@ -1066,11 +1067,21 @@ function VerificationCard({
                 Accept Revised Price — £{proposal!.amount.toLocaleString()}
               </button>
               <button
-                onClick={() => onDispute("revised_price")}
-                className="w-full bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
+                disabled={rejecting}
+                onClick={async () => {
+                  setRejecting(true);
+                  try {
+                    await api.post(`${revisedPriceEndpoint}/${tx.id}/revised-price/reject`);
+                    await onRefresh();
+                  } finally {
+                    setRejecting(false);
+                  }
+                }}
+                className="w-full bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <XCircle size={16} />
-                Reject and Raise Dispute
+                {rejecting && <span className="w-3.5 h-3.5 border-2 border-error border-t-transparent rounded-full animate-spin" />}
+                {!rejecting && <XCircle size={16} />}
+                Reject Revised Price
               </button>
             </div>
           </div>
