@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Phone, Mail, MapPin, Pencil } from "lucide-react";
+import { Phone, Mail, MapPin, Pencil, CreditCard } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
 import api from "@/lib/api";
 import EditProfileModal from "./EditProfileModal";
@@ -25,7 +25,7 @@ interface Props {
   user: User;
 }
 
-const TABS = ["Profile", "Security", "Delete"] as const;
+const TABS = ["Profile", "Security", "Billing", "Delete"] as const;
 type Tab = typeof TABS[number];
 
 export default function ProfileTabs({ user }: Props) {
@@ -145,6 +145,7 @@ export default function ProfileTabs({ user }: Props) {
       )}
 
       {activeTab === "Security" && <SecurityTab />}
+      {activeTab === "Billing" && <BillingTab />}
       {activeTab === "Delete" && <DeleteTab />}
     </div>
   );
@@ -196,6 +197,47 @@ function SecurityTab() {
       </div>
       {modalOpen && <ChangePasswordModal onClose={() => setModalOpen(false)} />}
     </>
+  );
+}
+
+function BillingTab() {
+  const [loading, setLoading] = useState(false);
+
+  const openPortal = async () => {
+    setLoading(true);
+    try {
+      const res = await api.post<{ url: string }>("/stripe/subscription/portal");
+      window.location.href = res.data.url;
+    } catch {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div
+      className="bg-white p-8 flex items-center justify-between gap-4"
+      style={{
+        boxShadow: "0px 0px 3px rgba(182,182,182,0.30)",
+        outline: "1px #EFF5F7 solid",
+      }}
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-[28px] font-semibold text-[#0F172A] leading-8">
+          Manage subscription
+        </p>
+        <p className="text-base text-[#0C0913]/50">
+          Update your payment method, view invoices, or cancel your subscription.
+        </p>
+      </div>
+      <button
+        onClick={openPortal}
+        disabled={loading}
+        className="shrink-0 w-40 h-12.5 flex items-center justify-center gap-2 text-base font-normal text-primary border border-primary hover:bg-primary/5 transition-colors disabled:opacity-60"
+      >
+        <CreditCard className="w-4 h-4" />
+        {loading ? "Opening…" : "Billing"}
+      </button>
+    </div>
   );
 }
 

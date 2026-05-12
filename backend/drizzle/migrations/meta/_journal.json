@@ -204,6 +204,13 @@
       "when": 1747003000000,
       "tag": "0028_add_stripe_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1747004000000,
+      "tag": "0029_add_dealer_subscription",
+      "breakpoints": true
     }
   ]
 }

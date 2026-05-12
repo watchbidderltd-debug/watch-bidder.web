@@ -31,6 +31,9 @@ export const userTable = pgTable('user', {
   stripePaymentMethodId: text('stripe_payment_method_id'),
   stripeCardLast4: text('stripe_card_last4'),
   stripeCardBrand: text('stripe_card_brand'),
+  // Dealer subscription — null until admin approves, then 'none'|'active'|'past_due'|'cancelled'
+  subscriptionStatus: text('subscription_status'),
+  stripeSubscriptionId: text('stripe_subscription_id'),
 });
 
 export const dealerApplicationsTable = pgTable('dealer_applications', {

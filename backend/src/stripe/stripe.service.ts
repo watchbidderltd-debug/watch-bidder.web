@@ -1,6 +1,11 @@
-import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
@@ -98,6 +103,196 @@ export class StripeService {
       );
     }
   }
+
+  // ─── Dealer subscription ────────────────────────────────────────────────────
+
+  async createSubscriptionCheckout(userId: string): Promise<string> {
+    const customerId = await this.getOrCreateCustomer(userId);
+    const priceId = this.config.get<string>('STRIPE_SUBSCRIPTION_PRICE_ID');
+    if (!priceId) {
+      throw new UnprocessableEntityException(
+        'Subscription price not configured.',
+      );
+    }
+
+    const frontendUrl =
+      this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
+
+    const session = await this.stripe.checkout.sessions.create({
+      customer: customerId,
+      mode: 'subscription',
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: `${frontendUrl}/dealer/auctions`,
+      cancel_url: `${frontendUrl}/dealer`,
+      metadata: { userId },
+    });
+
+    return session.url as string;
+  }
+
+  async createPortalSession(userId: string): Promise<string> {
+    const [user] = await this.db
+      .select({ stripeCustomerId: userTable.stripeCustomerId })
+      .from(userTable)
+      .where(eq(userTable.id, userId))
+      .limit(1);
+
+    if (!user?.stripeCustomerId) {
+      throw new UnprocessableEntityException(
+        'No billing account found. Please subscribe first.',
+      );
+    }
+
+    const frontendUrl =
+      this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
+
+    const portalSession = await this.stripe.billingPortal.sessions.create({
+      customer: user.stripeCustomerId,
+      return_url: `${frontendUrl}/dealer`,
+    });
+
+    return portalSession.url as string;
+  }
+
+  async getSubscriptionInfo(userId: string): Promise<{
+    status: string | null;
+    approvedAt: Date | null;
+    priceGbp: number | null;
+  }> {
+    const priceId = this.config.get<string>('STRIPE_SUBSCRIPTION_PRICE_ID');
+
+    const [[user], appResult, price] = await Promise.all([
+      this.db
+        .select({ subscriptionStatus: userTable.subscriptionStatus })
+        .from(userTable)
+        .where(eq(userTable.id, userId))
+        .limit(1),
+      this.db.execute(
+        sql`SELECT updated_at FROM dealer_applications
+            WHERE user_id = ${userId} AND status = 'approved'
+            LIMIT 1`,
+      ),
+      priceId
+        ? this.stripe.prices.retrieve(priceId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const priceGbp =
+      price?.unit_amount != null ? price.unit_amount / 100 : null;
+
+    return {
+      status: user?.subscriptionStatus ?? null,
+      approvedAt: (appResult.rows[0]?.updated_at as Date) ?? null,
+      priceGbp,
+    };
+  }
+
+  async handleWebhookEvent(rawBody: Buffer, signature: string): Promise<void> {
+    const webhookSecret = this.config.get<string>('STRIPE_WEBHOOK_SECRET');
+    if (!webhookSecret) {
+      throw new UnprocessableEntityException('Webhook secret not configured.');
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let event: any;
+    try {
+      event = this.stripe.webhooks.constructEvent(
+        rawBody,
+        signature,
+        webhookSecret,
+      );
+    } catch {
+      throw new BadRequestException('Invalid Stripe webhook signature.');
+    }
+
+    switch (event.type) {
+      case 'checkout.session.completed':
+        await this.onCheckoutCompleted(event.data.object);
+        break;
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+        await this.onSubscriptionUpdated(event.data.object);
+        break;
+      case 'customer.subscription.deleted':
+        await this.onSubscriptionDeleted(event.data.object);
+        break;
+      case 'invoice.payment_succeeded':
+        await this.onPaymentSucceeded(event.data.object);
+        break;
+      case 'invoice.payment_failed':
+        await this.onPaymentFailed(event.data.object);
+        break;
+    }
+  }
+
+  // ─── Webhook handlers ───────────────────────────────────────────────────────
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async onCheckoutCompleted(session: any): Promise<void> {
+    const userId = session.metadata?.userId;
+    if (!userId) return;
+
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET subscription_status = 'active',
+              stripe_customer_id = ${session.customer as string},
+              stripe_subscription_id = ${session.subscription as string}
+          WHERE id = ${userId}`,
+    );
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async onSubscriptionUpdated(sub: any): Promise<void> {
+    // Map Stripe status to our status — only handle known transitions
+    const status =
+      sub.status === 'active' || sub.status === 'trialing'
+        ? 'active'
+        : sub.status === 'past_due'
+          ? 'past_due'
+          : null;
+
+    if (!status) return;
+
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET subscription_status = ${status},
+              stripe_subscription_id = ${sub.id}
+          WHERE stripe_customer_id = ${sub.customer as string}`,
+    );
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async onSubscriptionDeleted(sub: any): Promise<void> {
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET subscription_status = 'cancelled'
+          WHERE stripe_customer_id = ${sub.customer as string}`,
+    );
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async onPaymentSucceeded(invoice: any): Promise<void> {
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET subscription_status = 'active'
+          WHERE stripe_customer_id = ${invoice.customer as string}`,
+    );
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async onPaymentFailed(invoice: any): Promise<void> {
+    // Only flip to past_due after Stripe exhausts all retries.
+    // next_payment_attempt is null when no more retries are scheduled.
+    if (invoice.next_payment_attempt !== null) return;
+
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET subscription_status = 'past_due'
+          WHERE stripe_customer_id = ${invoice.customer as string}`,
+    );
+  }
+
+  // ─── Shared ─────────────────────────────────────────────────────────────────
 
   private async getOrCreateCustomer(userId: string): Promise<string> {
     const [user] = await this.db

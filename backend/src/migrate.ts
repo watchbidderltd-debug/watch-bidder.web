@@ -19,7 +19,7 @@ async function main() {
 
   console.log('Running migrations...');
   await migrate(db, {
-    migrationsFolder: path.join(__dirname, '../../drizzle/migrations'),
+    migrationsFolder: path.join(process.cwd(), 'drizzle/migrations'),
   });
   console.log('Migrations complete.');
 

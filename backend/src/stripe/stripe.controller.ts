@@ -37,4 +37,23 @@ export class StripeController {
     await this.stripeService.savePaymentMethod(req.user.id, body.setupIntentId);
     return { ok: true };
   }
+
+  @Post('subscription/checkout')
+  async createSubscriptionCheckout(@Req() req: { user: { id: string } }) {
+    const url = await this.stripeService.createSubscriptionCheckout(
+      req.user.id,
+    );
+    return { url };
+  }
+
+  @Post('subscription/portal')
+  async createPortalSession(@Req() req: { user: { id: string } }) {
+    const url = await this.stripeService.createPortalSession(req.user.id);
+    return { url };
+  }
+
+  @Get('subscription/info')
+  async getSubscriptionInfo(@Req() req: { user: { id: string } }) {
+    return this.stripeService.getSubscriptionInfo(req.user.id);
+  }
 }

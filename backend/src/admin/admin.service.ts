@@ -111,7 +111,7 @@ export class AdminService {
       sql`UPDATE dealer_applications SET status = 'approved', updated_at = now() WHERE id = ${id}`,
     );
     await this.db.execute(
-      sql`UPDATE "user" SET role = 'dealer' WHERE id = ${dealer.userId}`,
+      sql`UPDATE "user" SET role = 'dealer', subscription_status = 'none' WHERE id = ${dealer.userId}`,
     );
 
     const signinUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/signin`;
