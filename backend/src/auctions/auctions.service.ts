@@ -24,6 +24,7 @@ import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import { PostcodesService } from '../postcodes/postcodes.service';
 import { StripeService } from '../stripe/stripe.service';
+import { FeeService } from '../stripe/fee.service';
 import {
   auctionsTable,
   bidsTable,
@@ -56,6 +57,7 @@ export class AuctionsService {
     private postcodes: PostcodesService,
     private config: ConfigService,
     private stripe: StripeService,
+    private fee: FeeService,
   ) {}
 
   private get dealerFeeRate(): number {
@@ -605,12 +607,14 @@ export class AuctionsService {
     actor: string,
     event: string,
     description: string,
+    visibleTo?: string,
   ) {
     await this.db.insert(transactionEventsTable).values({
       transactionId,
       actor,
       event,
       description,
+      ...(visibleTo !== undefined ? { visibleTo } : {}),
     });
   }
 
@@ -627,10 +631,20 @@ export class AuctionsService {
     if (!tx) return null;
     if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
 
+    const userRole = userId === tx.sellerId ? 'seller' : 'dealer';
+
     return this.db
       .select()
       .from(transactionEventsTable)
-      .where(eq(transactionEventsTable.transactionId, transactionId))
+      .where(
+        and(
+          eq(transactionEventsTable.transactionId, transactionId),
+          or(
+            isNull(transactionEventsTable.visibleTo),
+            eq(transactionEventsTable.visibleTo, userRole),
+          ),
+        ),
+      )
       .orderBy(asc(transactionEventsTable.createdAt));
   }
 
@@ -925,7 +939,10 @@ export class AuctionsService {
       );
     }
 
-    if (!tx.completedAt && (data.completedAt || data.status === 'complete')) {
+    const isCompletion =
+      !tx.completedAt && (data.completedAt || data.status === 'complete');
+
+    if (isCompletion) {
       emitters.push(() =>
         this.emitEvent(
           transactionId,
@@ -943,6 +960,13 @@ export class AuctionsService {
         console.error('[AuctionsService] event emit failed:', err);
       }
     }
+
+    if (isCompletion) {
+      void this.fee.chargeCompletionFees(transactionId).catch((err) => {
+        console.error('[AuctionsService] completion fee charge error:', err);
+      });
+    }
+
     return updated;
   }
 

@@ -261,7 +261,23 @@ export const transactionEventsTable = pgTable('transaction_events', {
   event: text('event').notNull(),
   actor: text('actor').notNull(), // 'seller'|'dealer'|'system'
   description: text('description').notNull(),
+  visibleTo: text('visible_to'), // null = both parties, 'seller'|'dealer' = party-only
   createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+export const pendingFeesTable = pgTable('pending_fees', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  transactionId: uuid('transaction_id')
+    .notNull()
+    .references(() => transactionsTable.id, { onDelete: 'cascade' }),
+  party: text('party').notNull(), // 'seller'|'dealer'
+  amount: integer('amount').notNull(), // fee in pence (GBP minor units)
+  stripeError: text('stripe_error'),
+  status: text('status').notNull().default('pending'), // 'pending'|'failed'
+  attemptCount: integer('attempt_count').notNull().default(0),
+  nextRetryAt: timestamp('next_retry_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {
