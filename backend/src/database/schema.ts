@@ -26,6 +26,11 @@ export const userTable = pgTable('user', {
   addressPlaceId: varchar('address_place_id', { length: 255 }),
   addressLatitude: numeric('address_latitude', { precision: 9, scale: 6 }),
   addressLongitude: numeric('address_longitude', { precision: 9, scale: 6 }),
+  // Stripe payment (sellers): set at first bid acceptance, reused thereafter
+  stripeCustomerId: text('stripe_customer_id'),
+  stripePaymentMethodId: text('stripe_payment_method_id'),
+  stripeCardLast4: text('stripe_card_last4'),
+  stripeCardBrand: text('stripe_card_brand'),
 });
 
 export const dealerApplicationsTable = pgTable('dealer_applications', {

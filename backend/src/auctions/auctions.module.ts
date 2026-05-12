@@ -5,9 +5,10 @@ import { AuctionsService } from './auctions.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { S3Module } from '../s3/s3.module';
 import { PostcodesModule } from '../postcodes/postcodes.module';
+import { StripeModule } from '../stripe/stripe.module';
 
 @Module({
-  imports: [S3Module, PostcodesModule],
+  imports: [S3Module, PostcodesModule, StripeModule],
   controllers: [AuctionsController, DealerController],
   providers: [AuctionsService, AuthGuard],
 })

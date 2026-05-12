@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
+import StripeSetupModal from "@/components/StripeSetupModal";
 
 const SELLER_FEE_RATE = parseFloat(process.env.NEXT_PUBLIC_SELLER_FEE_RATE ?? '0.02');
 
@@ -90,7 +91,9 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
 
   // Accept bid flow
   const [acceptingBid, setAcceptingBid] = useState<Bid | null>(null);
+  const [showStripeModal, setShowStripeModal] = useState(false);
   const [accepting, setAccepting] = useState(false);
+  const [acceptError, setAcceptError] = useState<string | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [acceptedTxId, setAcceptedTxId] = useState<string | null>(null);
 
@@ -135,9 +138,18 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
     }
   };
 
-  const handleAcceptBid = async () => {
+  // Step 1: confirmation modal confirmed → open Stripe
+  const handleConfirmAccept = () => {
+    setAcceptError(null);
+    setShowStripeModal(true);
+  };
+
+  // Step 2: Stripe succeeded → call accept API
+  const handleStripeSuccess = async () => {
     if (!acceptingBid) return;
+    setShowStripeModal(false);
     setAccepting(true);
+    setAcceptError(null);
     try {
       const res = await api.post<{ transactionId: string }>(
         `/auctions/${auction.id}/bids/${acceptingBid.id}/accept`,
@@ -145,14 +157,25 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       setAcceptingBid(null);
       setAcceptedTxId(res.data.transactionId);
       setShowSuccessModal(true);
-      // Refresh bids to show accepted state
       api
         .get<Bid[]>(`/auctions/${auction.id}/bids`)
         .then((r) => setBids(r.data))
         .catch(() => {});
+    } catch (err: unknown) {
+      const raw = (err as { response?: { data?: { message?: unknown } } })
+        ?.response?.data?.message;
+      const msg =
+        typeof raw === 'string'
+          ? raw
+          : 'Failed to accept bid. Please try again.';
+      setAcceptError(msg);
     } finally {
       setAccepting(false);
     }
+  };
+
+  const handleStripeCancel = () => {
+    setShowStripeModal(false);
   };
 
   const tags = accessoryTags(auction.hasBox, auction.hasPapers);
@@ -225,7 +248,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       )}
 
       {/* Accept bid confirmation modal */}
-      {acceptingBid && (
+      {acceptingBid && !showStripeModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
             <h2 className="text-lg font-semibold text-black mb-2">
@@ -258,6 +281,12 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                 immediately.
               </p>
             </div>
+            {acceptError && (
+              <div className="flex items-start gap-2 bg-error/5 border border-error/20 rounded-lg px-4 py-3 mb-4">
+                <AlertCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
+                <p className="text-sm text-error">{acceptError}</p>
+              </div>
+            )}
             <div className="flex gap-3 justify-end">
               <button
                 onClick={() => setAcceptingBid(null)}
@@ -267,16 +296,24 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                 Cancel
               </button>
               <button
-                onClick={handleAcceptBid}
+                onClick={handleConfirmAccept}
                 disabled={accepting}
                 className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-success rounded-lg hover:bg-success/90 transition-colors disabled:opacity-50"
               >
                 {accepting && <Loader2 className="w-4 h-4 animate-spin" />}
-                {accepting ? "Accepting..." : "Accept Bid"}
+                {accepting ? "Accepting..." : "Continue"}
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Stripe card setup modal */}
+      {showStripeModal && (
+        <StripeSetupModal
+          onSuccess={handleStripeSuccess}
+          onCancel={handleStripeCancel}
+        />
       )}
 
       {/* Success modal */}

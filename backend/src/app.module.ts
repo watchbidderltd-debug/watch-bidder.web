@@ -9,6 +9,7 @@ import { WatchRecognitionModule } from './watch-recognition/watch-recognition.mo
 import { PostcodesModule } from './postcodes/postcodes.module';
 import { AdminModule } from './admin/admin.module';
 import { MessagesModule } from './messages/messages.module';
+import { StripeModule } from './stripe/stripe.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { MessagesModule } from './messages/messages.module';
     PostcodesModule,
     AdminModule,
     MessagesModule,
+    StripeModule,
   ],
 })
 export class AppModule {}

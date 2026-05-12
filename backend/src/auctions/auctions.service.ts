@@ -23,6 +23,7 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import { PostcodesService } from '../postcodes/postcodes.service';
+import { StripeService } from '../stripe/stripe.service';
 import {
   auctionsTable,
   bidsTable,
@@ -54,6 +55,7 @@ export class AuctionsService {
     private s3: S3Service,
     private postcodes: PostcodesService,
     private config: ConfigService,
+    private stripe: StripeService,
   ) {}
 
   private get dealerFeeRate(): number {
@@ -1380,6 +1382,8 @@ export class AuctionsService {
         'Bid cannot be accepted in this auction state',
       );
     }
+
+    await this.stripe.validatePaymentMethod(sellerId);
 
     // Accept winning bid
     const [accepted] = await this.db
