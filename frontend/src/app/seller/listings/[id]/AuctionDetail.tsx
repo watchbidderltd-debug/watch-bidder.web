@@ -17,6 +17,8 @@ import {
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 
+const SELLER_FEE_RATE = parseFloat(process.env.NEXT_PUBLIC_SELLER_FEE_RATE ?? '0.02');
+
 interface Auction {
   id: string;
   brand: string;
@@ -229,15 +231,26 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
             <h2 className="text-lg font-semibold text-black mb-2">
               Accept this bid?
             </h2>
-            <p className="text-sm text-neutral-4 mb-4">
-              You&apos;re accepting a bid of{" "}
-              <span className="font-semibold text-black">
-                £{acceptingBid.amount.toLocaleString()}
-              </span>{" "}
-              for your{" "}
-              <span className="font-semibold text-black">{watchName}</span>.
-              This will end the auction and notify the winning dealer.
+            <p className="text-sm text-neutral-4 mb-3">
+              Accepting this bid for your{" "}
+              <span className="font-semibold text-black">{watchName}</span>{" "}
+              will end the auction and notify the winning dealer.
             </p>
+            <div className="bg-neutral-9 rounded-lg px-4 py-3 mb-4 space-y-1.5">
+              <div className="flex justify-between text-sm">
+                <span className="text-neutral-4">Bid amount</span>
+                <span className="font-semibold text-black">£{acceptingBid.amount.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-neutral-4">Platform fee (2%)</span>
+                <span className="text-neutral-3">−£{Math.round(acceptingBid.amount * SELLER_FEE_RATE).toLocaleString()}</span>
+              </div>
+              <div className="h-px bg-neutral-7" />
+              <div className="flex justify-between text-sm">
+                <span className="font-semibold text-neutral-4">Net payout to you</span>
+                <span className="font-bold text-black">£{(acceptingBid.amount - Math.round(acceptingBid.amount * SELLER_FEE_RATE)).toLocaleString()}</span>
+              </div>
+            </div>
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
               <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
               <p className="text-sm text-amber-700">
@@ -626,6 +639,16 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                           <span className="text-xs text-neutral-5">
                             {timeAgo(bid.createdAt)}
                           </span>
+                        </div>
+                        <div className="mt-2.5 bg-neutral-9 rounded-lg px-3 py-2 space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-neutral-4">Platform fee (2%)</span>
+                            <span className="text-neutral-3">−£{Math.round(bid.amount * SELLER_FEE_RATE).toLocaleString()}</span>
+                          </div>
+                          <div className="flex justify-between text-xs">
+                            <span className="font-semibold text-neutral-4">Net payout to you</span>
+                            <span className="font-semibold text-black">£{(bid.amount - Math.round(bid.amount * SELLER_FEE_RATE)).toLocaleString()}</span>
+                          </div>
                         </div>
                       </div>
 

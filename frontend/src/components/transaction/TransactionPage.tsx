@@ -33,6 +33,11 @@ import {
 } from "lucide-react";
 import api from "@/lib/api";
 
+const DEALER_FEE_RATE = parseFloat(process.env.NEXT_PUBLIC_DEALER_FEE_RATE ?? '0.02');
+function netAmt(gross: number): number {
+  return gross - Math.round(gross * DEALER_FEE_RATE);
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface Transaction {
@@ -350,7 +355,9 @@ function DealSummaryCard({ tx, role }: { tx: Transaction; role: Role }) {
         <div className="flex-1 space-y-1">
           <h4 className="text-base font-bold text-black">{watchName}</h4>
           <p className="text-sm text-neutral-4">Accepted Bid</p>
-          <p className="text-xl font-extrabold text-black">£{tx.amount.toLocaleString()}</p>
+          <p className="text-xl font-extrabold text-black">
+            £{(role === "dealer" ? tx.amount : netAmt(tx.amount)).toLocaleString()}
+          </p>
           <div className="flex flex-wrap gap-4 sm:gap-6 pt-1">
             <div>
               <p className="text-[11px] text-neutral-5 uppercase tracking-wide">{otherPartyLabel}</p>
@@ -486,7 +493,7 @@ function PaymentCard({
             <h2 className="text-lg font-semibold text-black mb-2">Confirm payment sent?</h2>
             <p className="text-sm text-neutral-4 mb-4">
               Confirm you have transferred{" "}
-              <span className="font-semibold text-black">£{tx.amount.toLocaleString()}</span>{" "}
+              <span className="font-semibold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}
               to the seller. This cannot be undone.
             </p>
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
@@ -522,7 +529,7 @@ function PaymentCard({
             <h2 className="text-lg font-semibold text-black mb-2">Confirm payment received?</h2>
             <p className="text-sm text-neutral-4 mb-4">
               Confirm you have received{" "}
-              <span className="font-semibold text-black">£{tx.amount.toLocaleString()}</span>{" "}
+              <span className="font-semibold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}
               from the dealer. This will complete the transaction.
             </p>
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
@@ -553,10 +560,20 @@ function PaymentCard({
 
       <Card title="Payment" icon={CreditCard}>
         <div className="bg-neutral-9 rounded-lg p-4 mb-4">
-          <p className="text-sm text-neutral-3">
-            Transfer <span className="font-bold text-black">£{tx.amount.toLocaleString()}</span> to the seller&apos;s bank account via direct bank transfer.
-          </p>
-          <p className="text-xs text-neutral-5 mt-1">Escrow is not used. Payment is made directly between parties.</p>
+          {role === "dealer" ? (
+            <>
+              <p className="text-sm text-neutral-3">
+                Transfer <span className="font-bold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}to the seller&apos;s bank account via direct bank transfer.
+              </p>
+              <p className="text-xs text-neutral-5 mt-1">Escrow is not used. Payment is made directly between parties.</p>
+            </>
+          ) : (
+            <p className="text-sm text-neutral-3">
+              Waiting for the dealer to transfer{" "}
+              <span className="font-bold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}
+              to your bank account.
+            </p>
+          )}
         </div>
         <div className="space-y-3">
           <div className="flex items-center justify-between p-3 rounded-lg border border-neutral-7">
@@ -976,7 +993,9 @@ function VerificationCard({
       );
     }
 
-    const diff = proposal!.amount - tx.amount;
+    const netOriginal = netAmt(tx.amount);
+    const netRevised = netAmt(proposal!.amount);
+    const diff = netRevised - netOriginal;
     const diffSign = diff >= 0 ? "+" : "−";
     const diffAbs = Math.abs(diff);
 
@@ -988,9 +1007,9 @@ function VerificationCard({
               <h2 className="text-lg font-semibold text-black mb-2">Accept revised price?</h2>
               <p className="text-sm text-neutral-4 mb-4">
                 You are agreeing to receive{" "}
-                <span className="font-bold text-black">£{proposal!.amount.toLocaleString()}</span>{" "}
+                <span className="font-bold text-black">£{netRevised.toLocaleString()}</span>{" "}
                 instead of the original{" "}
-                <span className="font-semibold">£{tx.amount.toLocaleString()}</span>.
+                <span className="font-semibold">£{netOriginal.toLocaleString()}</span>.
                 The transaction will advance to payment at the revised amount.
               </p>
               <div className="flex gap-3 justify-end">
@@ -1025,15 +1044,15 @@ function VerificationCard({
               <div className="flex items-center justify-between mb-2">
                 <div>
                   <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Original</p>
-                  <p className="text-lg font-semibold text-neutral-4 line-through">£{tx.amount.toLocaleString()}</p>
+                  <p className="text-lg font-semibold text-neutral-4 line-through">£{netOriginal.toLocaleString()}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Revised</p>
-                  <p className="text-2xl font-bold text-black">£{proposal!.amount.toLocaleString()}</p>
+                  <p className="text-2xl font-bold text-black">£{netRevised.toLocaleString()}</p>
                 </div>
               </div>
               <p className={`text-sm font-semibold ${diff >= 0 ? "text-success" : "text-error"}`}>
-                {diffSign} £{diffAbs.toLocaleString()} ({diffSign}{Math.abs(Math.round((diff / tx.amount) * 100))}%)
+                {diffSign} £{diffAbs.toLocaleString()} ({diffSign}{Math.abs(Math.round((diff / netOriginal) * 100))}%)
               </p>
             </div>
 
@@ -1064,7 +1083,7 @@ function VerificationCard({
                 className="w-full bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2"
               >
                 <CheckCircle size={16} />
-                Accept Revised Price — £{proposal!.amount.toLocaleString()}
+                Accept Revised Price — £{netRevised.toLocaleString()}
               </button>
               <button
                 disabled={rejecting}
@@ -1681,7 +1700,7 @@ function CompletedTransactionSummaryCard({
         </div>
         <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
           <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Final Amount</p>
-          <p className="text-sm font-semibold text-black">£{tx.amount.toLocaleString()}</p>
+          <p className="text-sm font-semibold text-black">£{netAmt(tx.amount).toLocaleString()}</p>
         </div>
         <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
           <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Fulfilment Method</p>
@@ -2153,7 +2172,7 @@ function Sidebar({
         <div className="space-y-3">
           {[
             { label: "Watch", value: `${tx.brand} ${tx.model}` },
-            { label: "Amount", value: `£${tx.amount.toLocaleString()}` },
+            { label: "Amount", value: `£${(role === "dealer" ? tx.amount : netAmt(tx.amount)).toLocaleString()}` },
             { label: "Seller", value: tx.sellerName },
             { label: "Dealer", value: tx.dealerName },
             {

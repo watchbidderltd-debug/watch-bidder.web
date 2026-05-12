@@ -5,6 +5,7 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   and,
   asc,
@@ -52,7 +53,16 @@ export class AuctionsService {
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private s3: S3Service,
     private postcodes: PostcodesService,
+    private config: ConfigService,
   ) {}
+
+  private get dealerFeeRate(): number {
+    return parseFloat(this.config.get('DEALER_FEE_RATE') ?? '0.02');
+  }
+
+  private calcNetAmount(gross: number): number {
+    return gross - Math.round(gross * this.dealerFeeRate);
+  }
 
   async create(
     dto: CreateAuctionDto,
@@ -230,7 +240,7 @@ export class AuctionsService {
 
     interface BidRow {
       id: string;
-      amount: number;
+      netAmount: number;
       status: string;
       createdAt: Date;
       dealerLat: string | null;
@@ -241,7 +251,7 @@ export class AuctionsService {
     const rows = (await this.db
       .select({
         id: bidsTable.id,
-        amount: bidsTable.amount,
+        netAmount: bidsTable.netAmount,
         status: bidsTable.status,
         createdAt: bidsTable.createdAt,
         dealerLat: userTable.addressLatitude,
@@ -282,7 +292,7 @@ export class AuctionsService {
 
       return {
         id: row.id,
-        amount: row.amount,
+        amount: row.netAmount,
         status: row.status,
         createdAt: row.createdAt,
         transactionId: row.transactionId,
@@ -350,13 +360,15 @@ export class AuctionsService {
       throw new BadRequestException('Auction is no longer active');
     }
 
+    const netAmount = this.calcNetAmount(amount);
+
     // Upsert: one bid per dealer per auction
     const [bid] = await this.db
       .insert(bidsTable)
-      .values({ auctionId, dealerId, amount })
+      .values({ auctionId, dealerId, amount, netAmount })
       .onConflictDoUpdate({
         target: [bidsTable.auctionId, bidsTable.dealerId],
-        set: { amount },
+        set: { amount, netAmount },
       })
       .returning({ id: bidsTable.id, amount: bidsTable.amount });
 
@@ -1102,7 +1114,7 @@ export class AuctionsService {
       transactionId,
       'dealer',
       'revised_price_proposed',
-      `Dealer proposed revised price: £${payload.amount} — ${payload.reason.trim()}`,
+      `Dealer proposed revised price: £${this.calcNetAmount(payload.amount)} — ${payload.reason.trim()}`,
     );
 
     return updated;
@@ -1227,7 +1239,7 @@ export class AuctionsService {
       transactionId,
       'seller',
       'revised_price_accepted',
-      `Seller accepted revised price: £${revisedAmount}`,
+      `Seller accepted revised price: £${this.calcNetAmount(revisedAmount)}`,
     );
 
     return updated;

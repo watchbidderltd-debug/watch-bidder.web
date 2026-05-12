@@ -38,6 +38,8 @@ interface AuctionDetail {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+const DEALER_FEE_RATE = parseFloat(process.env.NEXT_PUBLIC_DEALER_FEE_RATE ?? '0.02');
+
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-GB', {
     style: 'currency',
@@ -165,6 +167,24 @@ function BidModal({
             <Plus size={20} />
           </button>
         </div>
+
+        {amount > 0 && (
+          <div className="bg-neutral-9 rounded-lg px-4 py-3 mb-4 space-y-1.5">
+            <div className="flex justify-between text-sm">
+              <span className="text-neutral-4">Your bid (total cost to you)</span>
+              <span className="font-semibold text-black">£{amount.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-neutral-4">Platform fee (2%)</span>
+              <span className="text-neutral-3">−£{Math.round(amount * DEALER_FEE_RATE).toLocaleString()}</span>
+            </div>
+            <div className="h-px bg-neutral-7" />
+            <div className="flex justify-between text-sm">
+              <span className="text-neutral-4">Amount sent to seller</span>
+              <span className="font-semibold text-black">£{(amount - Math.round(amount * DEALER_FEE_RATE)).toLocaleString()}</span>
+            </div>
+          </div>
+        )}
 
         {amount <= 0 && (
           <p className="text-xs text-error mb-4">Bid must be greater than £0</p>
