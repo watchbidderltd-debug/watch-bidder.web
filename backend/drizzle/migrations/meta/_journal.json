@@ -225,6 +225,13 @@
       "when": 1778682944275,
       "tag": "0031_cute_clint_barton",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1778687016759,
+      "tag": "0032_luxuriant_harpoon",
+      "breakpoints": true
     }
   ]
 }

@@ -34,6 +34,9 @@ export const userTable = pgTable('user', {
   // Dealer subscription — null until admin approves, then 'none'|'active'|'past_due'|'cancelled'
   subscriptionStatus: text('subscription_status'),
   stripeSubscriptionId: text('stripe_subscription_id'),
+  // Admin-granted free access — bypasses subscription paywall; commission fees still apply
+  freeAccessEnabled: boolean('free_access_enabled').notNull().default(false),
+  freeAccessNote: text('free_access_note'),
 });
 
 export const dealerApplicationsTable = pgTable('dealer_applications', {

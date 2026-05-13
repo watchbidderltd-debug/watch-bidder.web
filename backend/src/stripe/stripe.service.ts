@@ -158,12 +158,16 @@ export class StripeService {
     status: string | null;
     approvedAt: Date | null;
     priceGbp: number | null;
+    freeAccessEnabled: boolean;
   }> {
     const priceId = this.config.get<string>('STRIPE_SUBSCRIPTION_PRICE_ID');
 
     const [[user], appResult, price] = await Promise.all([
       this.db
-        .select({ subscriptionStatus: userTable.subscriptionStatus })
+        .select({
+          subscriptionStatus: userTable.subscriptionStatus,
+          freeAccessEnabled: userTable.freeAccessEnabled,
+        })
         .from(userTable)
         .where(eq(userTable.id, userId))
         .limit(1),
@@ -184,6 +188,7 @@ export class StripeService {
       status: user?.subscriptionStatus ?? null,
       approvedAt: (appResult.rows[0]?.updated_at as Date) ?? null,
       priceGbp,
+      freeAccessEnabled: user?.freeAccessEnabled ?? false,
     };
   }
 

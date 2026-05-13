@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Download, FileText, MapPin, Mail, Phone, User, Building2 } from 'lucide-react';
+import { ArrowLeft, Download, FileText, MapPin, Mail, Phone, User, Building2, ShieldCheck, ShieldOff } from 'lucide-react';
 import api from '@/lib/api';
 import StatusBadge from '@/components/admin/StatusBadge';
 import ConfirmModal from '@/components/admin/ConfirmModal';
@@ -20,6 +20,9 @@ interface DealerApplication {
   userName: string;
   userEmail: string;
   userPhone: string | null;
+  subscriptionStatus: string | null;
+  freeAccessEnabled: boolean;
+  freeAccessNote: string | null;
 }
 
 function formatDate(str: string) {
@@ -41,11 +44,59 @@ export default function DealerDetailPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const [freeAccessEnabled, setFreeAccessEnabled] = useState(false);
+  const [freeAccessNote, setFreeAccessNote] = useState('');
+  const [freeModal, setFreeModal] = useState<
+    'grant-free-access' | 'revoke-free-access' | null
+  >(null);
+  const [freeSubmitting, setFreeSubmitting] = useState(false);
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [freeError, setFreeError] = useState('');
+
   useEffect(() => {
     api.get<DealerApplication>(`/admin/dealers/${id}`)
-      .then(({ data }) => setDealer(data))
+      .then(({ data }) => {
+        setDealer(data);
+        setFreeAccessEnabled(data.freeAccessEnabled);
+        setFreeAccessNote(data.freeAccessNote ?? '');
+      })
       .finally(() => setLoading(false));
   }, [id]);
+
+  const handleFreeAccessConfirm = async () => {
+    if (!freeModal || !dealer) return;
+    const enabling = freeModal === 'grant-free-access';
+    setFreeSubmitting(true);
+    setFreeError('');
+    try {
+      await api.patch(`/admin/dealers/${dealer.id}/free-access`, {
+        enabled: enabling,
+        note: freeAccessNote || null,
+      });
+      setFreeAccessEnabled(enabling);
+      setFreeModal(null);
+    } catch {
+      setFreeError('Something went wrong. Please try again.');
+    } finally {
+      setFreeSubmitting(false);
+    }
+  };
+
+  const handleNoteSave = async () => {
+    if (!dealer) return;
+    setNoteSaving(true);
+    setFreeError('');
+    try {
+      await api.patch(`/admin/dealers/${dealer.id}/free-access`, {
+        enabled: freeAccessEnabled,
+        note: freeAccessNote || null,
+      });
+    } catch {
+      setFreeError('Failed to save note.');
+    } finally {
+      setNoteSaving(false);
+    }
+  };
 
   const handleDecision = async () => {
     if (!modal || !dealer) return;
@@ -159,7 +210,75 @@ export default function DealerDetailPage() {
           </div>
         </div>
 
-        {/* Right col: documents */}
+        {/* Right col: free access + documents */}
+        <div className="space-y-5">
+
+        {/* Free access card — approved dealers only */}
+        {dealer.status === 'approved' && (
+          <div className="rounded-xl border border-neutral-8 bg-white p-5 h-fit">
+            <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-neutral-5">
+              Free Access
+            </h2>
+
+            {freeError && (
+              <p className="mb-3 rounded-lg border border-error/20 bg-error/5 px-3 py-2 text-sm text-error">
+                {freeError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div>
+                <p className="text-sm font-medium text-black">
+                  {freeAccessEnabled ? 'Free access enabled' : 'Free access disabled'}
+                </p>
+                <p className="text-xs text-neutral-4 mt-0.5">
+                  {freeAccessEnabled
+                    ? 'Bypasses subscription paywall. Commission fees still apply.'
+                    : 'Dealer must subscribe to access the dashboard.'}
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  setFreeModal(
+                    freeAccessEnabled ? 'revoke-free-access' : 'grant-free-access',
+                  )
+                }
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  freeAccessEnabled
+                    ? 'border border-warning/40 text-warning hover:bg-warning/5'
+                    : 'border border-violet-300 text-violet-700 hover:bg-violet-50'
+                }`}
+              >
+                {freeAccessEnabled
+                  ? <><ShieldOff size={15} /> Revoke</>
+                  : <><ShieldCheck size={15} /> Grant</>
+                }
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium uppercase tracking-wider text-neutral-5 block mb-1.5">
+                Note (optional)
+              </label>
+              <textarea
+                value={freeAccessNote}
+                onChange={(e) => setFreeAccessNote(e.target.value)}
+                placeholder="Reason for free access…"
+                rows={2}
+                className="w-full rounded-lg border border-neutral-7 px-3 py-2 text-sm text-black placeholder:text-neutral-5 focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
+              />
+              <button
+                onClick={handleNoteSave}
+                disabled={noteSaving}
+                className="mt-2 rounded-lg bg-neutral-8 px-3 py-1.5 text-xs font-medium text-neutral-2 transition-colors hover:bg-neutral-7 disabled:opacity-50"
+              >
+                {noteSaving ? 'Saving…' : 'Save note'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Documents */}
         <div className="rounded-xl border border-neutral-8 bg-white p-5 h-fit">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-neutral-5">
             Verification Documents
@@ -216,7 +335,8 @@ export default function DealerDetailPage() {
             ))}
           </div>
         </div>
-      </div>
+        </div>{/* end right col */}
+      </div>{/* end grid */}
 
       <ConfirmModal
         open={modal !== null}
@@ -225,6 +345,21 @@ export default function DealerDetailPage() {
         loading={submitting}
         onConfirm={handleDecision}
         onCancel={() => setModal(null)}
+      />
+
+      <ConfirmModal
+        open={freeModal !== null}
+        variant={freeModal ?? 'grant-free-access'}
+        businessName={dealer.businessName}
+        loading={freeSubmitting}
+        warning={
+          freeModal === 'grant-free-access' &&
+          dealer.subscriptionStatus === 'active'
+            ? 'This dealer has an active Stripe subscription and will continue to be billed. Cancel it manually in Stripe if needed.'
+            : undefined
+        }
+        onConfirm={handleFreeAccessConfirm}
+        onCancel={() => setFreeModal(null)}
       />
     </>
   );

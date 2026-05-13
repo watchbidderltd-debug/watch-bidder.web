@@ -22,13 +22,15 @@ export default async function DealerLayout({
     headers: { cookie: h.get('cookie') ?? '' },
     cache: 'no-store',
   });
-  const { status, approvedAt, priceGbp } = await subRes.json() as {
-    status: string | null;
-    approvedAt: string | null;
-    priceGbp: number | null;
-  };
+  const { status, approvedAt, priceGbp, freeAccessEnabled } =
+    await subRes.json() as {
+      status: string | null;
+      approvedAt: string | null;
+      priceGbp: number | null;
+      freeAccessEnabled: boolean;
+    };
 
-  if (status !== 'active') {
+  if (status !== 'active' && !freeAccessEnabled) {
     return (
       <DealerPaywall
         status={status}

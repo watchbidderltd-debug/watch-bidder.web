@@ -1,51 +1,123 @@
 "use client";
 
-import { AlertTriangle, CheckCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle, ShieldCheck, ShieldOff } from 'lucide-react';
+
+type Variant = 'approve' | 'reject' | 'grant-free-access' | 'revoke-free-access';
 
 interface Props {
   open: boolean;
-  variant: 'approve' | 'reject';
+  variant: Variant;
   businessName: string;
   loading: boolean;
+  warning?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
+
+const CONFIG: Record<
+  Variant,
+  {
+    iconBg: string;
+    icon: React.ReactNode;
+    title: string;
+    message: (name: string) => React.ReactNode;
+    confirmLabel: string;
+    confirmingLabel: string;
+    confirmClass: string;
+  }
+> = {
+  approve: {
+    iconBg: 'bg-success/10',
+    icon: <CheckCircle className="h-6 w-6 text-success" />,
+    title: 'Approve application?',
+    message: (name) => (
+      <>
+        Approving <strong className="text-black">{name}</strong> will grant
+        them full dealer access and send them a confirmation email.
+      </>
+    ),
+    confirmLabel: 'Approve',
+    confirmingLabel: 'Approving…',
+    confirmClass: 'bg-success hover:bg-success/90',
+  },
+  reject: {
+    iconBg: 'bg-error/10',
+    icon: <AlertTriangle className="h-6 w-6 text-error" />,
+    title: 'Reject application?',
+    message: (name) => (
+      <>
+        Rejecting <strong className="text-black">{name}</strong> will deny
+        their application and notify them by email.
+      </>
+    ),
+    confirmLabel: 'Reject',
+    confirmingLabel: 'Rejecting…',
+    confirmClass: 'bg-error hover:bg-error/90',
+  },
+  'grant-free-access': {
+    iconBg: 'bg-violet-100',
+    icon: <ShieldCheck className="h-6 w-6 text-violet-700" />,
+    title: 'Grant free access?',
+    message: (name) => (
+      <>
+        Grant free access to{' '}
+        <strong className="text-black">{name}</strong>? They will not be
+        billed.
+      </>
+    ),
+    confirmLabel: 'Grant',
+    confirmingLabel: 'Saving…',
+    confirmClass: 'bg-violet-600 hover:bg-violet-700',
+  },
+  'revoke-free-access': {
+    iconBg: 'bg-warning/10',
+    icon: <ShieldOff className="h-6 w-6 text-warning" />,
+    title: 'Revoke free access?',
+    message: (name) => (
+      <>
+        Revoke free access for{' '}
+        <strong className="text-black">{name}</strong>? This dealer will be
+        required to subscribe.
+      </>
+    ),
+    confirmLabel: 'Revoke',
+    confirmingLabel: 'Saving…',
+    confirmClass: 'bg-warning hover:bg-warning/90',
+  },
+};
 
 export default function ConfirmModal({
   open,
   variant,
   businessName,
   loading,
+  warning,
   onConfirm,
   onCancel,
 }: Props) {
   if (!open) return null;
 
-  const isApprove = variant === 'approve';
+  const c = CONFIG[variant];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onCancel} />
       <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl font-montserrat">
 
-        <div className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full ${
-          isApprove ? 'bg-success/10' : 'bg-error/10'
-        }`}>
-          {isApprove
-            ? <CheckCircle className="h-6 w-6 text-success" />
-            : <AlertTriangle className="h-6 w-6 text-error" />
-          }
+        <div className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full ${c.iconBg}`}>
+          {c.icon}
         </div>
 
-        <h2 className="mb-2 text-lg font-semibold text-black">
-          {isApprove ? 'Approve application?' : 'Reject application?'}
-        </h2>
-        <p className="mb-6 text-sm text-neutral-4">
-          {isApprove
-            ? <>Approving <strong className="text-black">{businessName}</strong> will grant them full dealer access and send them a confirmation email.</>
-            : <>Rejecting <strong className="text-black">{businessName}</strong> will deny their application and notify them by email.</>
-          }
+        <h2 className="mb-2 text-lg font-semibold text-black">{c.title}</h2>
+        <p className={`text-sm text-neutral-4 ${warning ? 'mb-3' : 'mb-6'}`}>
+          {c.message(businessName)}
         </p>
+
+        {warning && (
+          <div className="mb-6 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2.5 text-sm text-warning">
+            {warning}
+          </div>
+        )}
 
         <div className="flex gap-3">
           <button
@@ -58,16 +130,9 @@ export default function ConfirmModal({
           <button
             onClick={onConfirm}
             disabled={loading}
-            className={`flex-1 rounded-lg py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-50 ${
-              isApprove
-                ? 'bg-success hover:bg-success/90'
-                : 'bg-error hover:bg-error/90'
-            }`}
+            className={`flex-1 rounded-lg py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-50 ${c.confirmClass}`}
           >
-            {loading
-              ? (isApprove ? 'Approving…' : 'Rejecting…')
-              : (isApprove ? 'Approve' : 'Reject')
-            }
+            {loading ? c.confirmingLabel : c.confirmLabel}
           </button>
         </div>
       </div>

@@ -14,6 +14,7 @@ interface DealerApplication {
   submittedAt: string;
   userName: string;
   userEmail: string;
+  freeAccessEnabled: boolean;
 }
 
 const TABS = [
@@ -136,7 +137,14 @@ export default function AdminDealersPage() {
                 </td>
                 <td className="px-5 py-3.5 text-[13px] text-black">{dealer.businessCity || '—'}</td>
                 <td className="px-5 py-3.5">
-                  <StatusBadge status={dealer.status} />
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={dealer.status} />
+                    {dealer.freeAccessEnabled && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold text-violet-700 bg-violet-100">
+                        Free
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-5 py-3.5 text-[13px] text-neutral-4">
                   {formatDate(dealer.submittedAt)}
@@ -192,7 +200,14 @@ export default function AdminDealersPage() {
                 <p className="text-[13px] font-semibold text-black truncate">{dealer.businessName}</p>
                 <p className="text-[11px] text-neutral-4 truncate">{dealer.userEmail}</p>
               </div>
-              <StatusBadge status={dealer.status} />
+              <div className="flex items-center gap-2">
+                <StatusBadge status={dealer.status} />
+                {dealer.freeAccessEnabled && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold text-violet-700 bg-violet-100">
+                    Free
+                  </span>
+                )}
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div>

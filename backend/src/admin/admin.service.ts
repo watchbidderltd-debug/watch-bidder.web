@@ -24,6 +24,9 @@ type DealerRow = {
   userEmail: string;
   userPhone: string | null;
   userCreatedAt: Date;
+  subscriptionStatus: string | null;
+  freeAccessEnabled: boolean;
+  freeAccessNote: string | null;
 };
 
 @Injectable()
@@ -63,7 +66,10 @@ export class AdminService {
             u.name             AS "userName",
             u.email            AS "userEmail",
             u.phone            AS "userPhone",
-            u."createdAt"      AS "userCreatedAt"
+            u."createdAt"      AS "userCreatedAt",
+            u.subscription_status  AS "subscriptionStatus",
+            u.free_access_enabled  AS "freeAccessEnabled",
+            u.free_access_note     AS "freeAccessNote"
           FROM dealer_applications da
           JOIN "user" u ON da.user_id = u.id
           ${whereClause}
@@ -89,7 +95,10 @@ export class AdminService {
             u.name             AS "userName",
             u.email            AS "userEmail",
             u.phone            AS "userPhone",
-            u."createdAt"      AS "userCreatedAt"
+            u."createdAt"      AS "userCreatedAt",
+            u.subscription_status  AS "subscriptionStatus",
+            u.free_access_enabled  AS "freeAccessEnabled",
+            u.free_access_note     AS "freeAccessNote"
           FROM dealer_applications da
           JOIN "user" u ON da.user_id = u.id
           WHERE da.id = ${id}
@@ -286,5 +295,24 @@ export class AdminService {
         err,
       );
     }
+  }
+
+  async setFreeAccess(
+    id: string,
+    enabled: boolean,
+    note: string | null,
+  ): Promise<void> {
+    const dealer = await this.getDealer(id);
+    if (dealer.status !== 'approved') {
+      throw new BadRequestException(
+        'Free access can only be set on approved dealers.',
+      );
+    }
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET free_access_enabled = ${enabled},
+              free_access_note    = ${note}
+          WHERE id = ${dealer.userId}`,
+    );
   }
 }

@@ -2,8 +2,10 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Param,
   Query,
+  Body,
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard } from './admin.guard';
@@ -32,5 +34,13 @@ export class AdminController {
   @Post('dealers/:id/reject')
   reject(@Param('id') id: string) {
     return this.adminService.reject(id);
+  }
+
+  @Patch('dealers/:id/free-access')
+  setFreeAccess(
+    @Param('id') id: string,
+    @Body() body: { enabled: boolean; note?: string | null },
+  ) {
+    return this.adminService.setFreeAccess(id, body.enabled, body.note ?? null);
   }
 }
