@@ -133,7 +133,6 @@ export const bidsTable = pgTable(
       .notNull()
       .references(() => userTable.id),
     amount: integer('amount').notNull(), // gross bid (dealer's total cost), whole GBP
-    netAmount: integer('net_amount').notNull().default(0), // gross − dealer platform fee
     status: text('status').notNull().default('active'), // "active"|"accepted"|"declined"
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },

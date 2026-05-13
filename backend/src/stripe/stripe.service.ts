@@ -239,6 +239,21 @@ export class StripeService {
               stripe_subscription_id = ${session.subscription as string}
           WHERE id = ${userId}`,
     );
+
+    // Ensure the subscription's PM is set as customer default so off-session
+    // fee charges can find it via invoice_settings.default_payment_method
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sub = await this.stripe.subscriptions.retrieve(session.subscription as string) as any;
+      const pmId = sub.default_payment_method as string | null;
+      if (pmId) {
+        await this.stripe.customers.update(session.customer as string, {
+          invoice_settings: { default_payment_method: pmId },
+        });
+      }
+    } catch (err) {
+      console.error('[StripeService] failed to set dealer default PM:', err);
+    }
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

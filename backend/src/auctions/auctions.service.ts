@@ -244,7 +244,7 @@ export class AuctionsService {
 
     interface BidRow {
       id: string;
-      netAmount: number;
+      amount: number;
       status: string;
       createdAt: Date;
       dealerLat: string | null;
@@ -255,7 +255,7 @@ export class AuctionsService {
     const rows = (await this.db
       .select({
         id: bidsTable.id,
-        netAmount: bidsTable.netAmount,
+        amount: bidsTable.amount,
         status: bidsTable.status,
         createdAt: bidsTable.createdAt,
         dealerLat: userTable.addressLatitude,
@@ -296,7 +296,7 @@ export class AuctionsService {
 
       return {
         id: row.id,
-        amount: row.netAmount,
+        amount: this.calcNetAmount(row.amount),
         status: row.status,
         createdAt: row.createdAt,
         transactionId: row.transactionId,
@@ -364,15 +364,13 @@ export class AuctionsService {
       throw new BadRequestException('Auction is no longer active');
     }
 
-    const netAmount = this.calcNetAmount(amount);
-
     // Upsert: one bid per dealer per auction
     const [bid] = await this.db
       .insert(bidsTable)
-      .values({ auctionId, dealerId, amount, netAmount })
+      .values({ auctionId, dealerId, amount })
       .onConflictDoUpdate({
         target: [bidsTable.auctionId, bidsTable.dealerId],
-        set: { amount, netAmount },
+        set: { amount },
       })
       .returning({ id: bidsTable.id, amount: bidsTable.amount });
 
@@ -645,7 +643,7 @@ export class AuctionsService {
           ),
         ),
       )
-      .orderBy(asc(transactionEventsTable.createdAt));
+      .orderBy(desc(transactionEventsTable.createdAt));
   }
 
   async updateTransaction(

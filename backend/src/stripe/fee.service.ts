@@ -59,14 +59,17 @@ export class FeeService {
 
     if (!tx) return;
 
+    const feeRate = this.feeRate;
     // Amount stored in whole GBP — convert to pence for Stripe
-    const feeAmountPence = Math.round(tx.amount * 100 * this.feeRate);
+    const dealerFeePence = Math.round(tx.amount * 100 * feeRate);
+    const sellerNetGbp = tx.amount * (1 - feeRate);
+    const sellerFeePence = Math.round(sellerNetGbp * 100 * feeRate);
 
     await Promise.all([
       this.chargeParty({
         transactionId,
         party: 'seller',
-        amount: feeAmountPence,
+        amount: sellerFeePence,
         customerId: tx.sellerCustomerId,
         paymentMethodId: tx.sellerPaymentMethodId,
         attemptCount: 0,
@@ -74,7 +77,7 @@ export class FeeService {
       this.chargeParty({
         transactionId,
         party: 'dealer',
-        amount: feeAmountPence,
+        amount: dealerFeePence,
         customerId: tx.dealerCustomerId,
         paymentMethodId: null,
         attemptCount: 0,

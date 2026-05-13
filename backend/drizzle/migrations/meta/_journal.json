@@ -218,6 +218,13 @@
       "when": 1778623243424,
       "tag": "0030_fixed_deathbird",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1778682944275,
+      "tag": "0031_cute_clint_barton",
+      "breakpoints": true
     }
   ]
 }
