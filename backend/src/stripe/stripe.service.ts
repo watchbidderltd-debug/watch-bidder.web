@@ -122,6 +122,7 @@ export class StripeService {
       customer: customerId,
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
+      allow_promotion_codes: true,
       success_url: `${frontendUrl}/dealer/auctions`,
       cancel_url: `${frontendUrl}/dealer`,
       metadata: { userId },
