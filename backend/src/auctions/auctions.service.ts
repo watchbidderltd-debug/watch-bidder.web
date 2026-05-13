@@ -25,10 +25,12 @@ import { S3Service } from '../s3/s3.service';
 import { PostcodesService } from '../postcodes/postcodes.service';
 import { StripeService } from '../stripe/stripe.service';
 import { FeeService } from '../stripe/fee.service';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import {
   auctionsTable,
   bidsTable,
   disputesTable,
+  listingFeesTable,
   transactionsTable,
   transactionEventsTable,
   userTable,
@@ -58,6 +60,7 @@ export class AuctionsService {
     private config: ConfigService,
     private stripe: StripeService,
     private fee: FeeService,
+    private settings: PlatformSettingsService,
   ) {}
 
   private get dealerFeeRate(): number {
@@ -217,6 +220,7 @@ export class AuctionsService {
         and(
           eq(auctionsTable.sellerId, sellerId),
           eq(auctionsTable.status, 'active'),
+          eq(auctionsTable.audience, 'public'),
         ),
       )
       .groupBy(auctionsTable.id)
@@ -320,6 +324,8 @@ export class AuctionsService {
       .with(myBidCte)
       .select({
         id: auctionsTable.id,
+        sellerId: auctionsTable.sellerId,
+        audience: auctionsTable.audience,
         brand: auctionsTable.brand,
         model: auctionsTable.model,
         reference: auctionsTable.reference,
@@ -342,7 +348,8 @@ export class AuctionsService {
       .where(eq(auctionsTable.id, id))
       .limit(1);
 
-    return row ?? null;
+    if (!row) return null;
+    return { ...row, isOwnListing: row.sellerId === dealerId };
   }
 
   async placeBid(auctionId: string, dealerId: string, amount: number) {
@@ -354,7 +361,11 @@ export class AuctionsService {
 
     // Auction must be active
     const [auction] = await this.db
-      .select({ id: auctionsTable.id, status: auctionsTable.status })
+      .select({
+        id: auctionsTable.id,
+        status: auctionsTable.status,
+        sellerId: auctionsTable.sellerId,
+      })
       .from(auctionsTable)
       .where(eq(auctionsTable.id, auctionId))
       .limit(1);
@@ -362,6 +373,9 @@ export class AuctionsService {
     if (!auction) throw new BadRequestException('Auction not found');
     if (auction.status !== 'active') {
       throw new BadRequestException('Auction is no longer active');
+    }
+    if (auction.sellerId === dealerId) {
+      throw new BadRequestException('You cannot bid on your own listing');
     }
 
     // Upsert: one bid per dealer per auction
@@ -1589,6 +1603,7 @@ export class AuctionsService {
       .where(
         and(
           eq(auctionsTable.status, 'active'),
+          eq(auctionsTable.audience, 'public'),
           or(
             isNull(auctionsTable.dealerRadiusMiles),
             and(
@@ -1617,5 +1632,245 @@ export class AuctionsService {
         ),
       )
       .orderBy(asc(auctionsTable.endsAt));
+  }
+
+  async findMyDealerListings(dealerId: string) {
+    await this.db
+      .update(auctionsTable)
+      .set({ status: 'ended', updatedAt: new Date() })
+      .where(
+        and(
+          eq(auctionsTable.sellerId, dealerId),
+          eq(auctionsTable.status, 'active'),
+          lt(auctionsTable.endsAt, new Date()),
+        ),
+      );
+
+    return this.db
+      .select({
+        id: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        serial: auctionsTable.serial,
+        condition: auctionsTable.condition,
+        endsAt: auctionsTable.endsAt,
+        createdAt: auctionsTable.createdAt,
+        photos: auctionsTable.photos,
+        status: auctionsTable.status,
+        bidCount: sql<number>`COUNT(${bidsTable.id})::int`,
+      })
+      .from(auctionsTable)
+      .leftJoin(bidsTable, eq(bidsTable.auctionId, auctionsTable.id))
+      .where(
+        and(
+          eq(auctionsTable.sellerId, dealerId),
+          eq(auctionsTable.audience, 'dealers'),
+        ),
+      )
+      .groupBy(auctionsTable.id)
+      .orderBy(asc(auctionsTable.endsAt));
+  }
+
+  // ─── Dealer listings (audience: 'dealers') ───────────────────────────────
+
+  async getListingFeePence(): Promise<number> {
+    return this.settings.getNumber('dealer_listing_fee_pence', 5000);
+  }
+
+  async createDealerListing(
+    dto: CreateAuctionDto,
+    files: Express.Multer.File[],
+    dealerId: string,
+  ) {
+    // 1. Upload photos first — most likely failure point; no charge if this fails
+    let photoUrls: string[];
+    try {
+      photoUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
+    } catch {
+      throw new InternalServerErrorException('Photo upload failed');
+    }
+
+    // 2. Resolve dealer address coords for the radius filter
+    const [dealer] = await this.db
+      .select({
+        lat: userTable.addressLatitude,
+        lng: userTable.addressLongitude,
+      })
+      .from(userTable)
+      .where(eq(userTable.id, dealerId))
+      .limit(1);
+
+    let sellerLatitude: string | null = null;
+    let sellerLongitude: string | null = null;
+
+    if (dealer?.lat && dealer?.lng) {
+      sellerLatitude = dealer.lat;
+      sellerLongitude = dealer.lng;
+    } else if (dto.dealerRadiusMiles != null) {
+      throw new BadRequestException(
+        'Set your address before using a radius filter.',
+      );
+    }
+
+    // 3. Compute endsAt
+    const durationDays =
+      dto.duration === 'custom' ? dto.customDays : parseInt(dto.duration);
+    const endsAt = new Date();
+    endsAt.setDate(endsAt.getDate() + durationDays);
+
+    // 4. Charge listing fee — if this throws, no auction is created
+    const feePence = await this.getListingFeePence();
+    const idempotencyKey = randomUUID();
+    const paymentIntentId = await this.stripe.chargeListingFee(
+      dealerId,
+      feePence,
+      idempotencyKey,
+    );
+
+    // 5. Insert auction + listing_fee record
+    try {
+      const [auction] = await this.db
+        .insert(auctionsTable)
+        .values({
+          sellerId: dealerId,
+          audience: 'dealers',
+          brand: dto.brand,
+          model: dto.model,
+          reference: dto.reference ?? '',
+          serial: dto.serial ?? '',
+          year: dto.year ?? '',
+          condition: dto.condition,
+          hasBox: dto.accessories.box,
+          hasPapers: dto.accessories.papers,
+          description: dto.description ?? '',
+          aiValuationMin: dto.aiValuationMin,
+          aiValuationMax: dto.aiValuationMax,
+          duration: dto.duration,
+          customDays: dto.customDays,
+          endsAt,
+          fulfilmentShip: dto.fulfilment.ship,
+          fulfilmentMeetup: dto.fulfilment.meetup,
+          photos: photoUrls,
+          dealerRadiusMiles: dto.dealerRadiusMiles ?? null,
+          sellerLatitude,
+          sellerLongitude,
+        })
+        .returning();
+
+      await this.db.insert(listingFeesTable).values({
+        auctionId: auction.id,
+        dealerId,
+        amountPence: feePence,
+        stripePaymentIntentId: paymentIntentId,
+      });
+
+      return { id: auction.id, status: auction.status, endsAt: auction.endsAt };
+    } catch (err) {
+      console.error(
+        '[AuctionsService] dealer listing DB insert failed (charge already taken), PI:',
+        paymentIntentId,
+        err,
+      );
+      throw new InternalServerErrorException('Failed to save listing');
+    }
+  }
+
+  async findDealerListingsForDealer(dealerId: string) {
+    const [dealer] = await this.db
+      .select({
+        lat: userTable.addressLatitude,
+        lng: userTable.addressLongitude,
+      })
+      .from(userTable)
+      .where(eq(userTable.id, dealerId))
+      .limit(1);
+
+    if (!dealer?.lat || !dealer?.lng) {
+      throw new BadRequestException(
+        'Dealer address not set. Complete your profile before browsing auctions.',
+      );
+    }
+
+    const dealerLat = parseFloat(dealer.lat);
+    const dealerLng = parseFloat(dealer.lng);
+    const lngDegreeMiles =
+      Math.abs(Math.cos((dealerLat * Math.PI) / 180)) * 69.0;
+
+    await this.db
+      .update(auctionsTable)
+      .set({ status: 'ended', updatedAt: new Date() })
+      .where(
+        and(
+          eq(auctionsTable.status, 'active'),
+          lt(auctionsTable.endsAt, new Date()),
+        ),
+      );
+
+    const myBidCte = this.db.$with('my_bid').as(
+      this.db
+        .select({
+          auctionId: bidsTable.auctionId,
+          amount: bidsTable.amount,
+        })
+        .from(bidsTable)
+        .where(eq(bidsTable.dealerId, dealerId)),
+    );
+
+    const rows = await this.db
+      .with(myBidCte)
+      .select({
+        id: auctionsTable.id,
+        sellerId: auctionsTable.sellerId,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        serial: auctionsTable.serial,
+        year: auctionsTable.year,
+        condition: auctionsTable.condition,
+        hasBox: auctionsTable.hasBox,
+        hasPapers: auctionsTable.hasPapers,
+        endsAt: auctionsTable.endsAt,
+        createdAt: auctionsTable.createdAt,
+        photos: auctionsTable.photos,
+        fulfilmentShip: auctionsTable.fulfilmentShip,
+        fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
+        myBidAmount: myBidCte.amount,
+      })
+      .from(auctionsTable)
+      .leftJoin(myBidCte, eq(myBidCte.auctionId, auctionsTable.id))
+      .where(
+        and(
+          eq(auctionsTable.status, 'active'),
+          eq(auctionsTable.audience, 'dealers'),
+          ne(auctionsTable.sellerId, dealerId),
+          or(
+            isNull(auctionsTable.dealerRadiusMiles),
+            and(
+              isNotNull(auctionsTable.sellerLatitude),
+              isNotNull(auctionsTable.sellerLongitude),
+              sql`CAST(${auctionsTable.sellerLatitude} AS FLOAT)
+                BETWEEN ${dealerLat} - CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / 69.0
+                    AND ${dealerLat} + CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / 69.0`,
+              sql`CAST(${auctionsTable.sellerLongitude} AS FLOAT)
+                BETWEEN ${dealerLng} - CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / ${lngDegreeMiles}
+                    AND ${dealerLng} + CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT) / ${lngDegreeMiles}`,
+              sql`3959.0 * 2.0 * ASIN(SQRT(
+                POWER(SIN(RADIANS(
+                  (CAST(${auctionsTable.sellerLatitude} AS FLOAT) - ${dealerLat}) / 2.0
+                )), 2) +
+                COS(RADIANS(${dealerLat})) *
+                COS(RADIANS(CAST(${auctionsTable.sellerLatitude} AS FLOAT))) *
+                POWER(SIN(RADIANS(
+                  (CAST(${auctionsTable.sellerLongitude} AS FLOAT) - ${dealerLng}) / 2.0
+                )), 2)
+              )) <= CAST(${auctionsTable.dealerRadiusMiles} AS FLOAT)`,
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(auctionsTable.endsAt));
+
+    return rows.map((r) => ({ ...r, isOwnListing: r.sellerId === dealerId }));
   }
 }

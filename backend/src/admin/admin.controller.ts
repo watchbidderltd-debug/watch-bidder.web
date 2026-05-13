@@ -43,4 +43,17 @@ export class AdminController {
   ) {
     return this.adminService.setFreeAccess(id, body.enabled, body.note ?? null);
   }
+
+  @Get('settings')
+  getSettings() {
+    return this.adminService.getSettings();
+  }
+
+  @Patch('settings/:key')
+  setSetting(
+    @Param('key') key: string,
+    @Body() body: { value: string },
+  ) {
+    return this.adminService.setSetting(key, body.value);
+  }
 }

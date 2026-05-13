@@ -111,6 +111,9 @@ export const auctionsTable = pgTable(
     sellerLatitude: numeric('seller_latitude', { precision: 9, scale: 6 }),
     sellerLongitude: numeric('seller_longitude', { precision: 9, scale: 6 }),
 
+    // Audience: 'public' = seller-to-dealer, 'dealers' = dealer-to-dealer
+    audience: text('audience').notNull().default('public'),
+
     // Lifecycle
     status: text('status').notNull().default('active'), // "active"|"ended"|"sold"
 
@@ -280,6 +283,25 @@ export const pendingFeesTable = pgTable('pending_fees', {
   nextRetryAt: timestamp('next_retry_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export const platformSettingsTable = pgTable('platform_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export const listingFeesTable = pgTable('listing_fees', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  auctionId: uuid('auction_id')
+    .notNull()
+    .references(() => auctionsTable.id),
+  dealerId: text('dealer_id')
+    .notNull()
+    .references(() => userTable.id),
+  amountPence: integer('amount_pence').notNull(),
+  stripePaymentIntentId: text('stripe_payment_intent_id').notNull(),
+  paidAt: timestamp('paid_at').notNull().defaultNow(),
 });
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {

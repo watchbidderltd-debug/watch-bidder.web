@@ -11,8 +11,16 @@ import {
   Plus,
   Loader2,
   CheckCircle2,
+  CheckCircle,
+  Tag,
+  Gavel,
+  MapPin,
+  Check,
+  AlertCircle,
+  Handshake,
 } from 'lucide-react';
 import api from '@/lib/api';
+import StripeSetupModal from '@/components/StripeSetupModal';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -34,6 +42,17 @@ interface AuctionDetail {
   fulfilmentMeetup: boolean;
   status: string;
   myBidAmount: number | null;
+  isOwnListing?: boolean;
+  audience?: string;
+}
+
+interface BidRow {
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  transactionId: string | null;
+  distanceMiles: number | null;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -255,6 +274,8 @@ export default function DealerAuctionDetailPage() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
 
+  const [bids, setBids] = useState<BidRow[]>([]);
+
   const [activePhoto, setActivePhoto] = useState(0);
   const [bidModalOpen, setBidModalOpen] = useState(false);
   const [bidSuccess, setBidSuccess] = useState(false);
@@ -265,7 +286,15 @@ export default function DealerAuctionDetailPage() {
   useEffect(() => {
     api
       .get<AuctionDetail>(`/dealer/auctions/${id}`)
-      .then(({ data }) => setAuction(data))
+      .then(({ data }) => {
+        setAuction(data);
+        if (data.isOwnListing) {
+          api
+            .get<BidRow[]>(`/auctions/${id}/bids`)
+            .then(({ data: b }) => setBids(b))
+            .catch(() => {});
+        }
+      })
       .catch(() => setFetchError('Auction not found or unavailable.'))
       .finally(() => setLoading(false));
   }, [id]);
@@ -323,6 +352,7 @@ export default function DealerAuctionDetailPage() {
 
   const time = getTimeComponents(auction.endsAt, now);
   const isEnded = time.ended || auction.status !== 'active';
+  const isOwnListing = auction.isOwnListing === true;
 
   return (
     <>
@@ -467,6 +497,60 @@ export default function DealerAuctionDetailPage() {
               </div>
             </div>
 
+            {/* Bids — visible to posting dealer only */}
+            {isOwnListing && (
+              <div className="bg-white border border-neutral-8 rounded-xl p-5">
+                <div className="flex items-center gap-2 mb-4">
+                  <Gavel className="w-4 h-4 text-neutral-4" />
+                  <h2 className="text-base font-semibold text-black">
+                    Bids
+                    {bids.length > 0 && (
+                      <span className="ml-2 text-sm font-normal text-neutral-4">
+                        ({bids.length})
+                      </span>
+                    )}
+                  </h2>
+                </div>
+
+                {bids.length === 0 ? (
+                  <p className="text-sm text-neutral-4">No bids yet.</p>
+                ) : (
+                  <div className="flex flex-col divide-y divide-neutral-8">
+                    {bids.map((bid, i) => (
+                      <div key={bid.id} className="flex items-center justify-between py-3 gap-4">
+                        <div className="flex items-center gap-3">
+                          <span className="w-6 h-6 rounded-full bg-neutral-8 flex items-center justify-center text-xs font-bold text-neutral-4 shrink-0">
+                            {i + 1}
+                          </span>
+                          <div>
+                            <p className="text-sm font-bold text-black">{fmt(bid.amount)}</p>
+                            {bid.distanceMiles != null && (
+                              <p className="text-xs text-neutral-5">{bid.distanceMiles} mi away</p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {bid.transactionId ? (
+                            <span className="text-xs font-semibold text-success bg-success/10 px-2 py-0.5 rounded-full">
+                              Accepted
+                            </span>
+                          ) : bid.status === 'declined' ? (
+                            <span className="text-xs font-semibold text-neutral-4 bg-neutral-8 px-2 py-0.5 rounded-full">
+                              Declined
+                            </span>
+                          ) : (
+                            <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Seller notes */}
             {auction.description && (
               <div className="bg-white border border-neutral-8 rounded-xl p-5">
@@ -531,8 +615,20 @@ export default function DealerAuctionDetailPage() {
                 </div>
               )}
 
+              {/* Owner notice */}
+              {isOwnListing && (
+                <div className="pt-4 border-t border-neutral-8">
+                  <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3">
+                    <Tag className="w-4 h-4 text-primary shrink-0" />
+                    <p className="text-sm text-primary font-medium">
+                      You listed this auction — bidding is disabled.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* CTA — hidden on mobile (sticky bar handles it) */}
-              {!isEnded && (
+              {!isEnded && !isOwnListing && (
                 <div className="hidden lg:block pt-4 space-y-2">
                   {bidError && (
                     <p className="text-xs text-error mb-3">{bidError}</p>
@@ -578,7 +674,7 @@ export default function DealerAuctionDetailPage() {
       </div>
 
       {/* ── Sticky mobile CTA ── */}
-      {!isEnded && (
+      {!isEnded && !isOwnListing && (
         <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-neutral-8 px-4 py-3">
           {confirmRemove ? (
             <div className="flex gap-2">

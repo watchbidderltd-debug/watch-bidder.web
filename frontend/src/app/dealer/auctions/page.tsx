@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -10,6 +11,7 @@ import {
   LayoutList,
   LayoutGrid,
   Package,
+  Tag,
 } from 'lucide-react';
 import api from '@/lib/api';
 
@@ -31,11 +33,26 @@ interface DealerAuction {
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
   myBidAmount: number | null;
+  isOwnListing?: boolean;
 }
 
+type TabKey = 'seller' | 'dealer' | 'mine';
 type SortKey = 'ending_soon' | 'newest';
-
 type ViewMode = 'list' | 'card';
+
+interface MyListing {
+  id: string;
+  brand: string;
+  model: string;
+  reference: string;
+  serial: string;
+  condition: string;
+  endsAt: string;
+  createdAt: string;
+  photos: string[];
+  status: string;
+  bidCount: number;
+}
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -156,10 +173,15 @@ function ListRow({
 
       <div className="flex-1 flex flex-col justify-between min-w-0">
         <div>
-          <div className="mb-3">
+          <div className="mb-3 flex items-center gap-2 flex-wrap">
             <h3 className="text-base font-bold text-black">
               {auction.brand} {auction.model}
             </h3>
+            {auction.isOwnListing && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                <Tag size={10} /> Your listing
+              </span>
+            )}
           </div>
 
           {/* meta grid */}
@@ -175,7 +197,11 @@ function ListRow({
             <div>
               <span className="text-neutral-4 text-xs uppercase tracking-wide">Your Bid</span>
               <p className="text-black font-bold mt-0.5">
-                {auction.myBidAmount != null ? fmt(auction.myBidAmount) : 'No bid'}
+                {auction.isOwnListing
+                  ? '—'
+                  : auction.myBidAmount != null
+                    ? fmt(auction.myBidAmount)
+                    : 'No bid'}
               </p>
             </div>
           </div>
@@ -241,8 +267,18 @@ function AuctionCard({
 
 export default function DealerAuctionsPage() {
   const now = useNow();
+  const searchParams = useSearchParams();
 
-  const [auctions, setAuctions] = useState<DealerAuction[]>([]);
+  const [tab, setTab] = useState<TabKey>(() => {
+    const param = searchParams.get('tab');
+    if (param === 'dealer') return 'dealer';
+    if (param === 'mine') return 'mine';
+    return 'seller';
+  });
+
+  const [sellerAuctions, setSellerAuctions] = useState<DealerAuction[]>([]);
+  const [dealerAuctions, setDealerAuctions] = useState<DealerAuction[]>([]);
+  const [myListings, setMyListings] = useState<MyListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
 
@@ -267,12 +303,21 @@ export default function DealerAuctionsPage() {
   const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
-    api
-      .get<DealerAuction[]>('/dealer/auctions')
-      .then(({ data }) => setAuctions(data))
+    Promise.all([
+      api.get<DealerAuction[]>('/dealer/auctions'),
+      api.get<DealerAuction[]>('/dealer/listings'),
+      api.get<MyListing[]>('/dealer/my-listings'),
+    ])
+      .then(([sRes, dRes, mRes]) => {
+        setSellerAuctions(sRes.data);
+        setDealerAuctions(dRes.data);
+        setMyListings(mRes.data);
+      })
       .catch(() => setFetchError('Failed to load auctions. Please refresh.'))
       .finally(() => setLoading(false));
   }, []);
+
+  const auctions = tab === 'mine' ? [] : tab === 'seller' ? sellerAuctions : dealerAuctions;
 
   const availableBrands = useMemo(() => {
     const brands = [...new Set(auctions.map((a) => a.brand).filter(Boolean))].sort();
@@ -349,34 +394,69 @@ export default function DealerAuctionsPage() {
   return (
     <div className="space-y-6">
 
+      {/* ── Tabs ── */}
+      <div className="flex gap-1 bg-neutral-9 border border-neutral-8 rounded-xl p-1 w-fit">
+        <button
+          onClick={() => setTab('seller')}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            tab === 'seller' ? 'bg-white text-black shadow-sm' : 'text-neutral-4 hover:text-black'
+          }`}
+        >
+          Seller Auctions
+        </button>
+        <button
+          onClick={() => setTab('dealer')}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            tab === 'dealer' ? 'bg-white text-black shadow-sm' : 'text-neutral-4 hover:text-black'
+          }`}
+        >
+          <Tag size={13} />
+          Dealer Auctions
+        </button>
+        <button
+          onClick={() => setTab('mine')}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            tab === 'mine' ? 'bg-white text-black shadow-sm' : 'text-neutral-4 hover:text-black'
+          }`}
+        >
+          My Listings
+        </button>
+      </div>
+
       {/* ── Header ── */}
       <div className="flex flex-col gap-3">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-black">Auctions</h1>
+            <h1 className="text-2xl font-bold text-black">
+              {tab === 'seller' ? 'Seller Auctions' : tab === 'dealer' ? 'Dealer Auctions' : 'My Listings'}
+            </h1>
             <p className="text-sm text-neutral-4 mt-1">
-              {filtered.length} of {auctions.length} auction{auctions.length !== 1 ? 's' : ''}
+              {tab === 'mine'
+                ? `${myListings.length} listing${myListings.length !== 1 ? 's' : ''}`
+                : `${filtered.length} of ${auctions.length} auction${auctions.length !== 1 ? 's' : ''}`}
             </p>
           </div>
 
           {/* filter + view toggles */}
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => setShowFilters((v) => !v)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
-                showFilters || activeFilterCount > 0
-                  ? 'bg-primary text-white border-primary'
-                  : 'bg-white text-neutral-3 border-neutral-7 hover:border-neutral-5'
-              }`}
-            >
-              <SlidersHorizontal size={14} />
-              Filters
-              {activeFilterCount > 0 && (
-                <span className="ml-0.5 w-5 h-5 rounded-full bg-white/20 text-[11px] font-bold flex items-center justify-center">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
+            {tab !== 'mine' && (
+              <button
+                onClick={() => setShowFilters((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                  showFilters || activeFilterCount > 0
+                    ? 'bg-primary text-white border-primary'
+                    : 'bg-white text-neutral-3 border-neutral-7 hover:border-neutral-5'
+                }`}
+              >
+                <SlidersHorizontal size={14} />
+                Filters
+                {activeFilterCount > 0 && (
+                  <span className="ml-0.5 w-5 h-5 rounded-full bg-white/20 text-[11px] font-bold flex items-center justify-center">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             <div className="flex items-center bg-white border border-neutral-7 rounded-lg overflow-hidden">
               <button
@@ -397,8 +477,8 @@ export default function DealerAuctionsPage() {
           </div>
         </div>
 
-        {/* search — full width on all sizes */}
-        <div className="relative">
+        {/* search — hidden on My Listings tab */}
+        <div className={`relative ${tab === 'mine' ? 'hidden' : ''}`}>
           <Search
             size={15}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-5"
@@ -414,7 +494,7 @@ export default function DealerAuctionsPage() {
       </div>
 
       {/* ── Filter bar ── */}
-      {showFilters && (
+      {tab !== 'mine' && showFilters && (
         <div className="bg-white border border-neutral-8 rounded-xl p-4">
           <div className="flex items-center justify-between mb-3 pb-3 border-b border-neutral-8">
             <span className="text-xs text-neutral-4">
@@ -491,8 +571,122 @@ export default function DealerAuctionsPage() {
         </div>
       )}
 
-      {/* ── Empty state ── */}
-      {filtered.length === 0 && (
+      {/* ── My Listings tab ── */}
+      {tab === 'mine' && (
+        myListings.length === 0 ? (
+          <div className="text-center py-16">
+            <div className="w-14 h-14 rounded-full bg-neutral-8 flex items-center justify-center mx-auto mb-4">
+              <Tag className="w-7 h-7 text-neutral-5" />
+            </div>
+            <p className="text-base font-semibold text-black mb-1">No dealer listings yet</p>
+            <p className="text-sm text-neutral-4 mb-4">
+              Use the &quot;List for dealers&quot; button on your dashboard to create one.
+            </p>
+          </div>
+        ) : view === 'list' ? (
+          <div className="flex flex-col gap-3">
+            {myListings.map((listing) => {
+              const timeMs = new Date(listing.endsAt).getTime() - now;
+              const isEnded = listing.status !== 'active' || timeMs <= 0;
+              return (
+                <Link
+                  key={listing.id}
+                  href={`/dealer/auctions/${listing.id}`}
+                  className="group bg-white border border-neutral-8 p-4 md:p-5 flex flex-col md:flex-row gap-4 md:gap-5 hover:border-primary/40 hover:shadow-sm transition-all rounded-lg"
+                >
+                  <WatchThumb photos={listing.photos} size="list" />
+                  <div className="flex-1 flex flex-col justify-between min-w-0">
+                    <div>
+                      <div className="flex items-center gap-2 mb-3 flex-wrap">
+                        <h3 className="text-base font-bold text-black">
+                          {listing.brand} {listing.model}
+                        </h3>
+                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                          isEnded ? 'bg-neutral-8 text-neutral-4' : 'bg-success/10 text-success'
+                        }`}>
+                          {isEnded ? 'Ended' : 'Live'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-3 text-sm mb-4">
+                        <div>
+                          <span className="text-neutral-4 text-xs uppercase tracking-wide">Serial</span>
+                          <p className="text-black font-medium mt-0.5">{listing.serial || '—'}</p>
+                        </div>
+                        <div>
+                          <span className="text-neutral-4 text-xs uppercase tracking-wide">Condition</span>
+                          <p className="text-black font-medium mt-0.5 uppercase">{listing.condition}</p>
+                        </div>
+                        <div>
+                          <span className="text-neutral-4 text-xs uppercase tracking-wide">Bids</span>
+                          <p className="text-black font-bold mt-0.5">{listing.bidCount}</p>
+                        </div>
+                      </div>
+                      {!isEnded && (
+                        <CountdownBar
+                          auction={{ ...listing, myBidAmount: null, year: '', hasBox: false, hasPapers: false, fulfilmentShip: false, fulfilmentMeetup: false }}
+                          now={now}
+                        />
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {myListings.map((listing) => {
+              const timeMs = new Date(listing.endsAt).getTime() - now;
+              const isEnded = listing.status !== 'active' || timeMs <= 0;
+              return (
+                <Link
+                  key={listing.id}
+                  href={`/dealer/auctions/${listing.id}`}
+                  className="group bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
+                >
+                  <WatchThumb photos={listing.photos} size="card" />
+                  <div className="p-4 flex flex-col gap-3 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-black leading-tight truncate">
+                          {listing.brand} {listing.model}
+                        </h3>
+                        {listing.reference && (
+                          <p className="text-xs text-neutral-5 mt-0.5 truncate">{listing.reference}</p>
+                        )}
+                      </div>
+                      <span className={`shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                        isEnded ? 'bg-neutral-8 text-neutral-4' : 'bg-success/10 text-success'
+                      }`}>
+                        {isEnded ? 'Ended' : 'Live'}
+                      </span>
+                    </div>
+                    <div className="text-sm">
+                      <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium">Condition</p>
+                      <p className="font-semibold text-black capitalize">{listing.condition}</p>
+                    </div>
+                    <div className="text-sm">
+                      <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium">Bids</p>
+                      <p className="font-bold text-black">{listing.bidCount}</p>
+                    </div>
+                    {!isEnded && (
+                      <div className="mt-auto">
+                        <CountdownBar
+                          auction={{ ...listing, myBidAmount: null, year: '', hasBox: false, hasPapers: false, fulfilmentShip: false, fulfilmentMeetup: false }}
+                          now={now}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {/* ── Empty state (seller/dealer tabs) ── */}
+      {tab !== 'mine' && filtered.length === 0 && (
         <div className="text-center py-16">
           <div className="w-14 h-14 rounded-full bg-neutral-8 flex items-center justify-center mx-auto mb-4">
             <Package className="w-7 h-7 text-neutral-5" />
@@ -517,7 +711,7 @@ export default function DealerAuctionsPage() {
       )}
 
       {/* ── List view ── */}
-      {view === 'list' && filtered.length > 0 && (
+      {tab !== 'mine' && view === 'list' && filtered.length > 0 && (
         <div className="flex flex-col gap-3">
           {filtered.map((auction) => (
             <ListRow key={auction.id} auction={auction} now={now} />
@@ -526,7 +720,7 @@ export default function DealerAuctionsPage() {
       )}
 
       {/* ── Card view ── */}
-      {view === 'card' && filtered.length > 0 && (
+      {tab !== 'mine' && view === 'card' && filtered.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((auction) => (
             <AuctionCard key={auction.id} auction={auction} now={now} />

@@ -232,6 +232,13 @@
       "when": 1778687016759,
       "tag": "0032_luxuriant_harpoon",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1778693169968,
+      "tag": "0033_nervous_doorman",
+      "breakpoints": true
     }
   ]
 }

@@ -313,6 +313,64 @@ export class StripeService {
     );
   }
 
+  // ─── Listing fee ────────────────────────────────────────────────────────────
+
+  async chargeListingFee(
+    dealerId: string,
+    amountPence: number,
+    idempotencyKey: string,
+  ): Promise<string> {
+    const [user] = await this.db
+      .select({ stripeCustomerId: userTable.stripeCustomerId })
+      .from(userTable)
+      .where(eq(userTable.id, dealerId))
+      .limit(1);
+
+    if (!user?.stripeCustomerId) {
+      throw new UnprocessableEntityException(
+        'No billing account found. Subscribe to the dealer plan first.',
+      );
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const customer = (await this.stripe.customers.retrieve(
+      user.stripeCustomerId,
+    )) as any;
+    const paymentMethodId =
+      (customer.invoice_settings?.default_payment_method as string | null) ??
+      null;
+
+    if (!paymentMethodId) {
+      throw new UnprocessableEntityException(
+        'No payment method on file. Add a card via your subscription settings.',
+      );
+    }
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const intent: any = await this.stripe.paymentIntents.create(
+        {
+          amount: amountPence,
+          currency: 'gbp',
+          customer: user.stripeCustomerId,
+          payment_method: paymentMethodId,
+          off_session: true,
+          confirm: true,
+          description: 'Luvore dealer listing fee',
+        },
+        { idempotencyKey },
+      );
+      return intent.id as string;
+    } catch (err: unknown) {
+      const msg =
+        (err as { raw?: { message?: string }; message?: string })?.raw
+          ?.message ??
+        (err as { message?: string })?.message ??
+        'Card charge failed';
+      throw new UnprocessableEntityException(msg);
+    }
+  }
+
   // ─── Shared ─────────────────────────────────────────────────────────────────
 
   private async getOrCreateCustomer(userId: string): Promise<string> {

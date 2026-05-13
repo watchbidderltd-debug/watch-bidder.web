@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import * as nodemailer from 'nodemailer';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 
 type DealerRow = {
   id: string;
@@ -33,7 +34,10 @@ type DealerRow = {
 export class AdminService {
   private transporter: nodemailer.Transporter;
 
-  constructor(@Inject(DRIZZLE_TOKEN) private db: DrizzleDB) {
+  constructor(
+    @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
+    private platformSettings: PlatformSettingsService,
+  ) {
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT ?? 587),
@@ -295,6 +299,14 @@ export class AdminService {
         err,
       );
     }
+  }
+
+  async getSettings(): Promise<Record<string, string>> {
+    return this.platformSettings.listAll();
+  }
+
+  async setSetting(key: string, value: string): Promise<void> {
+    await this.platformSettings.set(key, value);
   }
 
   async setFreeAccess(

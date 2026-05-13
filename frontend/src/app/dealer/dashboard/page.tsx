@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Package,
   Bell,
+  PlusCircle,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import api from "@/lib/api";
@@ -167,13 +168,22 @@ export default function DealerDashboard() {
   return (
     <>
       {/* Welcome */}
-      <div className="mb-8 md:mb-10">
-        <h1 className="text-2xl md:text-[33px] font-semibold text-black leading-tight">
-          Welcome back, {firstName}
-        </h1>
-        <p className="text-sm md:text-base text-neutral-4 mt-1">
-          Browse auctions, manage your bids and track transactions.
-        </p>
+      <div className="mb-8 md:mb-10 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl md:text-[33px] font-semibold text-black leading-tight">
+            Welcome back, {firstName}
+          </h1>
+          <p className="text-sm md:text-base text-neutral-4 mt-1">
+            Browse auctions, manage your bids and track transactions.
+          </p>
+        </div>
+        <Link
+          href="/dealer/listings/new"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-primary/90 transition-colors shrink-0"
+        >
+          <PlusCircle className="w-4 h-4" />
+          List for dealers
+        </Link>
       </div>
 
       {/* Active Auctions */}

@@ -15,6 +15,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../auth/auth.guard';
 import { AuctionsService } from './auctions.service';
+import { CreateAuctionDto } from './dto/create-auction.dto';
 import { S3Service } from '../s3/s3.service';
 
 @Controller('dealer')
@@ -23,6 +24,54 @@ export class DealerController {
     private readonly auctionsService: AuctionsService,
     private readonly s3: S3Service,
   ) {}
+
+  // ─── Dealer listings (audience: 'dealers') ────────────────────────────────
+
+  @Get('listings/fee')
+  @UseGuards(AuthGuard)
+  async getListingFee() {
+    const amountPence = await this.auctionsService.getListingFeePence();
+    return { amountPence, amountGbp: amountPence / 100 };
+  }
+
+  @Get('listings')
+  @UseGuards(AuthGuard)
+  findListings(@Req() req: { user: { id: string } }) {
+    return this.auctionsService.findDealerListingsForDealer(req.user.id);
+  }
+
+  @Get('my-listings')
+  @UseGuards(AuthGuard)
+  findMyListings(@Req() req: { user: { id: string } }) {
+    return this.auctionsService.findMyDealerListings(req.user.id);
+  }
+
+  @Post('listings')
+  @UseGuards(AuthGuard)
+  @UseInterceptors(
+    FilesInterceptor('photos', 20, {
+      limits: { fileSize: 10 * 1024 * 1024 },
+      fileFilter: (_, file, cb) => {
+        if (!file.mimetype.startsWith('image/')) {
+          cb(new BadRequestException('Only image files are allowed'), false);
+        } else {
+          cb(null, true);
+        }
+      },
+    }),
+  )
+  async createListing(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Body() dto: CreateAuctionDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    if (!files || files.length === 0) {
+      throw new BadRequestException('At least one photo is required');
+    }
+    return this.auctionsService.createDealerListing(dto, files, req.user.id);
+  }
+
+  // ─── Bids / transactions ───────────────────────────────────────────────────
 
   @Get('bids')
   @UseGuards(AuthGuard)
