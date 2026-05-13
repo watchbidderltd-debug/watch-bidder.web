@@ -234,6 +234,7 @@ export class AuctionsService {
         id: auctionsTable.id,
         sellerLat: auctionsTable.sellerLatitude,
         sellerLng: auctionsTable.sellerLongitude,
+        audience: auctionsTable.audience,
       })
       .from(auctionsTable)
       .where(
@@ -300,7 +301,9 @@ export class AuctionsService {
 
       return {
         id: row.id,
-        amount: this.calcNetAmount(row.amount),
+        amount: auction.audience === 'dealers'
+          ? row.amount
+          : this.calcNetAmount(row.amount),
         status: row.status,
         createdAt: row.createdAt,
         transactionId: row.transactionId,
@@ -365,6 +368,7 @@ export class AuctionsService {
         id: auctionsTable.id,
         status: auctionsTable.status,
         sellerId: auctionsTable.sellerId,
+        audience: auctionsTable.audience,
       })
       .from(auctionsTable)
       .where(eq(auctionsTable.id, auctionId))
@@ -376,6 +380,34 @@ export class AuctionsService {
     }
     if (auction.sellerId === dealerId) {
       throw new BadRequestException('You cannot bid on your own listing');
+    }
+
+    // Enforce minimum increment on dealer-to-dealer auctions.
+    // Compare against the highest active bid from OTHER dealers only —
+    // a dealer updating their own existing bid shouldn't be blocked by it.
+    if (auction.audience === 'dealers') {
+      const minIncrement = await this.settings.getNumber(
+        'dealer_bid_min_increment_gbp',
+        100,
+      );
+      const [highestOther] = await this.db
+        .select({ amount: bidsTable.amount })
+        .from(bidsTable)
+        .where(
+          and(
+            eq(bidsTable.auctionId, auctionId),
+            eq(bidsTable.status, 'active'),
+            ne(bidsTable.dealerId, dealerId),
+          ),
+        )
+        .orderBy(desc(bidsTable.amount))
+        .limit(1);
+
+      if (highestOther && amount < highestOther.amount + minIncrement) {
+        throw new BadRequestException(
+          `Bid must be at least £${highestOther.amount + minIncrement}`,
+        );
+      }
     }
 
     // Upsert: one bid per dealer per auction
@@ -431,6 +463,7 @@ export class AuctionsService {
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
+        audience: auctionsTable.audience,
       })
       .from(transactionsTable)
       .innerJoin(
@@ -1098,8 +1131,10 @@ export class AuctionsService {
         dealerId: transactionsTable.dealerId,
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
+        audience: auctionsTable.audience,
       })
       .from(transactionsTable)
+      .innerJoin(auctionsTable, eq(transactionsTable.auctionId, auctionsTable.id))
       .where(eq(transactionsTable.id, transactionId))
       .limit(1);
 
@@ -1152,7 +1187,7 @@ export class AuctionsService {
       transactionId,
       'dealer',
       'revised_price_proposed',
-      `Dealer proposed revised price: £${this.calcNetAmount(payload.amount)} — ${payload.reason.trim()}`,
+      `Dealer proposed revised price: £${tx.audience === 'dealers' ? payload.amount : this.calcNetAmount(payload.amount)} — ${payload.reason.trim()}`,
     );
 
     return updated;
@@ -1227,8 +1262,10 @@ export class AuctionsService {
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
+        audience: auctionsTable.audience,
       })
       .from(transactionsTable)
+      .innerJoin(auctionsTable, eq(transactionsTable.auctionId, auctionsTable.id))
       .where(eq(transactionsTable.id, transactionId))
       .limit(1);
 
@@ -1277,7 +1314,7 @@ export class AuctionsService {
       transactionId,
       'seller',
       'revised_price_accepted',
-      `Seller accepted revised price: £${this.calcNetAmount(revisedAmount)}`,
+      `Seller accepted revised price: £${tx.audience === 'dealers' ? revisedAmount : this.calcNetAmount(revisedAmount)}`,
     );
 
     return updated;
@@ -1402,7 +1439,11 @@ export class AuctionsService {
 
   async acceptBid(auctionId: string, bidId: string, sellerId: string) {
     const [auction] = await this.db
-      .select({ id: auctionsTable.id, status: auctionsTable.status })
+      .select({
+        id: auctionsTable.id,
+        status: auctionsTable.status,
+        audience: auctionsTable.audience,
+      })
       .from(auctionsTable)
       .where(
         and(
@@ -1419,7 +1460,10 @@ export class AuctionsService {
       );
     }
 
-    await this.stripe.validatePaymentMethod(sellerId);
+    // D2D auctions: no completion fees, so payment method validation is irrelevant
+    if (auction.audience !== 'dealers') {
+      await this.stripe.validatePaymentMethod(sellerId);
+    }
 
     // Accept winning bid
     const [accepted] = await this.db
@@ -1634,6 +1678,54 @@ export class AuctionsService {
       .orderBy(asc(auctionsTable.endsAt));
   }
 
+  async getDealerAuctionBids(auctionId: string, dealerId: string) {
+    const [auction] = await this.db
+      .select({ audience: auctionsTable.audience })
+      .from(auctionsTable)
+      .where(eq(auctionsTable.id, auctionId))
+      .limit(1);
+
+    if (!auction || auction.audience !== 'dealers') return null;
+
+    const rows = await this.db
+      .select({
+        id: bidsTable.id,
+        dealerId: bidsTable.dealerId,
+        amount: bidsTable.amount,
+        status: bidsTable.status,
+        createdAt: bidsTable.createdAt,
+      })
+      .from(bidsTable)
+      .where(eq(bidsTable.auctionId, auctionId))
+      .orderBy(desc(bidsTable.amount));
+
+    // Assign opaque labels in order of each dealer's first bid (chronological)
+    const firstSeen = new Map<string, Date>();
+    for (const row of [...rows].sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+    )) {
+      if (!firstSeen.has(row.dealerId))
+        firstSeen.set(row.dealerId, row.createdAt);
+    }
+    const ordered = [...firstSeen.entries()].sort(
+      ([, a], [, b]) => a.getTime() - b.getTime(),
+    );
+    const labelMap = new Map(
+      ordered.map(([id], i) => [id, `Dealer ${String.fromCharCode(65 + i)}`]),
+    );
+
+    const highestActive = rows.find((r) => r.status === 'active');
+
+    return rows.map((r) => ({
+      label: labelMap.get(r.dealerId) ?? 'Dealer ?',
+      amount: r.amount,
+      createdAt: r.createdAt,
+      status: r.status,
+      isOwn: r.dealerId === dealerId,
+      isHighest: r.id === highestActive?.id,
+    }));
+  }
+
   async findMyDealerListings(dealerId: string) {
     await this.db
       .update(auctionsTable)
@@ -1676,6 +1768,10 @@ export class AuctionsService {
 
   async getListingFeePence(): Promise<number> {
     return this.settings.getNumber('dealer_listing_fee_pence', 5000);
+  }
+
+  async getDealerBidMinIncrement(): Promise<number> {
+    return this.settings.getNumber('dealer_bid_min_increment_gbp', 100);
   }
 
   async createDealerListing(

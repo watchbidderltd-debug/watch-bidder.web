@@ -34,6 +34,21 @@ export class DealerController {
     return { amountPence, amountGbp: amountPence / 100 };
   }
 
+  @Get('listings/:id/bids')
+  @UseGuards(AuthGuard)
+  async getDealerAuctionBids(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    const bids = await this.auctionsService.getDealerAuctionBids(
+      id,
+      req.user.id,
+    );
+    if (!bids) throw new NotFoundException('Auction not found');
+    const minIncrement = await this.auctionsService.getDealerBidMinIncrement();
+    return { bids, minIncrement };
+  }
+
   @Get('listings')
   @UseGuards(AuthGuard)
   findListings(@Req() req: { user: { id: string } }) {

@@ -37,6 +37,10 @@ const DEALER_FEE_RATE = parseFloat(process.env.NEXT_PUBLIC_DEALER_FEE_RATE ?? '0
 function netAmt(gross: number): number {
   return gross - Math.round(gross * DEALER_FEE_RATE);
 }
+// D2D transactions have no completion fee — both parties transact at face value.
+function txNet(gross: number, audience: string | undefined): number {
+  return audience === 'dealers' ? gross : netAmt(gross);
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -89,6 +93,7 @@ export interface Transaction {
   disputeDescription?: string | null;
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
+  audience?: string;
 }
 
 export interface TransactionEvent {
@@ -356,7 +361,7 @@ function DealSummaryCard({ tx, role }: { tx: Transaction; role: Role }) {
           <h4 className="text-base font-bold text-black">{watchName}</h4>
           <p className="text-sm text-neutral-4">Accepted Bid</p>
           <p className="text-xl font-extrabold text-black">
-            £{(role === "dealer" ? tx.amount : netAmt(tx.amount)).toLocaleString()}
+            £{(role === "dealer" ? tx.amount : txNet(tx.amount, tx.audience)).toLocaleString()}
           </p>
           <div className="flex flex-wrap gap-4 sm:gap-6 pt-1">
             <div>
@@ -493,7 +498,7 @@ function PaymentCard({
             <h2 className="text-lg font-semibold text-black mb-2">Confirm payment sent?</h2>
             <p className="text-sm text-neutral-4 mb-4">
               Confirm you have transferred{" "}
-              <span className="font-semibold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}
+              <span className="font-semibold text-black">£{txNet(tx.amount, tx.audience).toLocaleString()}</span>{" "}
               to the seller. This cannot be undone.
             </p>
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
@@ -529,7 +534,7 @@ function PaymentCard({
             <h2 className="text-lg font-semibold text-black mb-2">Confirm payment received?</h2>
             <p className="text-sm text-neutral-4 mb-4">
               Confirm you have received{" "}
-              <span className="font-semibold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}
+              <span className="font-semibold text-black">£{txNet(tx.amount, tx.audience).toLocaleString()}</span>{" "}
               from the dealer. This will complete the transaction.
             </p>
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6">
@@ -563,14 +568,14 @@ function PaymentCard({
           {role === "dealer" ? (
             <>
               <p className="text-sm text-neutral-3">
-                Transfer <span className="font-bold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}to the seller&apos;s bank account via direct bank transfer.
+                Transfer <span className="font-bold text-black">£{txNet(tx.amount, tx.audience).toLocaleString()}</span>{" "}to the seller&apos;s bank account via direct bank transfer.
               </p>
               <p className="text-xs text-neutral-5 mt-1">Escrow is not used. Payment is made directly between parties.</p>
             </>
           ) : (
             <p className="text-sm text-neutral-3">
               Waiting for the dealer to transfer{" "}
-              <span className="font-bold text-black">£{netAmt(tx.amount).toLocaleString()}</span>{" "}
+              <span className="font-bold text-black">£{txNet(tx.amount, tx.audience).toLocaleString()}</span>{" "}
               to your bank account.
             </p>
           )}
@@ -687,10 +692,12 @@ function ShippingCard({
         role === "seller" ? (
           <>
             <p className="text-sm text-neutral-4 mb-4">Enter your shipping details so the dealer can track the delivery.</p>
-            <div className="flex items-center gap-3 bg-success/10 rounded-lg px-4 py-3 mb-4">
-              <BadgeCheck size={18} className="text-success shrink-0" />
-              <p className="text-sm text-success font-medium">You&apos;re shipping to a verified dealer on our network.</p>
-            </div>
+            {tx.audience !== 'dealers' && (
+              <div className="flex items-center gap-3 bg-success/10 rounded-lg px-4 py-3 mb-4">
+                <BadgeCheck size={18} className="text-success shrink-0" />
+                <p className="text-sm text-success font-medium">You&apos;re shipping to a verified dealer on our network.</p>
+              </div>
+            )}
             {trackingForm}
           </>
         ) : (
@@ -856,7 +863,7 @@ function RevisedPriceModal({
   tx: Transaction;
   endpoint: string;
   onClose: () => void;
-  onSubmitted: () => Promise<void>;
+  onSubmitted: () => Promise<unknown>;
 }) {
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
@@ -962,7 +969,7 @@ function VerificationCard({
   tx: Transaction;
   onUpdate: (data: Partial<Transaction>) => Promise<void>;
   onDispute: (origin?: DisputeOrigin) => void;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<Transaction>;
   revisedPriceEndpoint: string;
 }) {
   const [saving, setSaving] = useState(false);
@@ -993,8 +1000,8 @@ function VerificationCard({
       );
     }
 
-    const netOriginal = netAmt(tx.amount);
-    const netRevised = netAmt(proposal!.amount);
+    const netOriginal = txNet(tx.amount, tx.audience);
+    const netRevised = txNet(proposal!.amount, tx.audience);
     const diff = netRevised - netOriginal;
     const diffSign = diff >= 0 ? "+" : "−";
     const diffAbs = Math.abs(diff);
@@ -1023,6 +1030,9 @@ function VerificationCard({
                     try {
                       await api.post(`${revisedPriceEndpoint}/${tx.id}/revised-price/accept`);
                       await onRefresh();
+                    } catch (err: unknown) {
+                      await onRefresh();
+                      if ((err as { response?: { status?: number } })?.response?.status !== 400) throw err;
                     } finally {
                       setSaving(false);
                       setShowAcceptConfirm(false);
@@ -1079,7 +1089,10 @@ function VerificationCard({
             {/* Actions */}
             <div className="flex flex-col gap-2 pt-1">
               <button
-                onClick={() => setShowAcceptConfirm(true)}
+                onClick={async () => {
+                  const fresh = await onRefresh();
+                  if (fresh.revisedPriceProposal) setShowAcceptConfirm(true);
+                }}
                 className="w-full bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2"
               >
                 <CheckCircle size={16} />
@@ -1090,8 +1103,14 @@ function VerificationCard({
                 onClick={async () => {
                   setRejecting(true);
                   try {
+                    const fresh = await onRefresh();
+                    if (!fresh.revisedPriceProposal) return;
                     await api.post(`${revisedPriceEndpoint}/${tx.id}/revised-price/reject`);
                     await onRefresh();
+                    onDispute('revised_price');
+                  } catch (err: unknown) {
+                    await onRefresh();
+                    if ((err as { response?: { status?: number } })?.response?.status !== 400) throw err;
                   } finally {
                     setRejecting(false);
                   }
@@ -1183,6 +1202,9 @@ function VerificationCard({
               try {
                 await api.delete(`${revisedPriceEndpoint}/${tx.id}/revised-price`);
                 await onRefresh();
+              } catch (err: unknown) {
+                await onRefresh();
+                if ((err as { response?: { status?: number } })?.response?.status !== 400) throw err;
               } finally {
                 setWithdrawing(false);
               }
@@ -1700,7 +1722,7 @@ function CompletedTransactionSummaryCard({
         </div>
         <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
           <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Final Amount</p>
-          <p className="text-sm font-semibold text-black">£{netAmt(tx.amount).toLocaleString()}</p>
+          <p className="text-sm font-semibold text-black">£{txNet(tx.amount, tx.audience).toLocaleString()}</p>
         </div>
         <div className="bg-neutral-9 rounded-lg px-3 py-2.5">
           <p className="text-[11px] text-neutral-5 uppercase tracking-wide">Fulfilment Method</p>
@@ -1743,7 +1765,7 @@ function DisputeWizardModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmitted: () => Promise<void>;
+  onSubmitted: () => Promise<unknown>;
   txId: string;
   role: Role;
   endpoint: string;
@@ -2172,7 +2194,7 @@ function Sidebar({
         <div className="space-y-3">
           {[
             { label: "Watch", value: `${tx.brand} ${tx.model}` },
-            { label: "Amount", value: `£${(role === "dealer" ? tx.amount : netAmt(tx.amount)).toLocaleString()}` },
+            { label: "Amount", value: `£${(role === "dealer" ? tx.amount : txNet(tx.amount, tx.audience)).toLocaleString()}` },
             { label: "Seller", value: tx.sellerName },
             { label: "Dealer", value: tx.dealerName },
             {
@@ -2270,13 +2292,14 @@ export default function TransactionPage({
   const disputeEndpoint = role === "seller" ? "/auctions/transactions" : "/dealer/transactions";
   const revisedPriceEndpoint = role === "seller" ? "/auctions/transactions" : "/dealer/transactions";
 
-  const refreshTransactionState = async () => {
+  const refreshTransactionState = async (): Promise<Transaction> => {
     const [txRes, evRes] = await Promise.all([
       api.get<Transaction>(fetchEndpoint),
       api.get<TransactionEvent[]>(eventsEndpoint),
     ]);
     setTx(txRes.data);
     setEvents(evRes.data);
+    return txRes.data;
   };
 
   useEffect(() => {

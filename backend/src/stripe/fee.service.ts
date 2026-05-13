@@ -46,6 +46,7 @@ export class FeeService {
         sellerCustomerId: sellerUser.stripeCustomerId,
         sellerPaymentMethodId: sellerUser.stripePaymentMethodId,
         dealerCustomerId: dealerUser.stripeCustomerId,
+        audience: auctionsTable.audience,
       })
       .from(transactionsTable)
       .innerJoin(
@@ -58,6 +59,10 @@ export class FeeService {
       .limit(1);
 
     if (!tx) return;
+
+    // Dealer-to-dealer transactions: margin was captured at listing time.
+    // No completion fees charged to either party.
+    if (tx.audience === 'dealers') return;
 
     const feeRate = this.feeRate;
     // Amount stored in whole GBP — convert to pence for Stripe
