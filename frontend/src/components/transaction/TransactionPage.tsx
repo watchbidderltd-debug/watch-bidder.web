@@ -1107,7 +1107,6 @@ function VerificationCard({
                     if (!fresh.revisedPriceProposal) return;
                     await api.post(`${revisedPriceEndpoint}/${tx.id}/revised-price/reject`);
                     await onRefresh();
-                    onDispute('revised_price');
                   } catch (err: unknown) {
                     await onRefresh();
                     if ((err as { response?: { status?: number } })?.response?.status !== 400) throw err;

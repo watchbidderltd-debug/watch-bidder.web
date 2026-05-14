@@ -1758,6 +1758,7 @@ export class AuctionsService {
         and(
           eq(auctionsTable.sellerId, dealerId),
           eq(auctionsTable.audience, 'dealers'),
+          eq(auctionsTable.status, 'active'),
         ),
       )
       .groupBy(auctionsTable.id)
