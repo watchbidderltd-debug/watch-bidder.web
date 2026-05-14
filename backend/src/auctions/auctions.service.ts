@@ -26,6 +26,7 @@ import { PostcodesService } from '../postcodes/postcodes.service';
 import { StripeService } from '../stripe/stripe.service';
 import { FeeService } from '../stripe/fee.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { PromotionsService } from '../promotions/promotions.service';
 import {
   auctionsTable,
   bidsTable,
@@ -61,6 +62,7 @@ export class AuctionsService {
     private stripe: StripeService,
     private fee: FeeService,
     private settings: PlatformSettingsService,
+    private promotions: PromotionsService,
   ) {}
 
   private get dealerFeeRate(): number {
@@ -301,9 +303,10 @@ export class AuctionsService {
 
       return {
         id: row.id,
-        amount: auction.audience === 'dealers'
-          ? row.amount
-          : this.calcNetAmount(row.amount),
+        amount:
+          auction.audience === 'dealers'
+            ? row.amount
+            : this.calcNetAmount(row.amount),
         status: row.status,
         createdAt: row.createdAt,
         transactionId: row.transactionId,
@@ -451,9 +454,9 @@ export class AuctionsService {
         meetupProposal: transactionsTable.meetupProposal,
         meetupDetails: transactionsTable.meetupDetails,
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
         verifiedAt: transactionsTable.verifiedAt,
         completedAt: transactionsTable.completedAt,
@@ -1031,9 +1034,9 @@ export class AuctionsService {
         id: transactionsTable.id,
         sellerId: transactionsTable.sellerId,
         dealerId: transactionsTable.dealerId,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
       })
       .from(transactionsTable)
@@ -1134,7 +1137,10 @@ export class AuctionsService {
         audience: auctionsTable.audience,
       })
       .from(transactionsTable)
-      .innerJoin(auctionsTable, eq(transactionsTable.auctionId, auctionsTable.id))
+      .innerJoin(
+        auctionsTable,
+        eq(transactionsTable.auctionId, auctionsTable.id),
+      )
       .where(eq(transactionsTable.id, transactionId))
       .limit(1);
 
@@ -1197,12 +1203,12 @@ export class AuctionsService {
     const [tx] = await this.db
       .select({
         dealerId: transactionsTable.dealerId,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
       })
       .from(transactionsTable)
@@ -1256,16 +1262,19 @@ export class AuctionsService {
       .select({
         sellerId: transactionsTable.sellerId,
         status: transactionsTable.status,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
         audience: auctionsTable.audience,
       })
       .from(transactionsTable)
-      .innerJoin(auctionsTable, eq(transactionsTable.auctionId, auctionsTable.id))
+      .innerJoin(
+        auctionsTable,
+        eq(transactionsTable.auctionId, auctionsTable.id),
+      )
       .where(eq(transactionsTable.id, transactionId))
       .limit(1);
 
@@ -1325,11 +1334,11 @@ export class AuctionsService {
       .select({
         sellerId: transactionsTable.sellerId,
         status: transactionsTable.status,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         verificationTimerPausedMs: transactionsTable.verificationTimerPausedMs,
       })
       .from(transactionsTable)
@@ -1771,6 +1780,14 @@ export class AuctionsService {
     return this.settings.getNumber('dealer_listing_fee_pence', 5000);
   }
 
+  getActivePromo() {
+    return this.promotions.getActivePromo();
+  }
+
+  applyPromoDiscount(basePence: number, discountPercent: number): number {
+    return this.promotions.applyDiscount(basePence, discountPercent);
+  }
+
   async getDealerBidMinIncrement(): Promise<number> {
     return this.settings.getNumber('dealer_bid_min_increment_gbp', 100);
   }
@@ -1817,13 +1834,20 @@ export class AuctionsService {
     endsAt.setDate(endsAt.getDate() + durationDays);
 
     // 4. Charge listing fee — if this throws, no auction is created
-    const feePence = await this.getListingFeePence();
-    const idempotencyKey = randomUUID();
-    const paymentIntentId = await this.stripe.chargeListingFee(
-      dealerId,
-      feePence,
-      idempotencyKey,
-    );
+    const basePence = await this.getListingFeePence();
+    const activePromo = await this.promotions.getActivePromo();
+    const feePence = activePromo
+      ? this.promotions.applyDiscount(basePence, activePromo.discountPercent)
+      : basePence;
+
+    let paymentIntentId: string | null = null;
+    if (feePence > 0) {
+      paymentIntentId = await this.stripe.chargeListingFee(
+        dealerId,
+        feePence,
+        randomUUID(),
+      );
+    }
 
     // 5. Insert auction + listing_fee record
     try {
@@ -1858,6 +1882,7 @@ export class AuctionsService {
       await this.db.insert(listingFeesTable).values({
         auctionId: auction.id,
         dealerId,
+        promoId: activePromo?.id ?? null,
         amountPence: feePence,
         stripePaymentIntentId: paymentIntentId,
       });

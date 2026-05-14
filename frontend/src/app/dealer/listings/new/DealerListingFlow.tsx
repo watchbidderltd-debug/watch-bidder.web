@@ -69,11 +69,24 @@ export default function DealerListingFlow() {
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [listingFeeGbp, setListingFeeGbp] = useState<number | null>(null);
+  const [originalFeeGbp, setOriginalFeeGbp] = useState<number | null>(null);
+  const [activePromo, setActivePromo] = useState<{
+    name: string;
+    discountPercent: number;
+  } | null>(null);
 
   useEffect(() => {
     api
-      .get<{ amountGbp: number }>("/dealer/listings/fee")
-      .then(({ data }) => setListingFeeGbp(data.amountGbp))
+      .get<{
+        amountGbp: number;
+        originalAmountGbp: number;
+        promo: { name: string; discountPercent: number } | null;
+      }>("/dealer/listings/fee")
+      .then(({ data }) => {
+        setListingFeeGbp(data.amountGbp);
+        setOriginalFeeGbp(data.originalAmountGbp);
+        setActivePromo(data.promo);
+      })
       .catch(() => setListingFeeGbp(50));
   }, []);
 
@@ -263,9 +276,19 @@ export default function DealerListingFlow() {
                   <CreditCard className="w-4 h-4 text-primary shrink-0" />
                   <div className="flex-1 text-sm">
                     <span className="text-neutral-4">Listing fee</span>
-                    <span className="font-bold text-black ml-2">
-                      £{listingFeeGbp.toLocaleString()}
+                    {activePromo && originalFeeGbp !== null && originalFeeGbp !== listingFeeGbp && (
+                      <span className="line-through text-neutral-5 ml-2">
+                        £{originalFeeGbp.toLocaleString()}
+                      </span>
+                    )}
+                    <span className="font-bold text-black ml-1.5">
+                      {listingFeeGbp === 0 ? "Free" : `£${listingFeeGbp.toLocaleString()}`}
                     </span>
+                    {activePromo && (
+                      <span className="ml-2 text-[11px] font-semibold text-primary">
+                        {activePromo.name}
+                      </span>
+                    )}
                   </div>
                   <span className="text-xs text-neutral-5">charged on launch</span>
                 </div>
@@ -286,9 +309,11 @@ export default function DealerListingFlow() {
                   {actionLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                   {actionLoading
                     ? "Processing..."
-                    : listingFeeGbp != null
-                      ? `Pay £${listingFeeGbp.toLocaleString()} and launch`
-                      : "Pay listing fee and launch"}
+                    : listingFeeGbp === 0
+                      ? "Launch for free"
+                      : listingFeeGbp != null
+                        ? `Pay £${listingFeeGbp.toLocaleString()} and launch`
+                        : "Pay listing fee and launch"}
                 </button>
               </div>
             </div>

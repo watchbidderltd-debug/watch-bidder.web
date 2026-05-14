@@ -239,6 +239,13 @@
       "when": 1778693169968,
       "tag": "0033_nervous_doorman",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1778755613698,
+      "tag": "0034_loving_pet_avengers",
+      "breakpoints": true
     }
   ]
 }

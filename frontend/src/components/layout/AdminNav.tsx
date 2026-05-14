@@ -12,6 +12,7 @@ const NAV_LINKS = [
   { href: '/admin/transactions', label: 'TRANSACTIONS' },
   { href: '/admin/disputes', label: 'DISPUTES' },
   { href: '/admin/users', label: 'USERS' },
+  { href: '/admin/promotions', label: 'PROMOTIONS' },
 ];
 
 export default function AdminNav() {

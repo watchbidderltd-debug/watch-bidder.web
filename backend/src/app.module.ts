@@ -10,6 +10,7 @@ import { PostcodesModule } from './postcodes/postcodes.module';
 import { AdminModule } from './admin/admin.module';
 import { MessagesModule } from './messages/messages.module';
 import { StripeModule } from './stripe/stripe.module';
+import { PromotionsModule } from './promotions/promotions.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { StripeModule } from './stripe/stripe.module';
     AdminModule,
     MessagesModule,
     StripeModule,
+    PromotionsModule,
   ],
 })
 export class AppModule {}

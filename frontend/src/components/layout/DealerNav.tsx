@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Watch, ChevronDown, LogOut, User, Menu, X } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth-client';
+import api from '@/lib/api';
 
 const NAV_LINKS = [
   { href: '/dealer/dashboard', label: 'DASHBOARD' },
@@ -20,7 +21,19 @@ export default function DealerNav() {
   const { data: session } = useSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const fetch = () =>
+      api
+        .get<{ count: number }>('/dealer/notifications/unread-count')
+        .then(({ data }) => setUnreadNotifications(data.count))
+        .catch(() => {});
+    void fetch();
+    const interval = setInterval(() => void fetch(), 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   const user = session?.user;
   const initials = user?.name
@@ -62,13 +75,16 @@ export default function DealerNav() {
           <Link
             key={link.href}
             href={link.href}
-            className={`text-sm tracking-wider uppercase transition-colors ${
+            className={`flex items-center gap-1.5 text-sm tracking-wider uppercase transition-colors ${
               pathname.startsWith(link.href)
                 ? 'font-bold text-black'
                 : 'font-semibold text-black/40 hover:text-black'
             }`}
           >
             {link.label}
+            {link.href === '/dealer/notifications' && unreadNotifications > 0 && (
+              <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+            )}
           </Link>
         ))}
       </div>
@@ -148,13 +164,18 @@ export default function DealerNav() {
                 key={link.href}
                 href={link.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className={`px-4 py-3 rounded-lg text-sm font-semibold uppercase tracking-wider transition-colors ${
+                className={`relative px-4 py-3 rounded-lg text-sm font-semibold uppercase tracking-wider transition-colors ${
                   pathname.startsWith(link.href)
                     ? 'text-black bg-neutral-9 font-bold'
                     : 'text-black/40 hover:bg-neutral-9'
                 }`}
               >
-                {link.label}
+                <span className="flex items-center gap-1.5">
+                  {link.label}
+                  {link.href === '/dealer/notifications' && unreadNotifications > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                  )}
+                </span>
               </Link>
             ))}
             <div className="border-t border-neutral-8 mt-4 pt-4">

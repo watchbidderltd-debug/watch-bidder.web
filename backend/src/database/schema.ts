@@ -291,6 +291,19 @@ export const platformSettingsTable = pgTable('platform_settings', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
+export const listingFeePromotionsTable = pgTable('listing_fee_promotions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  discountPercent: integer('discount_percent').notNull(), // 1–100; 100 = free listing
+  windowStart: timestamp('window_start').notNull(),
+  windowEnd: timestamp('window_end').notNull(),
+  notificationMessage: text('notification_message').notNull(),
+  emailEnabled: boolean('email_enabled').notNull().default(false),
+  notificationSentAt: timestamp('notification_sent_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
 export const listingFeesTable = pgTable('listing_fees', {
   id: uuid('id').primaryKey().defaultRandom(),
   auctionId: uuid('auction_id')
@@ -299,9 +312,26 @@ export const listingFeesTable = pgTable('listing_fees', {
   dealerId: text('dealer_id')
     .notNull()
     .references(() => userTable.id),
+  promoId: uuid('promo_id').references(() => listingFeePromotionsTable.id, {
+    onDelete: 'set null',
+  }),
   amountPence: integer('amount_pence').notNull(),
-  stripePaymentIntentId: text('stripe_payment_intent_id').notNull(),
+  // null when listing fee is fully waived by a promo
+  stripePaymentIntentId: text('stripe_payment_intent_id'),
   paidAt: timestamp('paid_at').notNull().defaultNow(),
+});
+
+export const dealerNotificationsTable = pgTable('dealer_notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  dealerId: text('dealer_id')
+    .notNull()
+    .references(() => userTable.id, { onDelete: 'cascade' }),
+  promoId: uuid('promo_id')
+    .notNull()
+    .references(() => listingFeePromotionsTable.id, { onDelete: 'cascade' }),
+  message: text('message').notNull(),
+  read: boolean('read').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {

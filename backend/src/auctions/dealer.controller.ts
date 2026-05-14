@@ -30,8 +30,24 @@ export class DealerController {
   @Get('listings/fee')
   @UseGuards(AuthGuard)
   async getListingFee() {
-    const amountPence = await this.auctionsService.getListingFeePence();
-    return { amountPence, amountGbp: amountPence / 100 };
+    const basePence = await this.auctionsService.getListingFeePence();
+    const activePromo = await this.auctionsService.getActivePromo();
+    const effectivePence = activePromo
+      ? this.auctionsService.applyPromoDiscount(basePence, activePromo.discountPercent)
+      : basePence;
+    return {
+      amountPence: effectivePence,
+      amountGbp: effectivePence / 100,
+      originalAmountPence: basePence,
+      originalAmountGbp: basePence / 100,
+      promo: activePromo
+        ? {
+            id: activePromo.id,
+            name: activePromo.name,
+            discountPercent: activePromo.discountPercent,
+          }
+        : null,
+    };
   }
 
   @Get('listings/:id/bids')
