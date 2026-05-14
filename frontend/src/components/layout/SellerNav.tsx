@@ -3,8 +3,9 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Watch, ChevronDown, LogOut, User, Settings, Menu, X } from "lucide-react";
+import { Watch, ChevronDown, LogOut, User, Menu, X } from "lucide-react";
 import { useSession, signOut } from "@/lib/auth-client";
+import { useSocket } from "@/context/SocketContext";
 
 const NAV_LINKS = [
   { href: "/seller/dashboard", label: "DASHBOARD" },
@@ -18,6 +19,7 @@ export default function SellerNav() {
   const { data: session } = useSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { unreadMessages } = useSocket();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user;
@@ -57,13 +59,16 @@ export default function SellerNav() {
           <Link
             key={link.href}
             href={link.href}
-            className={`text-sm tracking-wider uppercase transition-colors ${
+            className={`flex items-center gap-1.5 text-sm tracking-wider uppercase transition-colors ${
               pathname === link.href
                 ? "font-bold text-black"
                 : "font-semibold text-black/40 hover:text-black"
             }`}
           >
             {link.label}
+            {link.href === "/seller/messages" && unreadMessages > 0 && (
+              <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+            )}
           </Link>
         ))}
       </div>
@@ -153,7 +158,12 @@ export default function SellerNav() {
                     : "text-black/40 hover:bg-neutral-9"
                 }`}
               >
-                {link.label}
+                <span className="flex items-center gap-1.5">
+                  {link.label}
+                  {link.href === "/seller/messages" && unreadMessages > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                  )}
+                </span>
               </Link>
             ))}
             <div className="border-t border-neutral-8 mt-4 pt-4">

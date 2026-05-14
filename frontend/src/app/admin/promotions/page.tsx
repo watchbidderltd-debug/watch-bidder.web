@@ -78,6 +78,10 @@ function toLocalDatetimeValue(iso: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function nowDatetimeValue() {
+  return toLocalDatetimeValue(new Date().toISOString());
+}
+
 export default function AdminPromotionsPage() {
   const [promos, setPromos] = useState<Promo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -526,6 +530,7 @@ export default function AdminPromotionsPage() {
                   <input
                     type="datetime-local"
                     value={form.windowStart}
+                    min={nowDatetimeValue()}
                     disabled={isLiveEditOnly}
                     onChange={(e) =>
                       setForm({ ...form, windowStart: e.target.value })
@@ -540,6 +545,7 @@ export default function AdminPromotionsPage() {
                   <input
                     type="datetime-local"
                     value={form.windowEnd}
+                    min={nowDatetimeValue()}
                     onChange={(e) =>
                       setForm({ ...form, windowEnd: e.target.value })
                     }

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { io, type Socket } from "socket.io-client";
 import {
   ArrowLeft,
   MessageSquare,
@@ -10,7 +9,8 @@ import {
   Send,
 } from "lucide-react";
 import api from "@/lib/api";
-import { authClient, useSession } from "@/lib/auth-client";
+import { useSession } from "@/lib/auth-client";
+import { useSocket } from "@/context/SocketContext";
 
 type Message = {
   id: string;
@@ -87,7 +87,7 @@ export default function MessagesView({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
-  const socketRef = useRef<Socket | null>(null);
+  const { socket } = useSocket();
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const activeConversationIdRef = useRef<string | null>(null);
 
@@ -144,15 +144,7 @@ export default function MessagesView({
       .catch(() => {})
       .finally(() => setLoading(false));
 
-    const refreshId = setInterval(() => {
-      loadConversations().catch(() => {});
-      const conversationId = activeConversationIdRef.current;
-      if (conversationId) {
-        loadMessages(conversationId).catch(() => {});
-      }
-    }, 15000);
-
-    return () => clearInterval(refreshId);
+    return () => {};
   }, [userId]);
 
   useEffect(() => {
@@ -165,95 +157,64 @@ export default function MessagesView({
   }, [messages]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !socket) return;
 
-    let cancelled = false;
+    const onMessageCreated = (payload: { message?: Message }) => {
+      const msg = payload?.message;
+      if (!msg) return;
 
-    const connectSocket = async () => {
-      let token: string | undefined;
-      try {
-        const sessionResult = await authClient.getSession();
-        token = sessionResult.data?.session?.token;
-      } catch {
-        return;
-      }
+      setConversations((prev) => {
+        const idx = prev.findIndex((c) => c.id === msg.conversationId);
+        if (idx === -1) {
+          loadConversations().catch(() => {});
+          return prev;
+        }
 
-      if (cancelled) return;
+        const unreadIncrement =
+          msg.receiverId === userId &&
+          msg.conversationId !== activeConversationIdRef.current
+            ? 1
+            : 0;
 
-      const socket = io(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000", {
-        path: "/messages/socket.io",
-        withCredentials: true,
-        transports: ["websocket", "polling"],
-        auth: token ? { token } : undefined,
-      });
+        const next = [...prev];
+        next[idx] = {
+          ...next[idx],
+          lastMessage: msg,
+          updatedAt: msg.createdAt,
+          unreadCount: next[idx].unreadCount + unreadIncrement,
+        };
 
-      socketRef.current = socket;
-
-      socket.on("message.created", (payload: { message?: Message }) => {
-        const msg = payload?.message;
-        if (!msg) return;
-
-        setConversations((prev) => {
-          const idx = prev.findIndex((c) => c.id === msg.conversationId);
-          if (idx === -1) {
-            loadConversations().catch(() => {});
-            return prev;
-          }
-
-          const unreadIncrement =
-            msg.receiverId === userId &&
-            msg.conversationId !== activeConversationIdRef.current
-              ? 1
-              : 0;
-
-          const next = [...prev];
-          next[idx] = {
-            ...next[idx],
-            lastMessage: msg,
-            updatedAt: msg.createdAt,
-            unreadCount: next[idx].unreadCount + unreadIncrement,
-          };
-
-          next.sort((a, b) => {
-            const at = a.lastMessage?.createdAt ?? a.updatedAt;
-            const bt = b.lastMessage?.createdAt ?? b.updatedAt;
-            return new Date(bt).getTime() - new Date(at).getTime();
-          });
-
-          return next;
+        next.sort((a, b) => {
+          const at = a.lastMessage?.createdAt ?? a.updatedAt;
+          const bt = b.lastMessage?.createdAt ?? b.updatedAt;
+          return new Date(bt).getTime() - new Date(at).getTime();
         });
 
-        if (msg.conversationId === activeConversationIdRef.current) {
-          setMessages((prev) => appendUniqueMessage(prev, msg));
-        }
+        return next;
       });
 
-      socket.on(
-        "conversation.read",
-        (payload: { conversationId?: string; userId?: string }) => {
-          if (!payload?.conversationId || payload.userId !== userId) return;
-          setConversations((prev) =>
-            prev.map((c) =>
-              c.id === payload.conversationId
-                ? {
-                    ...c,
-                    unreadCount: 0,
-                  }
-                : c,
-            ),
-          );
-        },
+      if (msg.conversationId === activeConversationIdRef.current) {
+        setMessages((prev) => appendUniqueMessage(prev, msg));
+      }
+    };
+
+    const onConversationRead = (payload: { conversationId?: string; userId?: string }) => {
+      if (!payload?.conversationId || payload.userId !== userId) return;
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === payload.conversationId ? { ...c, unreadCount: 0 } : c,
+        ),
       );
     };
 
-    void connectSocket();
+    socket.on("message.created", onMessageCreated);
+    socket.on("conversation.read", onConversationRead);
 
     return () => {
-      cancelled = true;
-      socketRef.current?.disconnect();
-      socketRef.current = null;
+      socket.off("message.created", onMessageCreated);
+      socket.off("conversation.read", onConversationRead);
     };
-  }, [userId]);
+  }, [userId, socket]);
 
   const handleSelectConversation = (conversationId: string) => {
     setActiveConversationId(conversationId);

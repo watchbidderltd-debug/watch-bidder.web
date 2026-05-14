@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { auth } from '@/lib/auth';
-import DealerNav from '@/components/layout/DealerNav';
+import DealerLayoutClient from './DealerLayoutClient';
 import DealerPaywall from '@/components/dealer/DealerPaywall';
 
 export default async function DealerLayout({
@@ -42,10 +42,7 @@ export default async function DealerLayout({
 
   return (
     <div className="min-h-screen bg-neutral-9 font-montserrat">
-      <DealerNav />
-      <main className="max-w-300 mx-auto px-4 md:px-8 py-6 md:py-10">
-        {children}
-      </main>
+      <DealerLayoutClient>{children}</DealerLayoutClient>
     </div>
   );
 }

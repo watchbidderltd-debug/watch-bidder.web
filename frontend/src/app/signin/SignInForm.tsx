@@ -172,7 +172,7 @@ export default function SignInForm() {
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-5 hover:text-neutral-3"
                   tabIndex={-1}
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
                 </button>
               </div>
               {passwordError && <p className="mt-1 text-xs text-error">{passwordError}</p>}

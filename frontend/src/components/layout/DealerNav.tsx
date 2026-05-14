@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Watch, ChevronDown, LogOut, User, Menu, X } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth-client';
-import { useNotificationCount } from '@/hooks/useNotificationCount';
+import { useSocket } from '@/context/SocketContext';
 
 const NAV_LINKS = [
   { href: '/dealer/dashboard', label: 'DASHBOARD' },
@@ -21,7 +21,7 @@ export default function DealerNav() {
   const { data: session } = useSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const unreadNotifications = useNotificationCount();
+  const { unreadNotifications, unreadMessages } = useSocket();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user;
@@ -71,7 +71,8 @@ export default function DealerNav() {
             }`}
           >
             {link.label}
-            {link.href === '/dealer/notifications' && unreadNotifications > 0 && (
+            {((link.href === '/dealer/notifications' && unreadNotifications > 0) ||
+              (link.href === '/dealer/messages' && unreadMessages > 0)) && (
               <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
             )}
           </Link>
@@ -161,7 +162,8 @@ export default function DealerNav() {
               >
                 <span className="flex items-center gap-1.5">
                   {link.label}
-                  {link.href === '/dealer/notifications' && unreadNotifications > 0 && (
+                  {((link.href === '/dealer/notifications' && unreadNotifications > 0) ||
+                    (link.href === '/dealer/messages' && unreadMessages > 0)) && (
                     <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
                   )}
                 </span>
