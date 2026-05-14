@@ -100,4 +100,8 @@ export class MessagesGateway implements OnGatewayConnection {
       this.server.to(`user:${userId}`).emit('conversation.read', payload);
     }
   }
+
+  emitNotificationCount(userId: string, count: number) {
+    this.server.to(`user:${userId}`).emit('notification.count', { count });
+  }
 }

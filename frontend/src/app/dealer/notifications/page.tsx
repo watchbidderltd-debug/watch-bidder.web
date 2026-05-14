@@ -4,10 +4,17 @@ import { useEffect, useState } from "react";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 
+interface PromoDiscountMetadata {
+  promoId: string;
+  promoName: string;
+  discountPercent: number;
+}
+
 interface DealerNotification {
   id: string;
-  promoId: string;
+  type: string;
   message: string;
+  metadata: Record<string, unknown> | null;
   read: boolean;
   createdAt: string;
 }
@@ -115,20 +122,36 @@ export default function DealerNotificationsPage() {
             >
               <div className="flex items-start gap-3">
                 <div
-                  className={`mt-0.5 w-2 h-2 rounded-full shrink-0 ${
+                  className={`mt-1 w-2 h-2 rounded-full shrink-0 ${
                     n.read ? "bg-neutral-7" : "bg-primary"
                   }`}
                 />
                 <div className="flex-1 min-w-0">
-                  <p
-                    className={`text-sm leading-relaxed ${
-                      n.read ? "text-neutral-4" : "text-black font-medium"
-                    }`}
-                  >
+                  {/* Type header */}
+                  <div className="flex items-center gap-2 mb-2">
+                    {n.type === 'promo_discount' && (
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-5">
+                        Promotion
+                      </span>
+                    )}
+                    <span className="text-[11px] text-neutral-5">
+                      {formatDate(n.createdAt)}
+                    </span>
+                  </div>
+
+                  {/* Promo discount value */}
+                  {n.type === 'promo_discount' && n.metadata && (() => {
+                    const m = n.metadata as unknown as PromoDiscountMetadata;
+                    return (
+                      <p className={`text-lg font-bold mb-1.5 ${n.read ? 'text-neutral-4' : 'text-black'}`}>
+                        {m.discountPercent === 100 ? 'Free listing' : `${m.discountPercent}% off listing fee`}
+                      </p>
+                    );
+                  })()}
+
+                  {/* Message */}
+                  <p className={`text-sm leading-relaxed ${n.read ? 'text-neutral-5' : 'text-neutral-3'}`}>
                     {n.message}
-                  </p>
-                  <p className="mt-1.5 text-[11px] text-neutral-5">
-                    {formatDate(n.createdAt)}
                   </p>
                 </div>
               </div>

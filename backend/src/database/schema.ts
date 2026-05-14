@@ -326,10 +326,9 @@ export const dealerNotificationsTable = pgTable('dealer_notifications', {
   dealerId: text('dealer_id')
     .notNull()
     .references(() => userTable.id, { onDelete: 'cascade' }),
-  promoId: uuid('promo_id')
-    .notNull()
-    .references(() => listingFeePromotionsTable.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
   message: text('message').notNull(),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>(),
   read: boolean('read').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });

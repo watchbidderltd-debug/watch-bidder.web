@@ -9,6 +9,7 @@ import { and, eq, isNull, lte, sql } from 'drizzle-orm';
 import * as nodemailer from 'nodemailer';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
+import { MessagesGateway } from '../messages/messages.gateway';
 import {
   dealerNotificationsTable,
   listingFeePromotionsTable,
@@ -47,7 +48,10 @@ function promoStatus(windowStart: Date, windowEnd: Date): PromoStatus {
 export class PromotionsService {
   private transporter: nodemailer.Transporter;
 
-  constructor(@Inject(DRIZZLE_TOKEN) private db: DrizzleDB) {
+  constructor(
+    @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
+    private gateway: MessagesGateway,
+  ) {
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT ?? 587),
@@ -277,15 +281,35 @@ export class PromotionsService {
       name: string;
     }[];
 
-    // In-app: insert dealer_notifications
+    // In-app: insert dealer_notifications and push count via WebSocket
     if (rows.length > 0) {
       await this.db.insert(dealerNotificationsTable).values(
         rows.map((d) => ({
           dealerId: d.id,
-          promoId: promo.id,
+          type: 'promo_discount',
           message: promo.notificationMessage,
+          metadata: {
+            promoId: promo.id,
+            promoName: promo.name,
+            discountPercent: promo.discountPercent,
+          },
         })),
       );
+
+      // Push updated unread count to each dealer's socket room
+      for (const dealer of rows) {
+        const [{ count }] = await this.db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(dealerNotificationsTable)
+          .where(
+            and(
+              eq(dealerNotificationsTable.dealerId, dealer.id),
+              eq(dealerNotificationsTable.read, false),
+            ),
+          )
+          .limit(1);
+        this.gateway.emitNotificationCount(dealer.id, count ?? 0);
+      }
     }
 
     // Email (if enabled)
@@ -364,8 +388,9 @@ export class PromotionsService {
     return this.db
       .select({
         id: dealerNotificationsTable.id,
-        promoId: dealerNotificationsTable.promoId,
+        type: dealerNotificationsTable.type,
         message: dealerNotificationsTable.message,
+        metadata: dealerNotificationsTable.metadata,
         read: dealerNotificationsTable.read,
         createdAt: dealerNotificationsTable.createdAt,
       })
@@ -392,6 +417,9 @@ export class PromotionsService {
       .update(dealerNotificationsTable)
       .set({ read: true })
       .where(eq(dealerNotificationsTable.id, id));
+
+    const count = await this.unreadNotificationCount(dealerId);
+    this.gateway.emitNotificationCount(dealerId, count);
   }
 
   async markAllNotificationsRead(dealerId: string): Promise<void> {
@@ -404,6 +432,8 @@ export class PromotionsService {
           eq(dealerNotificationsTable.read, false),
         ),
       );
+
+    this.gateway.emitNotificationCount(dealerId, 0);
   }
 
   async unreadNotificationCount(dealerId: string): Promise<number> {

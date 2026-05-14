@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Watch, ChevronDown, LogOut, User, Menu, X } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth-client';
-import api from '@/lib/api';
+import { useNotificationCount } from '@/hooks/useNotificationCount';
 
 const NAV_LINKS = [
   { href: '/dealer/dashboard', label: 'DASHBOARD' },
@@ -21,19 +21,8 @@ export default function DealerNav() {
   const { data: session } = useSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const unreadNotifications = useNotificationCount();
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const fetch = () =>
-      api
-        .get<{ count: number }>('/dealer/notifications/unread-count')
-        .then(({ data }) => setUnreadNotifications(data.count))
-        .catch(() => {});
-    void fetch();
-    const interval = setInterval(() => void fetch(), 60_000);
-    return () => clearInterval(interval);
-  }, []);
 
   const user = session?.user;
   const initials = user?.name
