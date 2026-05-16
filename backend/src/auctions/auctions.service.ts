@@ -464,6 +464,7 @@ export class AuctionsService {
         autoAcceptedAt: transactionsTable.autoAcceptedAt,
 
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
+        frozenFromStatus: transactionsTable.frozenFromStatus,
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
         audience: auctionsTable.audience,
@@ -740,6 +741,12 @@ export class AuctionsService {
     const hasActiveDispute = !!activeDisputeRow;
 
     if (requestedStatus) {
+      if (tx.status === 'frozen') {
+        throw new BadRequestException(
+          'Transaction is paused — the other party is under review',
+        );
+      }
+
       if (hasActiveDispute) {
         throw new BadRequestException(
           'Transaction is under dispute and cannot be advanced',
@@ -1133,6 +1140,7 @@ export class AuctionsService {
         sellerId: transactionsTable.sellerId,
         dealerId: transactionsTable.dealerId,
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
+        frozenFromStatus: transactionsTable.frozenFromStatus,
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
         audience: auctionsTable.audience,
       })
@@ -1206,6 +1214,7 @@ export class AuctionsService {
 
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
+        frozenFromStatus: transactionsTable.frozenFromStatus,
 
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
 
@@ -1399,6 +1408,7 @@ export class AuctionsService {
         status: transactionsTable.status,
 
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
+        frozenFromStatus: transactionsTable.frozenFromStatus,
         createdAt: transactionsTable.createdAt,
         updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,
@@ -1420,13 +1430,16 @@ export class AuctionsService {
 
   async findTransactionsForDealer(dealerId: string) {
     const sellerUser = alias(userTable, 'seller_user');
+    const dealerUser = alias(userTable, 'dealer_user');
     return this.db
       .select({
         id: transactionsTable.id,
         amount: transactionsTable.amount,
         status: transactionsTable.status,
-
+        sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
+        frozenFromStatus: transactionsTable.frozenFromStatus,
         createdAt: transactionsTable.createdAt,
         updatedAt: transactionsTable.updatedAt,
         auctionId: auctionsTable.id,
@@ -1434,7 +1447,9 @@ export class AuctionsService {
         model: auctionsTable.model,
         reference: auctionsTable.reference,
         photos: auctionsTable.photos,
+        audience: auctionsTable.audience,
         sellerName: sellerUser.name,
+        dealerName: dealerUser.name,
       })
       .from(transactionsTable)
       .innerJoin(
@@ -1442,7 +1457,16 @@ export class AuctionsService {
         eq(transactionsTable.auctionId, auctionsTable.id),
       )
       .innerJoin(sellerUser, eq(transactionsTable.sellerId, sellerUser.id))
-      .where(eq(transactionsTable.dealerId, dealerId))
+      .innerJoin(dealerUser, eq(transactionsTable.dealerId, dealerUser.id))
+      .where(
+        or(
+          eq(transactionsTable.dealerId, dealerId),
+          and(
+            eq(transactionsTable.sellerId, dealerId),
+            eq(auctionsTable.audience, 'dealers'),
+          ),
+        ),
+      )
       .orderBy(desc(transactionsTable.createdAt));
   }
 
@@ -1472,6 +1496,20 @@ export class AuctionsService {
     // D2D auctions: no completion fees, so payment method validation is irrelevant
     if (auction.audience !== 'dealers') {
       await this.stripe.validatePaymentMethod(sellerId);
+    }
+
+    // Guard: cannot accept a frozen bid
+    const [bidRow] = await this.db
+      .select({ status: bidsTable.status })
+      .from(bidsTable)
+      .where(and(eq(bidsTable.id, bidId), eq(bidsTable.auctionId, auctionId)))
+      .limit(1);
+
+    if (!bidRow) return null;
+    if (bidRow.status === 'frozen') {
+      throw new BadRequestException(
+        'This bid is paused — the bidder is under review',
+      );
     }
 
     // Accept winning bid

@@ -37,6 +37,9 @@ export const userTable = pgTable('user', {
   // Admin-granted free access — bypasses subscription paywall; commission fees still apply
   freeAccessEnabled: boolean('free_access_enabled').notNull().default(false),
   freeAccessNote: text('free_access_note'),
+  // Suspension — non-null means dealer is suspended; deadline set at suspension time
+  suspendedAt: timestamp('suspended_at'),
+  suspensionDeadlineAt: timestamp('suspension_deadline_at'),
 });
 
 export const dealerApplicationsTable = pgTable('dealer_applications', {
@@ -186,6 +189,7 @@ export const transactionsTable = pgTable('transactions', {
     location: string;
     dateTime: string;
   } | null>(),
+  frozenFromStatus: text('frozen_from_status'),
   verificationTimerPausedAt: timestamp('verification_timer_paused_at'),
   verificationTimerPausedMs: integer('verification_timer_paused_ms').notNull().default(0),
   verifiedAt: timestamp('verified_at'),
@@ -321,9 +325,9 @@ export const listingFeesTable = pgTable('listing_fees', {
   paidAt: timestamp('paid_at').notNull().defaultNow(),
 });
 
-export const dealerNotificationsTable = pgTable('dealer_notifications', {
+export const notificationsTable = pgTable('notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
-  dealerId: text('dealer_id')
+  userId: text('user_id')
     .notNull()
     .references(() => userTable.id, { onDelete: 'cascade' }),
   type: text('type').notNull(),
@@ -340,6 +344,17 @@ export const ukPostcodesTable = pgTable('uk_postcodes', {
   longitude: numeric('longitude', { precision: 9, scale: 6 }).notNull(),
   status: varchar('status', { length: 12 }).notNull().default('live'), // "live"|"terminated"
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export const dealerSuspensionsTable = pgTable('dealer_suspensions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  dealerId: text('dealer_id')
+    .notNull()
+    .references(() => userTable.id),
+  adminId: text('admin_id').notNull(),
+  suspendedAt: timestamp('suspended_at').notNull().defaultNow(),
+  suspensionDeadlineAt: timestamp('suspension_deadline_at').notNull(),
+  liftedAt: timestamp('lifted_at'),
 });
 
 // Single-row table (id=1) tracking ONSPD import state

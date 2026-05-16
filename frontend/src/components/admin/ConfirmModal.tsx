@@ -1,8 +1,8 @@
 "use client";
 
-import { AlertTriangle, CheckCircle, ShieldCheck, ShieldOff } from 'lucide-react';
+import { AlertTriangle, CheckCircle, ShieldCheck, ShieldOff, Ban } from 'lucide-react';
 
-type Variant = 'approve' | 'reject' | 'grant-free-access' | 'revoke-free-access';
+type Variant = 'approve' | 'reject' | 'grant-free-access' | 'revoke-free-access' | 'suspend' | 'unsuspend';
 
 interface Props {
   open: boolean;
@@ -83,6 +83,36 @@ const CONFIG: Record<
     confirmLabel: 'Revoke',
     confirmingLabel: 'Saving…',
     confirmClass: 'bg-warning hover:bg-warning/90',
+  },
+  suspend: {
+    iconBg: 'bg-error/10',
+    icon: <Ban className="h-6 w-6 text-error" />,
+    title: 'Suspend dealer?',
+    message: (name) => (
+      <>
+        Suspending <strong className="text-black">{name}</strong> will
+        immediately invalidate their sessions, freeze all active auctions,
+        bids, and transactions, and lock them out of sign-in.
+      </>
+    ),
+    confirmLabel: 'Suspend',
+    confirmingLabel: 'Suspending…',
+    confirmClass: 'bg-error hover:bg-error/90',
+  },
+  unsuspend: {
+    iconBg: 'bg-success/10',
+    icon: <ShieldCheck className="h-6 w-6 text-success" />,
+    title: 'Lift suspension?',
+    message: (name) => (
+      <>
+        Lifting the suspension for{' '}
+        <strong className="text-black">{name}</strong> will restore their
+        access and unfreeze all paused auctions, bids, and transactions.
+      </>
+    ),
+    confirmLabel: 'Lift suspension',
+    confirmingLabel: 'Lifting…',
+    confirmClass: 'bg-success hover:bg-success/90',
   },
 };
 

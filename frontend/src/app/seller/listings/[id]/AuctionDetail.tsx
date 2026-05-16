@@ -12,6 +12,7 @@ import {
   Check,
   CheckCircle,
   AlertCircle,
+  AlertTriangle,
   Handshake,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -125,6 +126,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   const isActive = auction.status === "active";
   const isClosed = auction.status === "closed";
   const isSold = auction.status === "sold";
+  const isFrozen = auction.status === "frozen";
 
   const acceptedBid = bids.find((b) => b.status === "accepted");
 
@@ -371,6 +373,21 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
           )}
         </div>
       </div>
+
+      {/* Frozen banner */}
+      {isFrozen && (
+        <div className="flex items-start gap-4 bg-warning/5 border border-warning/30 rounded-xl p-4 md:p-5 mb-6">
+          <div className="w-10 h-10 rounded-full bg-warning/10 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5 text-warning" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-warning">Auction paused</p>
+            <p className="text-xs text-neutral-4 mt-0.5">
+              This auction is temporarily paused while your account is under review. No new bids can be placed or accepted.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Sold banner */}
       {isSold && acceptedBid?.transactionId && (
@@ -636,6 +653,8 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                     className={`bg-white rounded-xl border px-4 md:px-6 py-4 ${
                       bid.status === "accepted"
                         ? "border-success/30 bg-success/5"
+                        : bid.status === "frozen"
+                        ? "border-warning/30 bg-warning/5"
                         : "border-neutral-8"
                     }`}
                   >
@@ -663,6 +682,11 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
                           {bid.status === "declined" && (
                             <span className="text-xs text-neutral-4">
                               Declined
+                            </span>
+                          )}
+                          {bid.status === "frozen" && (
+                            <span className="text-xs font-semibold text-warning">
+                              Paused — bidder under review
                             </span>
                           )}
                         </div>

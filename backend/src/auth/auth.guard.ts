@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Inject,
   Injectable,
   UnauthorizedException,
@@ -42,6 +43,7 @@ export class AuthGuard implements CanActivate {
         sessionId: sessionTable.id,
         expiresAt: sessionTable.expiresAt,
         userId: userTable.id,
+        suspendedAt: userTable.suspendedAt,
       })
       .from(sessionTable)
       .innerJoin(userTable, eq(sessionTable.userId, userTable.id))
@@ -50,6 +52,10 @@ export class AuthGuard implements CanActivate {
 
     if (result.length === 0 || result[0].expiresAt < new Date()) {
       throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    if (result[0].suspendedAt) {
+      throw new ForbiddenException('ACCOUNT_SUSPENDED');
     }
 
     req.user = { id: result[0].userId };

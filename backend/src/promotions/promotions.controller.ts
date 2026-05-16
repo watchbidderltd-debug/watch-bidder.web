@@ -6,11 +6,9 @@ import {
   Param,
   Patch,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard } from '../admin/admin.guard';
-import { AuthGuard } from '../auth/auth.guard';
 import { PromotionsService } from './promotions.service';
 
 @Controller('admin/promotions')
@@ -74,32 +72,3 @@ export class AdminPromotionsController {
   }
 }
 
-@Controller('dealer/notifications')
-@UseGuards(AuthGuard)
-export class DealerNotificationsController {
-  constructor(private readonly promotions: PromotionsService) {}
-
-  @Get()
-  getNotifications(@Req() req: { user: { id: string } }) {
-    return this.promotions.getDealerNotifications(req.user.id);
-  }
-
-  @Patch('read-all')
-  markAllRead(@Req() req: { user: { id: string } }) {
-    return this.promotions.markAllNotificationsRead(req.user.id);
-  }
-
-  @Patch(':id/read')
-  markRead(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
-    return this.promotions.markNotificationRead(id, req.user.id);
-  }
-
-  @Get('unread-count')
-  async unreadCount(@Req() req: { user: { id: string } }) {
-    const count = await this.promotions.unreadNotificationCount(req.user.id);
-    return { count };
-  }
-}

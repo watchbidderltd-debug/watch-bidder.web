@@ -260,6 +260,27 @@
       "when": 1778777901549,
       "tag": "0036_nosy_black_tom",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1778845322892,
+      "tag": "0037_brainy_trauma",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1778847081267,
+      "tag": "0038_fearless_george_stacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1778852914087,
+      "tag": "0039_wealthy_shinko_yamashiro",
+      "breakpoints": true
     }
   ]
 }

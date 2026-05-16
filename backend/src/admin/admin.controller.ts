@@ -36,12 +36,42 @@ export class AdminController {
     return this.adminService.reject(id);
   }
 
+  @Post('dealers/:id/suspend')
+  suspend(@Param('id') id: string) {
+    return this.adminService.suspendDealer(id);
+  }
+
+  @Post('dealers/:id/unsuspend')
+  unsuspend(@Param('id') id: string) {
+    return this.adminService.unsuspendDealer(id);
+  }
+
   @Patch('dealers/:id/free-access')
   setFreeAccess(
     @Param('id') id: string,
     @Body() body: { enabled: boolean; note?: string | null },
   ) {
     return this.adminService.setFreeAccess(id, body.enabled, body.note ?? null);
+  }
+
+  @Get('sellers')
+  listSellers() {
+    return this.adminService.listSellers();
+  }
+
+  @Get('sellers/:id')
+  getSeller(@Param('id') id: string) {
+    return this.adminService.getSellerById(id);
+  }
+
+  @Post('sellers/:id/suspend')
+  suspendSeller(@Param('id') id: string) {
+    return this.adminService.suspendSeller(id);
+  }
+
+  @Post('sellers/:id/unsuspend')
+  unsuspendSeller(@Param('id') id: string) {
+    return this.adminService.unsuspendSeller(id);
   }
 
   @Get('settings')

@@ -11,7 +11,7 @@ const NAV_LINKS = [
   { href: '/admin/dealers', label: 'DEALERS' },
   { href: '/admin/transactions', label: 'TRANSACTIONS' },
   { href: '/admin/disputes', label: 'DISPUTES' },
-  { href: '/admin/users', label: 'USERS' },
+  { href: '/admin/users', label: 'SELLERS' },
   { href: '/admin/promotions', label: 'PROMOTIONS' },
 ];
 

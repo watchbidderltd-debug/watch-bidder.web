@@ -73,6 +73,13 @@ export default function SignInForm() {
       } else if (role === 'dealer_rejected') {
         await signOut();
         router.push('/register/rejected-application');
+      } else if (role === 'dealer_suspended' || role === 'seller_suspended') {
+        await signOut();
+        setServerError(
+          'Your account is suspended. Please contact support@luvore.com.',
+        );
+        setLoading(false);
+        return;
       } else if (role === 'seller') {
         router.push('/seller/dashboard');
       } else {

@@ -9,11 +9,8 @@ import { and, eq, isNull, lte, sql } from 'drizzle-orm';
 import * as nodemailer from 'nodemailer';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
-import { MessagesGateway } from '../messages/messages.gateway';
-import {
-  dealerNotificationsTable,
-  listingFeePromotionsTable,
-} from '../database/schema';
+import { NotificationsService } from '../notifications/notifications.service';
+import { listingFeePromotionsTable } from '../database/schema';
 
 export type PromoStatus = 'upcoming' | 'live' | 'ended';
 
@@ -50,7 +47,7 @@ export class PromotionsService {
 
   constructor(
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
-    private gateway: MessagesGateway,
+    private notifications: NotificationsService,
   ) {
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -281,35 +278,13 @@ export class PromotionsService {
       name: string;
     }[];
 
-    // In-app: insert dealer_notifications and push count via WebSocket
-    if (rows.length > 0) {
-      await this.db.insert(dealerNotificationsTable).values(
-        rows.map((d) => ({
-          dealerId: d.id,
-          type: 'promo_discount',
-          message: promo.notificationMessage,
-          metadata: {
-            promoId: promo.id,
-            promoName: promo.name,
-            discountPercent: promo.discountPercent,
-          },
-        })),
-      );
-
-      // Push updated unread count to each dealer's socket room
-      for (const dealer of rows) {
-        const [{ count }] = await this.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(dealerNotificationsTable)
-          .where(
-            and(
-              eq(dealerNotificationsTable.dealerId, dealer.id),
-              eq(dealerNotificationsTable.read, false),
-            ),
-          )
-          .limit(1);
-        this.gateway.emitNotificationCount(dealer.id, count ?? 0);
-      }
+    // In-app notification + WebSocket push per dealer
+    for (const dealer of rows) {
+      await this.notifications.createAndEmit(dealer.id, 'promo_discount', promo.notificationMessage, {
+        promoId: promo.id,
+        promoName: promo.name,
+        discountPercent: promo.discountPercent,
+      });
     }
 
     // Email (if enabled)
@@ -382,72 +357,4 @@ export class PromotionsService {
     }
   }
 
-  // ─── Dealer notifications ────────────────────────────────────────────────
-
-  async getDealerNotifications(dealerId: string) {
-    return this.db
-      .select({
-        id: dealerNotificationsTable.id,
-        type: dealerNotificationsTable.type,
-        message: dealerNotificationsTable.message,
-        metadata: dealerNotificationsTable.metadata,
-        read: dealerNotificationsTable.read,
-        createdAt: dealerNotificationsTable.createdAt,
-      })
-      .from(dealerNotificationsTable)
-      .where(eq(dealerNotificationsTable.dealerId, dealerId))
-      .orderBy(sql`${dealerNotificationsTable.createdAt} DESC`);
-  }
-
-  async markNotificationRead(id: string, dealerId: string): Promise<void> {
-    const [row] = await this.db
-      .select({ id: dealerNotificationsTable.id })
-      .from(dealerNotificationsTable)
-      .where(
-        and(
-          eq(dealerNotificationsTable.id, id),
-          eq(dealerNotificationsTable.dealerId, dealerId),
-        ),
-      )
-      .limit(1);
-
-    if (!row) throw new NotFoundException('Notification not found');
-
-    await this.db
-      .update(dealerNotificationsTable)
-      .set({ read: true })
-      .where(eq(dealerNotificationsTable.id, id));
-
-    const count = await this.unreadNotificationCount(dealerId);
-    this.gateway.emitNotificationCount(dealerId, count);
-  }
-
-  async markAllNotificationsRead(dealerId: string): Promise<void> {
-    await this.db
-      .update(dealerNotificationsTable)
-      .set({ read: true })
-      .where(
-        and(
-          eq(dealerNotificationsTable.dealerId, dealerId),
-          eq(dealerNotificationsTable.read, false),
-        ),
-      );
-
-    this.gateway.emitNotificationCount(dealerId, 0);
-  }
-
-  async unreadNotificationCount(dealerId: string): Promise<number> {
-    const [row] = await this.db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(dealerNotificationsTable)
-      .where(
-        and(
-          eq(dealerNotificationsTable.dealerId, dealerId),
-          eq(dealerNotificationsTable.read, false),
-        ),
-      )
-      .limit(1);
-
-    return row?.count ?? 0;
-  }
 }

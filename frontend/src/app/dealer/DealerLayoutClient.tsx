@@ -9,7 +9,7 @@ export default function DealerLayoutClient({
   children: React.ReactNode;
 }) {
   return (
-    <SocketProvider withNotifications>
+    <SocketProvider>
       <DealerNav />
       <main className="max-w-300 mx-auto px-4 md:px-8 py-6 md:py-10">
         {children}

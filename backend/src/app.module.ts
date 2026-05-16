@@ -11,6 +11,7 @@ import { AdminModule } from './admin/admin.module';
 import { MessagesModule } from './messages/messages.module';
 import { StripeModule } from './stripe/stripe.module';
 import { PromotionsModule } from './promotions/promotions.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { PromotionsModule } from './promotions/promotions.module';
     MessagesModule,
     StripeModule,
     PromotionsModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

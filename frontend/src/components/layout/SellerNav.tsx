@@ -19,7 +19,7 @@ export default function SellerNav() {
   const { data: session } = useSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { unreadMessages } = useSocket();
+  const { unreadMessages, unreadNotifications } = useSocket();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user;
@@ -67,6 +67,9 @@ export default function SellerNav() {
           >
             {link.label}
             {link.href === "/seller/messages" && unreadMessages > 0 && (
+              <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+            )}
+            {link.href === "/seller/notifications" && unreadNotifications > 0 && (
               <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
             )}
           </Link>
@@ -161,6 +164,9 @@ export default function SellerNav() {
                 <span className="flex items-center gap-1.5">
                   {link.label}
                   {link.href === "/seller/messages" && unreadMessages > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                  )}
+                  {link.href === "/seller/notifications" && unreadNotifications > 0 && (
                     <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
                   )}
                 </span>

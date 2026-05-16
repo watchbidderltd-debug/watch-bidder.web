@@ -31,10 +31,9 @@ export function useSocket() {
 
 interface SocketProviderProps {
   children: React.ReactNode;
-  withNotifications?: boolean;
 }
 
-export function SocketProvider({ children, withNotifications = false }: SocketProviderProps) {
+export function SocketProvider({ children }: SocketProviderProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -44,21 +43,14 @@ export function SocketProvider({ children, withNotifications = false }: SocketPr
     let cancelled = false;
 
     const fetchCounts = async () => {
-      const requests: Promise<unknown>[] = [
+      await Promise.all([
         api.get<{ unreadCount: number }>("/messages/unread-count").then(
           ({ data }) => { if (!cancelled) setUnreadMessages(data.unreadCount); },
         ).catch(() => {}),
-      ];
-
-      if (withNotifications) {
-        requests.push(
-          api.get<{ count: number }>("/dealer/notifications/unread-count").then(
-            ({ data }) => { if (!cancelled) setUnreadNotifications(data.count); },
-          ).catch(() => {}),
-        );
-      }
-
-      await Promise.all(requests);
+        api.get<{ count: number }>("/notifications/unread-count").then(
+          ({ data }) => { if (!cancelled) setUnreadNotifications(data.count); },
+        ).catch(() => {}),
+      ]);
     };
 
     void fetchCounts();
@@ -102,11 +94,9 @@ export function SocketProvider({ children, withNotifications = false }: SocketPr
           .catch(() => {});
       });
 
-      if (withNotifications) {
-        s.on("notification.count", ({ count }: { count: number }) => {
-          if (!cancelled) setUnreadNotifications(count);
-        });
-      }
+      s.on("notification.count", ({ count }: { count: number }) => {
+        if (!cancelled) setUnreadNotifications(count);
+      });
     };
 
     void connect();

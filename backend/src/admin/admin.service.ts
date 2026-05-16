@@ -9,6 +9,16 @@ import * as nodemailer from 'nodemailer';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { NotificationsService } from '../notifications/notifications.service';
+
+type SellerRow = {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: Date;
+  suspendedAt: string | null;
+  suspensionDeadlineAt: string | null;
+};
 
 type DealerRow = {
   id: string;
@@ -28,6 +38,8 @@ type DealerRow = {
   subscriptionStatus: string | null;
   freeAccessEnabled: boolean;
   freeAccessNote: string | null;
+  suspendedAt: string | null;
+  suspensionDeadlineAt: string | null;
 };
 
 @Injectable()
@@ -37,6 +49,7 @@ export class AdminService {
   constructor(
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private platformSettings: PlatformSettingsService,
+    private notifications: NotificationsService,
   ) {
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -73,7 +86,9 @@ export class AdminService {
             u."createdAt"      AS "userCreatedAt",
             u.subscription_status  AS "subscriptionStatus",
             u.free_access_enabled  AS "freeAccessEnabled",
-            u.free_access_note     AS "freeAccessNote"
+            u.free_access_note     AS "freeAccessNote",
+            u.suspended_at         AS "suspendedAt",
+            u.suspension_deadline_at AS "suspensionDeadlineAt"
           FROM dealer_applications da
           JOIN "user" u ON da.user_id = u.id
           ${whereClause}
@@ -102,7 +117,9 @@ export class AdminService {
             u."createdAt"      AS "userCreatedAt",
             u.subscription_status  AS "subscriptionStatus",
             u.free_access_enabled  AS "freeAccessEnabled",
-            u.free_access_note     AS "freeAccessNote"
+            u.free_access_note     AS "freeAccessNote",
+            u.suspended_at         AS "suspendedAt",
+            u.suspension_deadline_at AS "suspensionDeadlineAt"
           FROM dealer_applications da
           JOIN "user" u ON da.user_id = u.id
           WHERE da.id = ${id}
@@ -299,6 +316,370 @@ export class AdminService {
         err,
       );
     }
+  }
+
+  async suspendDealer(dealerApplicationId: string): Promise<void> {
+    const dealer = await this.getDealer(dealerApplicationId);
+    if (dealer.status !== 'approved') {
+      throw new BadRequestException('Only approved dealers can be suspended');
+    }
+    if (dealer.suspendedAt) {
+      throw new BadRequestException('Dealer is already suspended');
+    }
+
+    const graceHours = await this.platformSettings.getNumber(
+      'suspension_grace_hours',
+      24,
+    );
+    const deadlineAt = new Date(Date.now() + graceHours * 60 * 60 * 1000);
+    const dealerId = dealer.userId;
+
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET suspended_at = now(),
+              suspension_deadline_at = ${deadlineAt.toISOString()},
+              role = 'dealer_suspended'
+          WHERE id = ${dealerId}`,
+    );
+
+    await this.db.execute(
+      sql`DELETE FROM session WHERE "userId" = ${dealerId}`,
+    );
+
+    await this.db.execute(
+      sql`INSERT INTO dealer_suspensions (dealer_id, admin_id, suspended_at, suspension_deadline_at)
+          VALUES (${dealerId}, 'admin', now(), ${deadlineAt.toISOString()})`,
+    );
+
+    // Freeze active dealer-to-dealer auctions posted by this dealer
+    const frozenAuctions = await this.db.execute(
+      sql`UPDATE auctions
+          SET status = 'frozen', updated_at = now()
+          WHERE seller_id = ${dealerId} AND status = 'active'
+          RETURNING id, brand, model`,
+    );
+
+    for (const row of frozenAuctions.rows) {
+      const auction = row as { id: string; brand: string; model: string };
+      const bidders = await this.db.execute(
+        sql`SELECT DISTINCT dealer_id FROM bids
+            WHERE auction_id = ${auction.id} AND status IN ('active', 'accepted')`,
+      );
+      for (const b of bidders.rows) {
+        const bidderId = (b as { dealer_id: string }).dealer_id;
+        await this.createNotificationAndEmit(
+          bidderId,
+          'auction_frozen',
+          `${auction.brand} ${auction.model} auction paused — the other party is under review. We'll update you within ${graceHours} hours.`,
+          { auctionId: auction.id, link: `/dealer/auctions/${auction.id}` },
+        );
+      }
+    }
+
+    // Freeze active bids placed by this dealer on other auctions
+    const frozenBids = await this.db.execute(
+      sql`UPDATE bids
+          SET status = 'frozen'
+          WHERE dealer_id = ${dealerId} AND status = 'active'
+          RETURNING id, auction_id`,
+    );
+
+    for (const row of frozenBids.rows) {
+      const bid = row as { id: string; auction_id: string };
+      const aucRows = await this.db.execute(
+        sql`SELECT seller_id, brand, model, id FROM auctions WHERE id = ${bid.auction_id} LIMIT 1`,
+      );
+      if (aucRows.rows.length > 0) {
+        const auc = aucRows.rows[0] as {
+          seller_id: string;
+          brand: string;
+          model: string;
+          id: string;
+        };
+        await this.createNotificationAndEmit(
+          auc.seller_id,
+          'bid_frozen',
+          `A bid on your ${auc.brand} ${auc.model} is paused — the bidding party is under review. We'll update you within ${graceHours} hours.`,
+          {
+            auctionId: auc.id,
+            bidId: bid.id,
+            link: `/seller/listings/${auc.id}`,
+          },
+        );
+      }
+    }
+
+    // Freeze active transactions this dealer is party to, preserving pre-freeze status
+    const frozenTxs = await this.db.execute(
+      sql`UPDATE transactions
+          SET frozen_from_status = status, status = 'frozen', updated_at = now()
+          WHERE (seller_id = ${dealerId} OR dealer_id = ${dealerId})
+            AND status NOT IN ('completed', 'cancelled', 'frozen')
+          RETURNING id, seller_id, dealer_id`,
+    );
+
+    for (const row of frozenTxs.rows) {
+      const tx = row as { id: string; seller_id: string; dealer_id: string };
+
+      await this.db.execute(
+        sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
+            VALUES (${tx.id}, 'frozen', 'system',
+                    'Transaction frozen — one party is under review.')`,
+      );
+
+      const infoRows = await this.db.execute(
+        sql`SELECT a.brand, a.model
+            FROM transactions t
+            JOIN auctions a ON t.auction_id = a.id
+            WHERE t.id = ${tx.id}
+            LIMIT 1`,
+      );
+      const info = infoRows.rows[0] as
+        | { brand: string; model: string }
+        | undefined;
+      if (!info) continue;
+
+      const counterPartyId =
+        tx.seller_id === dealerId ? tx.dealer_id : tx.seller_id;
+      const link =
+        counterPartyId === tx.seller_id
+          ? `/seller/transactions/${tx.id}`
+          : `/dealer/transactions/${tx.id}`;
+
+      await this.createNotificationAndEmit(
+        counterPartyId,
+        'transaction_frozen',
+        `${info.brand} ${info.model} transaction paused — the other party is under review. We'll update you within ${graceHours} hours.`,
+        { transactionId: tx.id, link },
+      );
+    }
+  }
+
+  async unsuspendDealer(dealerApplicationId: string): Promise<void> {
+    const dealer = await this.getDealer(dealerApplicationId);
+    if (!dealer.suspendedAt) {
+      throw new BadRequestException('Dealer is not suspended');
+    }
+
+    const dealerId = dealer.userId;
+
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET suspended_at = NULL,
+              suspension_deadline_at = NULL,
+              role = 'dealer'
+          WHERE id = ${dealerId}`,
+    );
+
+    await this.db.execute(
+      sql`UPDATE dealer_suspensions
+          SET lifted_at = now()
+          WHERE dealer_id = ${dealerId} AND lifted_at IS NULL`,
+    );
+
+    // Restore frozen auctions, extending endsAt by the frozen duration
+    const suspendedAt = new Date(dealer.suspendedAt).toISOString();
+    await this.db.execute(
+      sql`UPDATE auctions
+          SET status = 'active',
+              ends_at = ends_at + (now() - ${suspendedAt}::timestamptz),
+              updated_at = now()
+          WHERE seller_id = ${dealerId} AND status = 'frozen'`,
+    );
+
+    // Restore frozen bids
+    await this.db.execute(
+      sql`UPDATE bids SET status = 'active'
+          WHERE dealer_id = ${dealerId} AND status = 'frozen'`,
+    );
+
+    // Restore frozen transactions to their pre-freeze status
+    await this.db.execute(
+      sql`UPDATE transactions
+          SET status = COALESCE(frozen_from_status, 'pending'),
+              frozen_from_status = NULL,
+              updated_at = now()
+          WHERE (seller_id = ${dealerId} OR dealer_id = ${dealerId})
+            AND status = 'frozen'`,
+    );
+  }
+
+  private async createNotificationAndEmit(
+    dealerId: string,
+    type: string,
+    message: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    await this.notifications.createAndEmit(dealerId, type, message, metadata);
+  }
+
+  async listSellers(): Promise<SellerRow[]> {
+    const result = await this.db.execute(
+      sql`SELECT
+            u.id,
+            u.name,
+            u.email,
+            u."createdAt"          AS "createdAt",
+            u.suspended_at         AS "suspendedAt",
+            u.suspension_deadline_at AS "suspensionDeadlineAt"
+          FROM "user" u
+          WHERE u.role = 'seller'
+          ORDER BY u."createdAt" DESC`,
+    );
+    return result.rows as SellerRow[];
+  }
+
+  async getSellerById(userId: string): Promise<SellerRow> {
+    const result = await this.db.execute(
+      sql`SELECT
+            u.id,
+            u.name,
+            u.email,
+            u."createdAt"          AS "createdAt",
+            u.suspended_at         AS "suspendedAt",
+            u.suspension_deadline_at AS "suspensionDeadlineAt"
+          FROM "user" u
+          WHERE u.id = ${userId} AND u.role IN ('seller', 'seller_suspended')
+          LIMIT 1`,
+    );
+    const row = result.rows[0] as SellerRow | undefined;
+    if (!row) throw new NotFoundException('Seller not found');
+    return row;
+  }
+
+  async suspendSeller(userId: string): Promise<void> {
+    const seller = await this.getSellerById(userId);
+    if (seller.suspendedAt) {
+      throw new BadRequestException('Seller is already suspended');
+    }
+
+    const graceHours = await this.platformSettings.getNumber(
+      'suspension_grace_hours',
+      24,
+    );
+    const deadlineAt = new Date(Date.now() + graceHours * 60 * 60 * 1000);
+
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET suspended_at = now(),
+              suspension_deadline_at = ${deadlineAt.toISOString()},
+              role = 'seller_suspended'
+          WHERE id = ${userId}`,
+    );
+
+    await this.db.execute(
+      sql`DELETE FROM session WHERE "userId" = ${userId}`,
+    );
+
+    await this.db.execute(
+      sql`INSERT INTO dealer_suspensions (dealer_id, admin_id, suspended_at, suspension_deadline_at)
+          VALUES (${userId}, 'admin', now(), ${deadlineAt.toISOString()})`,
+    );
+
+    // Freeze active auctions posted by this seller
+    const frozenAuctions = await this.db.execute(
+      sql`UPDATE auctions
+          SET status = 'frozen', updated_at = now()
+          WHERE seller_id = ${userId}
+            AND status = 'active'
+            AND audience = 'public'
+          RETURNING id, brand, model`,
+    );
+
+    for (const row of frozenAuctions.rows) {
+      const auction = row as { id: string; brand: string; model: string };
+      const bidders = await this.db.execute(
+        sql`SELECT DISTINCT dealer_id FROM bids
+            WHERE auction_id = ${auction.id} AND status IN ('active', 'accepted')`,
+      );
+      for (const b of bidders.rows) {
+        const bidderId = (b as { dealer_id: string }).dealer_id;
+        await this.createNotificationAndEmit(
+          bidderId,
+          'auction_frozen',
+          `${auction.brand} ${auction.model} auction paused — the other party is under review. We'll update you within ${graceHours} hours.`,
+          { auctionId: auction.id, link: `/dealer/auctions/${auction.id}` },
+        );
+      }
+    }
+
+    // Freeze active transactions this seller is party to
+    const frozenTxs = await this.db.execute(
+      sql`UPDATE transactions
+          SET frozen_from_status = status, status = 'frozen', updated_at = now()
+          WHERE seller_id = ${userId}
+            AND status NOT IN ('completed', 'cancelled', 'frozen')
+          RETURNING id, seller_id, dealer_id`,
+    );
+
+    for (const row of frozenTxs.rows) {
+      const tx = row as { id: string; seller_id: string; dealer_id: string };
+
+      await this.db.execute(
+        sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
+            VALUES (${tx.id}, 'frozen', 'system',
+                    'Transaction frozen — one party is under review.')`,
+      );
+
+      const infoRows = await this.db.execute(
+        sql`SELECT a.brand, a.model
+            FROM transactions t
+            JOIN auctions a ON t.auction_id = a.id
+            WHERE t.id = ${tx.id}
+            LIMIT 1`,
+      );
+      const info = infoRows.rows[0] as
+        | { brand: string; model: string }
+        | undefined;
+      if (!info) continue;
+
+      const link = `/dealer/transactions/${tx.id}`;
+      await this.createNotificationAndEmit(
+        tx.dealer_id,
+        'transaction_frozen',
+        `${info.brand} ${info.model} transaction paused — the other party is under review. We'll update you within ${graceHours} hours.`,
+        { transactionId: tx.id, link },
+      );
+    }
+  }
+
+  async unsuspendSeller(userId: string): Promise<void> {
+    const seller = await this.getSellerById(userId);
+    if (!seller.suspendedAt) {
+      throw new BadRequestException('Seller is not suspended');
+    }
+
+    const suspendedAt = new Date(seller.suspendedAt).toISOString();
+
+    await this.db.execute(
+      sql`UPDATE "user"
+          SET suspended_at = NULL,
+              suspension_deadline_at = NULL,
+              role = 'seller'
+          WHERE id = ${userId}`,
+    );
+
+    await this.db.execute(
+      sql`UPDATE dealer_suspensions
+          SET lifted_at = now()
+          WHERE dealer_id = ${userId} AND lifted_at IS NULL`,
+    );
+
+    await this.db.execute(
+      sql`UPDATE auctions
+          SET status = 'active',
+              ends_at = ends_at + (now() - ${suspendedAt}::timestamptz),
+              updated_at = now()
+          WHERE seller_id = ${userId} AND status = 'frozen'`,
+    );
+
+    await this.db.execute(
+      sql`UPDATE transactions
+          SET status = COALESCE(frozen_from_status, 'pending'),
+              frozen_from_status = NULL,
+              updated_at = now()
+          WHERE seller_id = ${userId} AND status = 'frozen'`,
+    );
   }
 
   async getSettings(): Promise<Record<string, string>> {

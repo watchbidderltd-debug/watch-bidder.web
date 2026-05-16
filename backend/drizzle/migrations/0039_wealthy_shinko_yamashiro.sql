@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "frozen_from_status" text;

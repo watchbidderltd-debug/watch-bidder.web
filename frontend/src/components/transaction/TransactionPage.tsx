@@ -78,6 +78,7 @@ export interface Transaction {
     proposedAt: string;
     status: 'pending' | 'withdrawn';
   } | null;
+  frozenFromStatus: string | null;
   verificationTimerPausedAt: string | null;
   verificationTimerPausedMs: number;
   verifiedAt: string | null;
@@ -190,7 +191,7 @@ function phaseIndex(
 }
 
 function getDisplayPhase(tx: Transaction): string {
-  const s = tx.status;
+  const s = tx.status === 'frozen' ? (tx.frozenFromStatus ?? 'pending') : tx.status;
   // Deal Agreed is always complete — show Fulfilment Selected as the active next step
   if (s === "pending" || s === "deal_agreed") return "fulfilment_selected";
   if (tx.fulfilmentMethod !== "meetup") return s === "fulfilment_selected" ? "shipping" : s;
@@ -457,7 +458,7 @@ function FulfilmentCard({
         ))}
       </div>
       <button
-        disabled={saving || !!tx.disputeRaisedAt}
+        disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
         onClick={async () => {
           setSaving(true);
           await onUpdate({
@@ -510,7 +511,7 @@ function PaymentCard({
                 Cancel
               </button>
               <button
-                disabled={saving || !!tx.disputeRaisedAt}
+                disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                 onClick={async () => {
                   setSaving(true);
                   await onUpdate({ paymentStatus: "sent" });
@@ -546,7 +547,7 @@ function PaymentCard({
                 Cancel
               </button>
               <button
-                disabled={saving || !!tx.disputeRaisedAt}
+                disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                 onClick={async () => {
                   setSaving(true);
                   await onUpdate({ paymentStatus: "received", status: "complete", completedAt: new Date().toISOString() });
@@ -587,7 +588,7 @@ function PaymentCard({
               <span className={`text-sm font-medium ${sent ? "text-success" : "text-neutral-4"}`}>Payment Sent</span>
             </div>
             {role === "dealer" && !sent && (
-              <button disabled={!!tx.disputeRaisedAt} onClick={() => setShowSentConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60">
+              <button disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')} onClick={() => setShowSentConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60">
                 Mark Payment as Sent
               </button>
             )}
@@ -600,7 +601,7 @@ function PaymentCard({
               <span className={`text-sm font-medium ${received ? "text-success" : "text-neutral-4"}`}>Payment Received</span>
             </div>
             {role === "seller" && sent && !received && (
-              <button disabled={!!tx.disputeRaisedAt} onClick={() => setShowReceivedConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60">
+              <button disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')} onClick={() => setShowReceivedConfirm(true)} className="text-xs font-semibold bg-primary text-white px-4 py-1.5 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-60">
                 Confirm Payment Received
               </button>
             )}
@@ -671,7 +672,7 @@ function ShippingCard({
       </div>
       <div className="flex gap-2">
         <button
-          disabled={saving || !trackingNum.trim() || !!tx.disputeRaisedAt}
+          disabled={saving || !trackingNum.trim() || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
           onClick={submitForm}
           className="flex-1 bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
         >
@@ -790,7 +791,7 @@ function ShippingCard({
                     Cancel
                   </button>
                   <button
-                    disabled={saving || !!tx.disputeRaisedAt}
+                    disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                     onClick={async () => {
                       setSaving(true);
                       await onUpdate({ deliveredAt: new Date().toISOString(), status: "verification" });
@@ -808,7 +809,7 @@ function ShippingCard({
           )}
           {role === "dealer" && !tx.deliveredAt && (
             <button
-              disabled={!!tx.disputeRaisedAt}
+              disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')}
               onClick={() => setShowDeliveryConfirm(true)}
               className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-60"
             >
@@ -1216,7 +1217,7 @@ function VerificationCard({
         ) : (
           <div className="flex flex-col gap-3">
             <button
-              disabled={!!tx.disputeRaisedAt}
+              disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')}
               onClick={() => setShowAcceptConfirm(true)}
               className="w-full bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
@@ -1224,14 +1225,14 @@ function VerificationCard({
               Accept — Watch received and verified
             </button>
             <button
-              disabled={!!tx.disputeRaisedAt}
+              disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')}
               onClick={() => setShowProposalModal(true)}
               className="w-full bg-white border border-primary text-primary text-sm font-semibold py-2.5 rounded-lg hover:bg-primary/5 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
               Propose Revised Price
             </button>
             <button
-              disabled={!!tx.disputeRaisedAt}
+              disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')}
               onClick={() => onDispute("verification")}
               className="w-full bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -1343,7 +1344,7 @@ function MeetupCard({
                   Cancel
                 </button>
                 <button
-                  disabled={saving || !!tx.disputeRaisedAt}
+                  disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                   onClick={async () => {
                     setSaving(true);
                     await onUpdate({ meetupDetails: { location: proposal.location, dateTime: proposal.dateTime }, meetupProposal: { ...proposal, status: "accepted" }, status: "verify_watch" });
@@ -1377,7 +1378,7 @@ function MeetupCard({
                   Cancel
                 </button>
                 <button
-                  disabled={saving || !!tx.disputeRaisedAt}
+                  disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                   onClick={async () => {
                     setSaving(true);
                     await onUpdate({ meetupProposal: { ...proposal, status: "declined" } });
@@ -1407,14 +1408,14 @@ function MeetupCard({
           ) : (
             <div className="flex gap-2">
               <button
-                disabled={saving || !!tx.disputeRaisedAt}
+                disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                 onClick={() => setShowAcceptConfirm(true)}
                 className="bg-success text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-success/90 transition-colors flex items-center gap-1.5 disabled:opacity-60"
               >
                 <CheckCircle size={14} /> Accept
               </button>
               <button
-                disabled={saving || !!tx.disputeRaisedAt}
+                disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                 onClick={() => setShowDeclineConfirm(true)}
                 className="border border-error text-error text-xs font-semibold px-4 py-2 rounded-lg hover:bg-error/5 transition-colors flex items-center gap-1.5 disabled:opacity-60"
               >
@@ -1544,7 +1545,7 @@ function MeetupCard({
                 Cancel
               </button>
               <button
-                disabled={saving || !canSubmit || !!tx.disputeRaisedAt}
+                disabled={saving || !canSubmit || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
                 onClick={async () => {
                   const readableDate = new Date(`${date}T${time}`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
                   const dateTimeStr = `${readableDate} at ${time}`;
@@ -1570,7 +1571,7 @@ function MeetupCard({
               : "Propose a time and place to meet the dealer."}
           </p>
           <button
-            disabled={!!tx.disputeRaisedAt}
+            disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')}
             onClick={() => setShowing(true)}
             className="bg-primary text-white text-sm font-semibold px-5 py-2 rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-2 shrink-0 disabled:opacity-60"
           >
@@ -1654,7 +1655,7 @@ function MeetupVerifyCard({
         <p className="text-sm text-neutral-4 mb-4">Inspect the watch in person, then accept or reject the handover.</p>
         <div className="flex flex-col sm:flex-row gap-2">
           <button
-            disabled={saving || !!tx.disputeRaisedAt}
+            disabled={saving || (!!tx.disputeRaisedAt || tx.status === 'frozen')}
             onClick={() => setShowAcceptConfirm(true)}
             className="flex-1 bg-success text-white text-sm font-semibold py-2.5 rounded-lg hover:bg-success/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
           >
@@ -1662,7 +1663,7 @@ function MeetupVerifyCard({
             Accept
           </button>
           <button
-            disabled={!!tx.disputeRaisedAt}
+            disabled={(!!tx.disputeRaisedAt || tx.status === 'frozen')}
             onClick={() => onDispute("verification")}
             className="flex-1 border border-error text-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -2180,10 +2181,9 @@ function Sidebar({
   const ci = phaseIndex(displayPhase, phases);
   const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
   const isDisputed = !!tx.disputeRaisedAt || tx.status === "disputed";
-  const statusLabel = isDisputed
-    ? "Disputed"
-    : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
-  const statusBadgeClass = isDisputed ? "bg-error/10 text-error" : badgeClass;
+  const isFrozen = tx.status === 'frozen';
+  const statusLabel = isFrozen ? "Paused" : isDisputed ? "Disputed" : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
+  const statusBadgeClass = isFrozen ? "bg-warning/10 text-warning" : isDisputed ? "bg-error/10 text-error" : badgeClass;
 
   return (
     <div className="space-y-4">
@@ -2230,7 +2230,7 @@ function Sidebar({
             Message {role === "seller" ? "Dealer" : "Seller"}
           </button>
           <button
-            disabled={isDisputed}
+            disabled={isDisputed || isFrozen}
             onClick={onRaiseDispute}
             className="w-full flex items-center justify-center gap-2 bg-white text-error border border-error text-sm font-semibold py-2.5 rounded-lg hover:bg-error/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -2316,10 +2316,9 @@ export default function TransactionPage({
   const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
   const ci = phaseIndex(displayPhase, phases);
   const isDisputed = !!tx.disputeRaisedAt || tx.status === "disputed";
-  const statusLabel = isDisputed
-    ? "Disputed"
-    : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
-  const statusBadgeClass = isDisputed ? "bg-error/10 text-error" : badgeClass;
+  const isFrozen = tx.status === 'frozen';
+  const statusLabel = isFrozen ? "Paused" : isDisputed ? "Disputed" : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
+  const statusBadgeClass = isFrozen ? "bg-warning/10 text-warning" : isDisputed ? "bg-error/10 text-error" : badgeClass;
 
   const handleUpdate = async (data: Partial<Transaction>) => {
     try {
@@ -2346,7 +2345,7 @@ export default function TransactionPage({
         "/messages/conversations/ensure",
         { otherUserId },
       );
-      const basePath = role === "seller" ? "/seller/messages" : "/dealer/messages";
+      const basePath = tx.audience === "dealers" || role === "dealer" ? "/dealer/messages" : "/seller/messages";
       router.push(`${basePath}?conv=${data.id}`);
     } catch {
       setUpdateError("Failed to open messages. Please try again.");
@@ -2355,7 +2354,8 @@ export default function TransactionPage({
 
   const isShip = tx.fulfilmentMethod === "ship";
   const isMeetup = tx.fulfilmentMethod === "meetup";
-  const status = tx.status === "pending" ? "deal_agreed" : tx.status;
+  const effectiveStatus = tx.status === 'frozen' ? (tx.frozenFromStatus ?? 'pending') : tx.status;
+  const status = effectiveStatus === "pending" ? "deal_agreed" : effectiveStatus;
   const isComplete = status === "complete";
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -2382,6 +2382,20 @@ export default function TransactionPage({
 
       {/* Stepper */}
       <StatusStepper displayPhase={displayPhase} phases={phases} />
+
+      {tx.status === 'frozen' && (
+        <div className="bg-warning/5 border border-warning/30 rounded-xl p-4 sm:p-5 flex items-start gap-3">
+          <div className="w-9 h-9 bg-warning/10 rounded-full flex items-center justify-center shrink-0 mt-0.5">
+            <AlertTriangle size={18} className="text-warning" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-warning">Transaction paused</h3>
+            <p className="text-sm text-neutral-4 mt-0.5">
+              This transaction is paused while the other party is under review. No steps can be advanced until the review is resolved.
+            </p>
+          </div>
+        </div>
+      )}
 
       {tx.disputeRaisedAt && (
         <div className="bg-error/5 border border-error/20 rounded-xl p-4 sm:p-6">

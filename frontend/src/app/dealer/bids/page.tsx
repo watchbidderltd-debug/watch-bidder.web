@@ -11,7 +11,7 @@ import api from '@/lib/api';
 interface DealerBid {
   id: string;
   amount: number;
-  status: string; // "active" | "accepted" | "declined"
+  status: string; // "active" | "accepted" | "declined" | "frozen"
   createdAt: string;
   auctionId: string;
   brand: string;
@@ -57,8 +57,13 @@ function getTimeRemaining(endsAt: string) {
 
 function getOutcome(bid: DealerBid): TabKey {
   if (bid.status === 'accepted') return 'Won';
+  if (bid.status === 'frozen' || bid.auctionStatus === 'frozen') return 'Active';
   if (bid.status === 'active' && bid.auctionStatus === 'active') return 'Active';
   return 'Lost';
+}
+
+function isBidPaused(bid: DealerBid): boolean {
+  return bid.status === 'frozen' || bid.auctionStatus === 'frozen';
 }
 
 function getLink(bid: DealerBid): string {
@@ -71,9 +76,10 @@ function getLink(bid: DealerBid): string {
 
 // ── Status badge (mirrors POC StatusBadge) ───────────────────────────────────
 
-function StatusBadge({ outcome }: { outcome: TabKey }) {
-  const cfg =
-    outcome === 'Active'
+function StatusBadge({ outcome, frozen }: { outcome: TabKey; frozen?: boolean }) {
+  const cfg = frozen
+    ? { dot: 'bg-warning', text: 'text-warning', label: 'PAUSED' }
+    : outcome === 'Active'
       ? { dot: 'bg-success', text: 'text-success', label: 'LIVE' }
       : outcome === 'Won'
         ? { dot: 'bg-primary', text: 'text-primary', label: 'WON' }
@@ -267,8 +273,9 @@ export default function DealerBidsPage() {
               <tbody>
                 {visible.map((bid) => {
                   const outcome = getOutcome(bid);
+                  const isFrozen = isBidPaused(bid);
                   return (
-                    <tr key={bid.id} className="border-b border-neutral-8 last:border-b-0">
+                    <tr key={bid.id} className={`border-b border-neutral-8 last:border-b-0 ${isFrozen ? 'bg-warning/5' : ''}`}>
                       {/* Name */}
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
@@ -318,7 +325,7 @@ export default function DealerBidsPage() {
 
                       {/* Status */}
                       <td className="px-5 py-4">
-                        <StatusBadge outcome={outcome} />
+                        <StatusBadge outcome={outcome} frozen={isFrozen} />
                       </td>
 
                       {/* Actions */}
@@ -341,10 +348,11 @@ export default function DealerBidsPage() {
           <div className="md:hidden flex flex-col gap-3">
             {visible.map((bid) => {
               const outcome = getOutcome(bid);
+              const isFrozen = bid.status === 'frozen';
               return (
                 <div
                   key={bid.id}
-                  className="bg-white border border-neutral-8 rounded-lg p-4"
+                  className={`bg-white border rounded-lg p-4 ${isFrozen ? 'border-warning/30 bg-warning/5' : 'border-neutral-8'}`}
                 >
                   <div className="flex items-center gap-3 mb-3">
                     <WatchThumb photos={bid.photos} />
@@ -354,7 +362,7 @@ export default function DealerBidsPage() {
                       </p>
                       <p className="text-xs text-neutral-4">{bid.serial || '—'}</p>
                     </div>
-                    <StatusBadge outcome={outcome} />
+                    <StatusBadge outcome={outcome} frozen={isFrozen} />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-sm">

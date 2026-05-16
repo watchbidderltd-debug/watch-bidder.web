@@ -33,6 +33,8 @@ interface DealerTransaction {
   id: string;
   amount: number;
   status: string;
+  sellerId: string;
+  dealerId: string;
   disputeRaisedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -41,7 +43,9 @@ interface DealerTransaction {
   model: string;
   reference: string;
   photos: string[];
+  audience: string;
   sellerName: string;
+  dealerName: string;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -321,13 +325,15 @@ export default function DealerDashboard() {
                       </span>
                     </div>
                     <p className="text-xs text-neutral-5 mt-0.5">
-                      Won for{" "}
+                      {tx.sellerId === session?.user?.id ? "Sold" : "Won"} for{" "}
                       <span className="font-semibold text-black">
                         {fmt(tx.amount)}
                       </span>
-                      {tx.sellerName && (
-                        <> from <span className="font-semibold text-black">{tx.sellerName}</span></>
-                      )}
+                      {" "}
+                      {tx.sellerId === session?.user?.id
+                        ? <>{tx.dealerName && <>to <span className="font-semibold text-black">{tx.dealerName}</span></>}</>
+                        : <>{tx.sellerName && <>from <span className="font-semibold text-black">{tx.sellerName}</span></>}</>
+                      }
                     </p>
                     <p className="text-[11px] text-neutral-5 mt-0.5">
                       Updated {timeAgo(tx.updatedAt)}
@@ -380,18 +386,15 @@ export default function DealerDashboard() {
                       </span>
                     </div>
                     <p className="text-xs text-neutral-5 mt-0.5">
-                      Won for{" "}
+                      {tx.sellerId === session?.user?.id ? "Sold" : "Won"} for{" "}
                       <span className="font-semibold text-black">
                         {fmt(tx.amount)}
                       </span>
-                      {tx.sellerName && (
-                        <>
-                          {" "}from{" "}
-                          <span className="font-semibold text-black">
-                            {tx.sellerName}
-                          </span>
-                        </>
-                      )}
+                      {" "}
+                      {tx.sellerId === session?.user?.id
+                        ? <>{tx.dealerName && <>to <span className="font-semibold text-black">{tx.dealerName}</span></>}</>
+                        : <>{tx.sellerName && <>from <span className="font-semibold text-black">{tx.sellerName}</span></>}</>
+                      }
                     </p>
                     <p className="text-[11px] text-neutral-5 mt-0.5">
                       Updated {timeAgo(tx.updatedAt)}

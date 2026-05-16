@@ -16,6 +16,7 @@ import {
   Gavel,
   Check,
   AlertCircle,
+  AlertTriangle,
 } from 'lucide-react';
 import api from '@/lib/api';
 
@@ -464,7 +465,9 @@ export default function DealerAuctionDetailPage() {
   }
 
   const time = getTimeComponents(auction.endsAt, now);
-  const isEnded = time.ended || auction.status !== 'active';
+  const isFrozen = auction.status === 'frozen';
+  const isEnded = !isFrozen && (time.ended || auction.status !== 'active');
+  const canBid = !isEnded && !isFrozen;
   const isOwnListing = auction.isOwnListing === true;
 
   return (
@@ -535,18 +538,35 @@ export default function DealerAuctionDetailPage() {
             </h1>
             <span
               className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-full ${
-                isEnded
+                isFrozen
+                  ? 'bg-warning/10 text-warning'
+                  : isEnded
                   ? 'bg-neutral-8 text-neutral-4'
                   : 'bg-success/10 text-success'
               }`}
             >
               <span
-                className={`w-1.5 h-1.5 rounded-full ${isEnded ? 'bg-neutral-5' : 'bg-success'}`}
+                className={`w-1.5 h-1.5 rounded-full ${isFrozen ? 'bg-warning' : isEnded ? 'bg-neutral-5' : 'bg-success'}`}
               />
-              {isEnded ? 'Ended' : 'Live'}
+              {isFrozen ? 'Paused' : isEnded ? 'Ended' : 'Live'}
             </span>
           </div>
         </div>
+
+        {/* Frozen banner */}
+        {auction.status === 'frozen' && (
+          <div className="flex items-start gap-4 bg-warning/5 border border-warning/30 rounded-xl p-4 md:p-5">
+            <div className="w-10 h-10 rounded-full bg-warning/10 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5 text-warning" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-warning">Auction paused</p>
+              <p className="text-xs text-neutral-4 mt-0.5">
+                This auction is temporarily paused while the seller is under review. No bids can be placed or accepted until the review is resolved.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* ── Main grid ── */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
@@ -778,7 +798,11 @@ export default function DealerAuctionDetailPage() {
                             <span className="text-xs font-semibold text-neutral-4 bg-neutral-8 px-2 py-0.5 rounded-full">
                               Declined
                             </span>
-                          ) : !isEnded ? (
+                          ) : bid.status === 'frozen' ? (
+                            <span className="text-xs font-semibold text-warning bg-warning/10 px-2 py-1 rounded-full">
+                              Paused — under review
+                            </span>
+                          ) : canBid ? (
                             <button
                               onClick={() => { setAcceptError(null); setAcceptingBid(bid); }}
                               className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-1.5 hover:bg-success/5 transition-colors"
@@ -899,7 +923,7 @@ export default function DealerAuctionDetailPage() {
               )}
 
               {/* CTA — hidden on mobile (sticky bar handles it) */}
-              {!isEnded && !isOwnListing && (
+              {canBid && !isOwnListing && (
                 <div className="hidden lg:block pt-4 space-y-2">
                   {bidError && (
                     <p className="text-xs text-error mb-3">{bidError}</p>
@@ -945,7 +969,7 @@ export default function DealerAuctionDetailPage() {
       </div>
 
       {/* ── Sticky mobile CTA ── */}
-      {!isEnded && !isOwnListing && (
+      {canBid && !isOwnListing && (
         <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-neutral-8 px-4 py-3">
           {confirmRemove ? (
             <div className="flex gap-2">

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Download, FileText, MapPin, Mail, Phone, User, Building2, ShieldCheck, ShieldOff } from 'lucide-react';
+import { ArrowLeft, Download, FileText, MapPin, Mail, Phone, User, Building2, ShieldCheck, ShieldOff, Ban } from 'lucide-react';
 import api from '@/lib/api';
 import StatusBadge from '@/components/admin/StatusBadge';
 import ConfirmModal from '@/components/admin/ConfirmModal';
@@ -23,6 +23,8 @@ interface DealerApplication {
   subscriptionStatus: string | null;
   freeAccessEnabled: boolean;
   freeAccessNote: string | null;
+  suspendedAt: string | null;
+  suspensionDeadlineAt: string | null;
 }
 
 function formatDate(str: string) {
@@ -53,12 +55,18 @@ export default function DealerDetailPage() {
   const [noteSaving, setNoteSaving] = useState(false);
   const [freeError, setFreeError] = useState('');
 
+  const [suspendModal, setSuspendModal] = useState<'suspend' | 'unsuspend' | null>(null);
+  const [suspendSubmitting, setSuspendSubmitting] = useState(false);
+  const [suspendError, setSuspendError] = useState('');
+  const [isSuspended, setIsSuspended] = useState(false);
+
   useEffect(() => {
     api.get<DealerApplication>(`/admin/dealers/${id}`)
       .then(({ data }) => {
         setDealer(data);
         setFreeAccessEnabled(data.freeAccessEnabled);
         setFreeAccessNote(data.freeAccessNote ?? '');
+        setIsSuspended(!!data.suspendedAt);
       })
       .finally(() => setLoading(false));
   }, [id]);
@@ -95,6 +103,21 @@ export default function DealerDetailPage() {
       setFreeError('Failed to save note.');
     } finally {
       setNoteSaving(false);
+    }
+  };
+
+  const handleSuspendConfirm = async () => {
+    if (!suspendModal || !dealer) return;
+    setSuspendSubmitting(true);
+    setSuspendError('');
+    try {
+      await api.post(`/admin/dealers/${dealer.id}/${suspendModal}`);
+      setIsSuspended(suspendModal === 'suspend');
+      setSuspendModal(null);
+    } catch {
+      setSuspendError('Something went wrong. Please try again.');
+    } finally {
+      setSuspendSubmitting(false);
     }
   };
 
@@ -278,6 +301,47 @@ export default function DealerDetailPage() {
           </div>
         )}
 
+        {/* Suspension — approved dealers only */}
+        {dealer.status === 'approved' && (
+          <div className="rounded-xl border border-neutral-8 bg-white p-5 h-fit">
+            <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-neutral-5">
+              Account Status
+            </h2>
+
+            {suspendError && (
+              <p className="mb-3 rounded-lg border border-error/20 bg-error/5 px-3 py-2 text-sm text-error">
+                {suspendError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-black">
+                  {isSuspended ? 'Account suspended' : 'Account active'}
+                </p>
+                <p className="text-xs text-neutral-4 mt-0.5">
+                  {isSuspended
+                    ? 'Sessions invalidated. All active auctions, bids, and transactions are frozen.'
+                    : 'Dealer has full platform access.'}
+                </p>
+              </div>
+              <button
+                onClick={() => setSuspendModal(isSuspended ? 'unsuspend' : 'suspend')}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  isSuspended
+                    ? 'border border-success/40 text-success hover:bg-success/5'
+                    : 'border border-error/40 text-error hover:bg-error/5'
+                }`}
+              >
+                {isSuspended
+                  ? <><ShieldCheck size={15} /> Lift</>
+                  : <><Ban size={15} /> Suspend</>
+                }
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Documents */}
         <div className="rounded-xl border border-neutral-8 bg-white p-5 h-fit">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-neutral-5">
@@ -360,6 +424,15 @@ export default function DealerDetailPage() {
         }
         onConfirm={handleFreeAccessConfirm}
         onCancel={() => setFreeModal(null)}
+      />
+
+      <ConfirmModal
+        open={suspendModal !== null}
+        variant={suspendModal ?? 'suspend'}
+        businessName={dealer.businessName}
+        loading={suspendSubmitting}
+        onConfirm={handleSuspendConfirm}
+        onCancel={() => { setSuspendModal(null); setSuspendError(''); }}
       />
     </>
   );
