@@ -1,8 +1,17 @@
 const config: Record<string, { dot: string; text: string; label: string }> = {
-  pending:  { dot: 'bg-warning',  text: 'text-warning',  label: 'PENDING' },
-  approved: { dot: 'bg-success',  text: 'text-success',  label: 'APPROVED' },
-  rejected: { dot: 'bg-error',    text: 'text-error',    label: 'REJECTED' },
-  active:   { dot: 'bg-success',  text: 'text-success',  label: 'ACTIVE' },
+  pending:              { dot: 'bg-warning',   text: 'text-warning',   label: 'PENDING' },
+  approved:             { dot: 'bg-success',   text: 'text-success',   label: 'APPROVED' },
+  rejected:             { dot: 'bg-error',     text: 'text-error',     label: 'REJECTED' },
+  active:               { dot: 'bg-success',   text: 'text-success',   label: 'ACTIVE' },
+  deal_agreed:          { dot: 'bg-primary',   text: 'text-primary',   label: 'DEAL AGREED' },
+  fulfilment_selected:  { dot: 'bg-primary',   text: 'text-primary',   label: 'FULFILMENT' },
+  shipping:             { dot: 'bg-primary',   text: 'text-primary',   label: 'SHIPPING' },
+  delivery:             { dot: 'bg-primary',   text: 'text-primary',   label: 'DELIVERY' },
+  verification:         { dot: 'bg-warning',   text: 'text-warning',   label: 'VERIFYING' },
+  payment:              { dot: 'bg-warning',   text: 'text-warning',   label: 'PAYMENT' },
+  completed:            { dot: 'bg-success',   text: 'text-success',   label: 'COMPLETED' },
+  cancelled:            { dot: 'bg-error',     text: 'text-error',     label: 'CANCELLED' },
+  frozen:               { dot: 'bg-neutral-4', text: 'text-neutral-4', label: 'FROZEN' },
 };
 
 export default function StatusBadge({ status }: { status: string }) {

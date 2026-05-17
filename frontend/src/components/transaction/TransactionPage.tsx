@@ -79,6 +79,7 @@ export interface Transaction {
     status: 'pending' | 'withdrawn';
   } | null;
   frozenFromStatus: string | null;
+  cancellationReason: string | null;
   verificationTimerPausedAt: string | null;
   verificationTimerPausedMs: number;
   verifiedAt: string | null;
@@ -2419,7 +2420,9 @@ export default function TransactionPage({
           <div>
             <h3 className="text-sm font-semibold text-error">Transaction cancelled</h3>
             <p className="text-sm text-neutral-4 mt-0.5">
-              This transaction was cancelled because the other party&apos;s account suspension was not lifted within the grace window.
+              {tx.cancellationReason === 'admin_cancelled'
+                ? 'This transaction was cancelled by Luvore.'
+                : 'This transaction was cancelled because the other party’s account suspension was not lifted within the grace window.'}
             </p>
           </div>
         </div>

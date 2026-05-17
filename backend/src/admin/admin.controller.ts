@@ -74,6 +74,34 @@ export class AdminController {
     return this.adminService.unsuspendSeller(id);
   }
 
+  @Get('transactions')
+  listTransactions(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+  ) {
+    const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
+    const rawLimit = parseInt(limit ?? '20', 10);
+    const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
+    return this.adminService.listTransactions(p, l, status);
+  }
+
+  @Get('transactions/:id')
+  getTransaction(@Param('id') id: string) {
+    return this.adminService.getTransaction(id);
+  }
+
+  @Post('transactions/:id/cancel')
+  cancelTransaction(
+    @Param('id') id: string,
+    @Body() body: { note?: string },
+  ) {
+    return this.adminService.cancelTransaction(
+      id,
+      body.note?.trim() || undefined,
+    );
+  }
+
   @Get('settings/schema')
   getSettingsSchema() {
     return this.adminService.getSettingsSchema();

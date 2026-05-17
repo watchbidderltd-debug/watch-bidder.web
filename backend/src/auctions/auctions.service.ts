@@ -215,7 +215,13 @@ export class AuctionsService {
         bidCount: sql<number>`COUNT(${bidsTable.id})::int`,
       })
       .from(auctionsTable)
-      .leftJoin(bidsTable, eq(bidsTable.auctionId, auctionsTable.id))
+      .leftJoin(
+        bidsTable,
+        and(
+          eq(bidsTable.auctionId, auctionsTable.id),
+          ne(bidsTable.status, 'cancelled'),
+        ),
+      )
       .where(
         and(
           eq(auctionsTable.sellerId, sellerId),
@@ -474,6 +480,7 @@ export class AuctionsService {
 
         disputeRaisedAt: transactionsTable.disputeRaisedAt,
         frozenFromStatus: transactionsTable.frozenFromStatus,
+        cancellationReason: transactionsTable.cancellationReason,
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
         audience: auctionsTable.audience,
@@ -735,6 +742,10 @@ export class AuctionsService {
 
     if (!tx) return null;
     if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
+
+    if (tx.status === 'cancelled' || tx.status === 'completed') {
+      throw new BadRequestException('Transaction is already finalised');
+    }
 
     const actor = userId === tx.sellerId ? 'seller' : 'dealer';
 
@@ -1052,11 +1063,10 @@ export class AuctionsService {
     const [tx] = await this.db
       .select({
         id: transactionsTable.id,
+        status: transactionsTable.status,
         sellerId: transactionsTable.sellerId,
         dealerId: transactionsTable.dealerId,
-
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
-
         verificationTimerPausedAt: transactionsTable.verificationTimerPausedAt,
       })
       .from(transactionsTable)
@@ -1065,6 +1075,10 @@ export class AuctionsService {
 
     if (!tx) return null;
     if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
+
+    if (tx.status === 'cancelled') {
+      throw new BadRequestException('Cannot raise a dispute on a cancelled transaction');
+    }
 
     const [activeDisputeRow] = await this.db
       .select({ id: transactionsTable.id })
