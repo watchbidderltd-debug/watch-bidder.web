@@ -10,6 +10,7 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { SETTINGS_REGISTRY } from './settings-registry';
 
 type SellerRow = {
   id: string;
@@ -347,7 +348,7 @@ export class AdminService {
     );
 
     await this.db.execute(
-      sql`INSERT INTO dealer_suspensions (dealer_id, admin_id, suspended_at, suspension_deadline_at)
+      sql`INSERT INTO user_suspensions (user_id, admin_id, suspended_at, suspension_deadline_at)
           VALUES (${dealerId}, 'admin', now(), ${deadlineAt.toISOString()})`,
     );
 
@@ -361,6 +362,13 @@ export class AdminService {
 
     for (const row of frozenAuctions.rows) {
       const auction = row as { id: string; brand: string; model: string };
+
+      await this.db.execute(
+        sql`INSERT INTO auction_events (auction_id, event, actor, description)
+            VALUES (${auction.id}, 'frozen', 'system',
+                    'Auction frozen — account under review.')`,
+      );
+
       const bidders = await this.db.execute(
         sql`SELECT DISTINCT dealer_id FROM bids
             WHERE auction_id = ${auction.id} AND status IN ('active', 'accepted')`,
@@ -387,7 +395,7 @@ export class AdminService {
     for (const row of frozenBids.rows) {
       const bid = row as { id: string; auction_id: string };
       const aucRows = await this.db.execute(
-        sql`SELECT seller_id, brand, model, id FROM auctions WHERE id = ${bid.auction_id} LIMIT 1`,
+        sql`SELECT seller_id, brand, model, id, audience FROM auctions WHERE id = ${bid.auction_id} LIMIT 1`,
       );
       if (aucRows.rows.length > 0) {
         const auc = aucRows.rows[0] as {
@@ -395,6 +403,7 @@ export class AdminService {
           brand: string;
           model: string;
           id: string;
+          audience: string;
         };
         await this.createNotificationAndEmit(
           auc.seller_id,
@@ -403,7 +412,7 @@ export class AdminService {
           {
             auctionId: auc.id,
             bidId: bid.id,
-            link: `/seller/listings/${auc.id}`,
+            link: auctionOwnerLink(auc),
           },
         );
       }
@@ -411,15 +420,24 @@ export class AdminService {
 
     // Freeze active transactions this dealer is party to, preserving pre-freeze status
     const frozenTxs = await this.db.execute(
-      sql`UPDATE transactions
-          SET frozen_from_status = status, status = 'frozen', updated_at = now()
-          WHERE (seller_id = ${dealerId} OR dealer_id = ${dealerId})
-            AND status NOT IN ('completed', 'cancelled', 'frozen')
-          RETURNING id, seller_id, dealer_id`,
+      sql`UPDATE transactions t
+          SET frozen_from_status = t.status, status = 'frozen', updated_at = now()
+          FROM auctions a
+          WHERE t.auction_id = a.id
+            AND (t.seller_id = ${dealerId} OR t.dealer_id = ${dealerId})
+            AND t.status NOT IN ('completed', 'cancelled', 'frozen')
+          RETURNING t.id, t.seller_id, t.dealer_id, a.audience, a.brand, a.model`,
     );
 
     for (const row of frozenTxs.rows) {
-      const tx = row as { id: string; seller_id: string; dealer_id: string };
+      const tx = row as {
+        id: string;
+        seller_id: string;
+        dealer_id: string;
+        audience: string;
+        brand: string;
+        model: string;
+      };
 
       await this.db.execute(
         sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
@@ -427,29 +445,14 @@ export class AdminService {
                     'Transaction frozen — one party is under review.')`,
       );
 
-      const infoRows = await this.db.execute(
-        sql`SELECT a.brand, a.model
-            FROM transactions t
-            JOIN auctions a ON t.auction_id = a.id
-            WHERE t.id = ${tx.id}
-            LIMIT 1`,
-      );
-      const info = infoRows.rows[0] as
-        | { brand: string; model: string }
-        | undefined;
-      if (!info) continue;
-
       const counterPartyId =
         tx.seller_id === dealerId ? tx.dealer_id : tx.seller_id;
-      const link =
-        counterPartyId === tx.seller_id
-          ? `/seller/transactions/${tx.id}`
-          : `/dealer/transactions/${tx.id}`;
+      const link = txLinkFor(tx, counterPartyId);
 
       await this.createNotificationAndEmit(
         counterPartyId,
         'transaction_frozen',
-        `${info.brand} ${info.model} transaction paused — the other party is under review. We'll update you within ${graceHours} hours.`,
+        `${tx.brand} ${tx.model} transaction paused — the other party is under review. We'll update you within ${graceHours} hours.`,
         { transactionId: tx.id, link },
       );
     }
@@ -472,36 +475,118 @@ export class AdminService {
     );
 
     await this.db.execute(
-      sql`UPDATE dealer_suspensions
-          SET lifted_at = now()
-          WHERE dealer_id = ${dealerId} AND lifted_at IS NULL`,
+      sql`UPDATE user_suspensions
+          SET lifted_at = now(), outcome = 'reversed'
+          WHERE user_id = ${dealerId} AND outcome IS NULL`,
     );
 
     // Restore frozen auctions, extending endsAt by the frozen duration
     const suspendedAt = new Date(dealer.suspendedAt).toISOString();
-    await this.db.execute(
+    const restoredAuctions = await this.db.execute(
       sql`UPDATE auctions
           SET status = 'active',
               ends_at = ends_at + (now() - ${suspendedAt}::timestamptz),
               updated_at = now()
-          WHERE seller_id = ${dealerId} AND status = 'frozen'`,
+          WHERE seller_id = ${dealerId} AND status = 'frozen'
+          RETURNING id, brand, model`,
     );
+
+    for (const row of restoredAuctions.rows) {
+      const auction = row as { id: string; brand: string; model: string };
+
+      await this.db.execute(
+        sql`INSERT INTO auction_events (auction_id, event, actor, description)
+            VALUES (${auction.id}, 'resumed', 'system',
+                    'Auction resumed — suspension lifted.')`,
+      );
+
+      const bidders = await this.db.execute(
+        sql`SELECT DISTINCT dealer_id FROM bids
+            WHERE auction_id = ${auction.id} AND status IN ('active', 'accepted')`,
+      );
+      for (const b of bidders.rows) {
+        const bidderId = (b as { dealer_id: string }).dealer_id;
+        await this.createNotificationAndEmit(
+          bidderId,
+          'activity_resumed',
+          `${auction.brand} ${auction.model} auction is live again — bidding has resumed.`,
+          { auctionId: auction.id, link: `/dealer/auctions/${auction.id}` },
+        );
+      }
+    }
 
     // Restore frozen bids
-    await this.db.execute(
+    const restoredBids = await this.db.execute(
       sql`UPDATE bids SET status = 'active'
-          WHERE dealer_id = ${dealerId} AND status = 'frozen'`,
+          WHERE dealer_id = ${dealerId} AND status = 'frozen'
+          RETURNING id, auction_id`,
     );
 
+    for (const row of restoredBids.rows) {
+      const bid = row as { id: string; auction_id: string };
+      const aucRows = await this.db.execute(
+        sql`SELECT seller_id, brand, model, id, audience FROM auctions WHERE id = ${bid.auction_id} LIMIT 1`,
+      );
+      if (aucRows.rows.length === 0) continue;
+      const auc = aucRows.rows[0] as {
+        seller_id: string;
+        brand: string;
+        model: string;
+        id: string;
+        audience: string;
+      };
+      await this.createNotificationAndEmit(
+        auc.seller_id,
+        'activity_resumed',
+        `A bid on your ${auc.brand} ${auc.model} is active again.`,
+        {
+          auctionId: auc.id,
+          bidId: bid.id,
+          link: auctionOwnerLink(auc),
+        },
+      );
+    }
+
     // Restore frozen transactions to their pre-freeze status
-    await this.db.execute(
-      sql`UPDATE transactions
+    const restoredTxs = await this.db.execute(
+      sql`UPDATE transactions t
           SET status = COALESCE(frozen_from_status, 'pending'),
               frozen_from_status = NULL,
               updated_at = now()
-          WHERE (seller_id = ${dealerId} OR dealer_id = ${dealerId})
-            AND status = 'frozen'`,
+          FROM auctions a
+          WHERE t.auction_id = a.id
+            AND (t.seller_id = ${dealerId} OR t.dealer_id = ${dealerId})
+            AND t.status = 'frozen'
+          RETURNING t.id, t.seller_id, t.dealer_id, a.audience, a.brand, a.model`,
     );
+
+    for (const row of restoredTxs.rows) {
+      const tx = row as {
+        id: string;
+        seller_id: string;
+        dealer_id: string;
+        audience: string;
+        brand: string;
+        model: string;
+      };
+
+      await this.db.execute(
+        sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
+            VALUES (${tx.id}, 'resumed', 'system',
+                    'Transaction resumed — suspension lifted.')`,
+      );
+
+      const counterPartyId =
+        tx.seller_id === dealerId ? tx.dealer_id : tx.seller_id;
+      const link = txLinkFor(tx, counterPartyId);
+
+      await this.createNotificationAndEmit(
+        counterPartyId,
+        'activity_resumed',
+        `${tx.brand} ${tx.model} transaction is back on track.`,
+        { transactionId: tx.id, link },
+      );
+    }
   }
 
   private async createNotificationAndEmit(
@@ -572,7 +657,7 @@ export class AdminService {
     );
 
     await this.db.execute(
-      sql`INSERT INTO dealer_suspensions (dealer_id, admin_id, suspended_at, suspension_deadline_at)
+      sql`INSERT INTO user_suspensions (user_id, admin_id, suspended_at, suspension_deadline_at)
           VALUES (${userId}, 'admin', now(), ${deadlineAt.toISOString()})`,
     );
 
@@ -588,6 +673,13 @@ export class AdminService {
 
     for (const row of frozenAuctions.rows) {
       const auction = row as { id: string; brand: string; model: string };
+
+      await this.db.execute(
+        sql`INSERT INTO auction_events (auction_id, event, actor, description)
+            VALUES (${auction.id}, 'frozen', 'system',
+                    'Auction frozen — account under review.')`,
+      );
+
       const bidders = await this.db.execute(
         sql`SELECT DISTINCT dealer_id FROM bids
             WHERE auction_id = ${auction.id} AND status IN ('active', 'accepted')`,
@@ -660,33 +752,105 @@ export class AdminService {
     );
 
     await this.db.execute(
-      sql`UPDATE dealer_suspensions
-          SET lifted_at = now()
-          WHERE dealer_id = ${userId} AND lifted_at IS NULL`,
+      sql`UPDATE user_suspensions
+          SET lifted_at = now(), outcome = 'reversed'
+          WHERE user_id = ${userId} AND outcome IS NULL`,
     );
 
-    await this.db.execute(
+    const restoredAuctions = await this.db.execute(
       sql`UPDATE auctions
           SET status = 'active',
               ends_at = ends_at + (now() - ${suspendedAt}::timestamptz),
               updated_at = now()
-          WHERE seller_id = ${userId} AND status = 'frozen'`,
+          WHERE seller_id = ${userId} AND status = 'frozen'
+          RETURNING id, brand, model`,
     );
 
-    await this.db.execute(
+    for (const row of restoredAuctions.rows) {
+      const auction = row as { id: string; brand: string; model: string };
+
+      await this.db.execute(
+        sql`INSERT INTO auction_events (auction_id, event, actor, description)
+            VALUES (${auction.id}, 'resumed', 'system',
+                    'Auction resumed — suspension lifted.')`,
+      );
+
+      const bidders = await this.db.execute(
+        sql`SELECT DISTINCT dealer_id FROM bids
+            WHERE auction_id = ${auction.id} AND status IN ('active', 'accepted')`,
+      );
+      for (const b of bidders.rows) {
+        const bidderId = (b as { dealer_id: string }).dealer_id;
+        await this.createNotificationAndEmit(
+          bidderId,
+          'activity_resumed',
+          `${auction.brand} ${auction.model} auction is live again — bidding has resumed.`,
+          { auctionId: auction.id, link: `/dealer/auctions/${auction.id}` },
+        );
+      }
+    }
+
+    const restoredTxs = await this.db.execute(
       sql`UPDATE transactions
           SET status = COALESCE(frozen_from_status, 'pending'),
               frozen_from_status = NULL,
               updated_at = now()
-          WHERE seller_id = ${userId} AND status = 'frozen'`,
+          WHERE seller_id = ${userId} AND status = 'frozen'
+          RETURNING id, seller_id, dealer_id`,
     );
+
+    for (const row of restoredTxs.rows) {
+      const tx = row as { id: string; seller_id: string; dealer_id: string };
+
+      await this.db.execute(
+        sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
+            VALUES (${tx.id}, 'resumed', 'system',
+                    'Transaction resumed — suspension lifted.')`,
+      );
+
+      const infoRows = await this.db.execute(
+        sql`SELECT a.brand, a.model
+            FROM transactions t
+            JOIN auctions a ON t.auction_id = a.id
+            WHERE t.id = ${tx.id}
+            LIMIT 1`,
+      );
+      const info = infoRows.rows[0] as
+        | { brand: string; model: string }
+        | undefined;
+      if (!info) continue;
+
+      await this.createNotificationAndEmit(
+        tx.dealer_id,
+        'activity_resumed',
+        `${info.brand} ${info.model} transaction is back on track.`,
+        { transactionId: tx.id, link: `/dealer/transactions/${tx.id}` },
+      );
+    }
   }
 
   async getSettings(): Promise<Record<string, string>> {
     return this.platformSettings.listAll();
   }
 
+  getSettingsSchema() {
+    return SETTINGS_REGISTRY;
+  }
+
   async setSetting(key: string, value: string): Promise<void> {
+    if (!SETTINGS_REGISTRY.some((s) => s.key === key)) {
+      throw new BadRequestException(`Unknown setting key: ${key}`);
+    }
+    const def = SETTINGS_REGISTRY.find((s) => s.key === key)!;
+    const n = Number(value);
+    if (Number.isNaN(n)) {
+      throw new BadRequestException(`Value for ${key} must be numeric`);
+    }
+    if (n < def.min || n > def.max) {
+      throw new BadRequestException(
+        `Value for ${key} must be between ${def.min} and ${def.max}`,
+      );
+    }
     await this.platformSettings.set(key, value);
   }
 
@@ -708,4 +872,24 @@ export class AdminService {
           WHERE id = ${dealer.userId}`,
     );
   }
+}
+
+// D2D transactions: both parties are dealers regardless of seller_id/dealer_id columns.
+// Public auctions: seller_id is a seller, dealer_id is a dealer.
+function txLinkFor(
+  tx: { id: string; seller_id: string; audience: string },
+  recipientId: string,
+): string {
+  if (tx.audience === 'dealers') return `/dealer/transactions/${tx.id}`;
+  return recipientId === tx.seller_id
+    ? `/seller/transactions/${tx.id}`
+    : `/dealer/transactions/${tx.id}`;
+}
+
+// Link to the auction owner's view of their listing.
+// D2D auctions: owner is a dealer; public auctions: owner is a seller.
+function auctionOwnerLink(auc: { id: string; audience: string }): string {
+  return auc.audience === 'dealers'
+    ? `/dealer/auctions/${auc.id}`
+    : `/seller/listings/${auc.id}`;
 }

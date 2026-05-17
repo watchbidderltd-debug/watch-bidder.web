@@ -281,6 +281,13 @@
       "when": 1778852914087,
       "tag": "0039_wealthy_shinko_yamashiro",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1778967164094,
+      "tag": "0040_complex_ogun",
+      "breakpoints": true
     }
   ]
 }

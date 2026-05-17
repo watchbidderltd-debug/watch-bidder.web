@@ -13,6 +13,7 @@ import {
   transactionsTable,
   userTable,
 } from '../database/schema';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 
 // Retry offsets in days from the original failure — T+1, T+3, T+7
 const RETRY_DELAY_DAYS = [1, 3, 7] as const;
@@ -26,12 +27,13 @@ export class FeeService {
   constructor(
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private config: ConfigService,
+    private settings: PlatformSettingsService,
   ) {
     this.stripe = new Stripe(this.config.get<string>('STRIPE_SECRET_KEY')!);
   }
 
-  private get feeRate(): number {
-    return parseFloat(this.config.get('TRANSACTION_FEE_RATE') ?? '0.02');
+  private async getFeeRate(): Promise<number> {
+    return this.settings.getNumber('transaction_fee_rate', 0.02);
   }
 
   async chargeCompletionFees(transactionId: string): Promise<void> {
@@ -64,7 +66,7 @@ export class FeeService {
     // No completion fees charged to either party.
     if (tx.audience === 'dealers') return;
 
-    const feeRate = this.feeRate;
+    const feeRate = await this.getFeeRate();
     // Amount stored in whole GBP — convert to pence for Stripe
     const dealerFeePence = Math.round(tx.amount * 100 * feeRate);
     const sellerNetGbp = tx.amount * (1 - feeRate);

@@ -1,0 +1,104 @@
+// Single source of truth for platform_settings exposed to admin UI.
+//
+// To add a new setting:
+//   1. Append entry below (key, label, description, type, default, bounds).
+//   2. Read it in code via `platformSettings.getNumber(KEY, DEFAULT)`.
+//   3. UI picks it up automatically via GET /admin/settings/schema.
+//
+// Storage convention:
+//   `defaultValue`, DB row, and backend reads always carry the **storage**
+//   value — the number backend code multiplies/uses directly.
+//   For `type: 'percent'`, storage is a decimal (0.02 = 2%); the UI multiplies
+//   by 100 for display and divides by 100 on save.
+//   For `type: 'pence'`, storage is integer pence; UI may show both pence and
+//   pounds but persists pence.
+//   For `type: 'number'`, no conversion — display = storage.
+
+export type SettingType = 'number' | 'percent' | 'pence';
+
+export interface SettingDef {
+  key: string;
+  label: string;
+  description: string;
+  defaultValue: number;
+  type: SettingType;
+  unit: string;
+  min: number; // bounds in storage units
+  max: number;
+  step: number; // UI input step in display units
+}
+
+export const SETTINGS_REGISTRY: SettingDef[] = [
+  {
+    key: 'suspension_grace_hours',
+    label: 'Suspension grace window',
+    description:
+      'Hours an admin has to reverse a user suspension before frozen auctions, bids, and transactions are cancelled.',
+    defaultValue: 24,
+    type: 'number',
+    unit: 'hours',
+    min: 0.01,
+    max: 720,
+    step: 1,
+  },
+  {
+    key: 'verification_auto_accept_hours',
+    label: 'Verification auto-accept window',
+    description:
+      'Hours after delivery before a transaction in verification auto-accepts and moves to payment.',
+    defaultValue: 48,
+    type: 'number',
+    unit: 'hours',
+    min: 1,
+    max: 720,
+    step: 1,
+  },
+  {
+    key: 'dealer_listing_fee_pence',
+    label: 'Dealer listing fee',
+    description:
+      'Charged when a dealer posts a dealer-to-dealer auction. Stored in pence — 5000 = £50.',
+    defaultValue: 5000,
+    type: 'pence',
+    unit: 'pence',
+    min: 0,
+    max: 100000,
+    step: 100,
+  },
+  {
+    key: 'dealer_bid_min_increment_gbp',
+    label: 'Dealer bid minimum increment',
+    description:
+      'Minimum increment (in GBP) above the current top bid on a dealer-to-dealer auction.',
+    defaultValue: 100,
+    type: 'number',
+    unit: 'GBP',
+    min: 1,
+    max: 10000,
+    step: 1,
+  },
+  {
+    key: 'transaction_fee_rate',
+    label: 'Transaction completion fee rate',
+    description:
+      'Platform fee charged to both seller and dealer at transaction completion.',
+    defaultValue: 0.02, // 2%
+    type: 'percent',
+    unit: '%',
+    min: 0,
+    max: 1,
+    step: 0.1,
+  },
+  {
+    key: 'dealer_fee_rate',
+    label: 'Dealer commission rate',
+    description:
+      'Commission deducted from the dealer payout on seller-to-dealer bids.',
+    defaultValue: 0.02, // 2%
+    type: 'percent',
+    unit: '%',
+    min: 0,
+    max: 1,
+    step: 0.1,
+  },
+];

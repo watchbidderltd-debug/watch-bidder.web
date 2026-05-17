@@ -91,7 +91,7 @@ export default function ListingFlow() {
   const isStep2Valid =
     formData.brand.trim() !== "" &&
     formData.model.trim() !== "" &&
-    (!formData.year || /^\d{4}$/.test(formData.year));
+    (!formData.year || /^\d{4}s?$/.test(formData.year));
 
   const hasFulfilment = formData.fulfilment.ship || formData.fulfilment.meetup;
   const hasValidCustomDays =

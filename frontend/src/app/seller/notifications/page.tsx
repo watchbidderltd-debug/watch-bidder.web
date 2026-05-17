@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Bell,
   CreditCard,
@@ -200,6 +201,7 @@ export default function SellerNotificationsPage() {
             {filtered.map((n) => {
               const { icon: Icon, color } = getIcon(n.type);
               const isUnread = !n.read;
+              const link = n.metadata?.link as string | undefined;
               return (
                 <div
                   key={n.id}
@@ -235,14 +237,24 @@ export default function SellerNotificationsPage() {
                     >
                       {n.message}
                     </p>
-                    {isUnread && (
-                      <button
-                        onClick={() => void markRead(n.id)}
-                        className="mt-2 text-xs font-semibold text-neutral-4 hover:text-neutral-2 transition-colors"
-                      >
-                        Mark as read
-                      </button>
-                    )}
+                    <div className="flex items-center gap-4 mt-2">
+                      {link && (
+                        <Link
+                          href={link}
+                          className="text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                        >
+                          View
+                        </Link>
+                      )}
+                      {isUnread && (
+                        <button
+                          onClick={() => void markRead(n.id)}
+                          className="text-xs font-semibold text-neutral-4 hover:text-neutral-2 transition-colors"
+                        >
+                          Mark as read
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

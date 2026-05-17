@@ -74,6 +74,11 @@ export class AdminController {
     return this.adminService.unsuspendSeller(id);
   }
 
+  @Get('settings/schema')
+  getSettingsSchema() {
+    return this.adminService.getSettingsSchema();
+  }
+
   @Get('settings')
   getSettings() {
     return this.adminService.getSettings();

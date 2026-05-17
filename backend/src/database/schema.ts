@@ -118,7 +118,8 @@ export const auctionsTable = pgTable(
     audience: text('audience').notNull().default('public'),
 
     // Lifecycle
-    status: text('status').notNull().default('active'), // "active"|"ended"|"sold"
+    status: text('status').notNull().default('active'), // "active"|"ended"|"sold"|"frozen"|"cancelled"
+    cancellationReason: text('cancellation_reason'), // e.g. "auction_owner_suspended"
 
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
@@ -142,7 +143,8 @@ export const bidsTable = pgTable(
       .notNull()
       .references(() => userTable.id),
     amount: integer('amount').notNull(), // gross bid (dealer's total cost), whole GBP
-    status: text('status').notNull().default('active'), // "active"|"accepted"|"declined"
+    status: text('status').notNull().default('active'), // "active"|"accepted"|"declined"|"frozen"|"cancelled"
+    cancellationReason: text('cancellation_reason'), // e.g. "bidder_suspended"
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [unique('bids_auction_dealer_uniq').on(t.auctionId, t.dealerId)],
@@ -190,6 +192,7 @@ export const transactionsTable = pgTable('transactions', {
     dateTime: string;
   } | null>(),
   frozenFromStatus: text('frozen_from_status'),
+  cancellationReason: text('cancellation_reason'), // e.g. "counterparty_suspended"
   verificationTimerPausedAt: timestamp('verification_timer_paused_at'),
   verificationTimerPausedMs: integer('verification_timer_paused_ms').notNull().default(0),
   verifiedAt: timestamp('verified_at'),
@@ -261,6 +264,17 @@ export const messagesTable = pgTable(
     index('messages_sender_idx').on(t.senderId),
   ],
 );
+
+export const auctionEventsTable = pgTable('auction_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  auctionId: uuid('auction_id')
+    .notNull()
+    .references(() => auctionsTable.id, { onDelete: 'cascade' }),
+  event: text('event').notNull(), // 'frozen'|'resumed'|'cancelled'
+  actor: text('actor').notNull(), // 'system'|'seller'|'dealer'
+  description: text('description').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
 
 export const transactionEventsTable = pgTable('transaction_events', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -346,15 +360,16 @@ export const ukPostcodesTable = pgTable('uk_postcodes', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
-export const dealerSuspensionsTable = pgTable('dealer_suspensions', {
+export const userSuspensionsTable = pgTable('user_suspensions', {
   id: uuid('id').primaryKey().defaultRandom(),
-  dealerId: text('dealer_id')
+  userId: text('user_id')
     .notNull()
     .references(() => userTable.id),
   adminId: text('admin_id').notNull(),
   suspendedAt: timestamp('suspended_at').notNull().defaultNow(),
   suspensionDeadlineAt: timestamp('suspension_deadline_at').notNull(),
-  liftedAt: timestamp('lifted_at'),
+  liftedAt: timestamp('lifted_at'), // set only on admin reversal
+  outcome: text('outcome'), // null = open, 'reversed' = admin lifted, 'expired' = sweep cancelled items
 });
 
 // Single-row table (id=1) tracking ONSPD import state

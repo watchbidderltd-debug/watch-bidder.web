@@ -5,7 +5,6 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import {
   and,
   asc,
@@ -58,19 +57,18 @@ export class AuctionsService {
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private s3: S3Service,
     private postcodes: PostcodesService,
-    private config: ConfigService,
     private stripe: StripeService,
     private fee: FeeService,
     private settings: PlatformSettingsService,
     private promotions: PromotionsService,
   ) {}
 
-  private get dealerFeeRate(): number {
-    return parseFloat(this.config.get('DEALER_FEE_RATE') ?? '0.02');
+  private async getDealerFeeRate(): Promise<number> {
+    return this.settings.getNumber('dealer_fee_rate', 0.02);
   }
 
-  private calcNetAmount(gross: number): number {
-    return gross - Math.round(gross * this.dealerFeeRate);
+  private calcNet(gross: number, rate: number): number {
+    return gross - Math.round(gross * rate);
   }
 
   async create(
@@ -272,11 +270,17 @@ export class AuctionsService {
       .from(bidsTable)
       .innerJoin(userTable, eq(bidsTable.dealerId, userTable.id))
       .leftJoin(transactionsTable, eq(transactionsTable.bidId, bidsTable.id))
-      .where(eq(bidsTable.auctionId, auctionId))
+      .where(
+        and(
+          eq(bidsTable.auctionId, auctionId),
+          ne(bidsTable.status, 'cancelled'),
+        ),
+      )
       .orderBy(desc(bidsTable.amount))) as unknown as BidRow[];
 
     const sellerLat = auction.sellerLat ? parseFloat(auction.sellerLat) : null;
     const sellerLng = auction.sellerLng ? parseFloat(auction.sellerLng) : null;
+    const dealerFeeRate = await this.getDealerFeeRate();
 
     return rows.map((row) => {
       let distanceMiles: number | null = null;
@@ -306,7 +310,7 @@ export class AuctionsService {
         amount:
           auction.audience === 'dealers'
             ? row.amount
-            : this.calcNetAmount(row.amount),
+            : this.calcNet(row.amount, dealerFeeRate),
         status: row.status,
         createdAt: row.createdAt,
         transactionId: row.transactionId,
@@ -323,7 +327,12 @@ export class AuctionsService {
           amount: bidsTable.amount,
         })
         .from(bidsTable)
-        .where(eq(bidsTable.dealerId, dealerId)),
+        .where(
+          and(
+            eq(bidsTable.dealerId, dealerId),
+            ne(bidsTable.status, 'cancelled'),
+          ),
+        ),
     );
 
     const [row] = await this.db
@@ -419,7 +428,7 @@ export class AuctionsService {
       .values({ auctionId, dealerId, amount })
       .onConflictDoUpdate({
         target: [bidsTable.auctionId, bidsTable.dealerId],
-        set: { amount },
+        set: { amount, status: 'active', cancellationReason: null },
       })
       .returning({ id: bidsTable.id, amount: bidsTable.amount });
 
@@ -592,7 +601,11 @@ export class AuctionsService {
       }
     }
 
-    // Lazy auto-accept: 48h verification window expired with no action
+    // Lazy auto-accept: verification window expired with no action
+    const autoAcceptHours = await this.settings.getNumber(
+      'verification_auto_accept_hours',
+      48,
+    );
     if (
       row &&
       row.status === 'verification' &&
@@ -610,7 +623,7 @@ export class AuctionsService {
         return (
           new Date(row.deliveredAt).getTime() +
             totalPausedMs +
-            48 * 60 * 60 * 1000 <
+            autoAcceptHours * 60 * 60 * 1000 <
           Date.now()
         );
       })()
@@ -630,7 +643,7 @@ export class AuctionsService {
           transactionId,
           'system',
           'auto_accepted',
-          'Verification auto-accepted after 48h — proceeding to payment',
+          `Verification auto-accepted after ${autoAcceptHours}h — proceeding to payment`,
         );
       } catch (err) {
         console.error('[AuctionsService] auto-accept event emit failed:', err);
@@ -1197,11 +1210,12 @@ export class AuctionsService {
       .where(eq(transactionsTable.id, transactionId))
       .returning();
 
+    const dealerFeeRate = await this.getDealerFeeRate();
     await this.emitEvent(
       transactionId,
       'dealer',
       'revised_price_proposed',
-      `Dealer proposed revised price: £${tx.audience === 'dealers' ? payload.amount : this.calcNetAmount(payload.amount)} — ${payload.reason.trim()}`,
+      `Dealer proposed revised price: £${tx.audience === 'dealers' ? payload.amount : this.calcNet(payload.amount, dealerFeeRate)} — ${payload.reason.trim()}`,
     );
 
     return updated;
@@ -1328,11 +1342,12 @@ export class AuctionsService {
       .where(eq(transactionsTable.id, transactionId))
       .returning();
 
+    const dealerFeeRate = await this.getDealerFeeRate();
     await this.emitEvent(
       transactionId,
       'seller',
       'revised_price_accepted',
-      `Seller accepted revised price: £${tx.audience === 'dealers' ? revisedAmount : this.calcNetAmount(revisedAmount)}`,
+      `Seller accepted revised price: £${tx.audience === 'dealers' ? revisedAmount : this.calcNet(revisedAmount, dealerFeeRate)}`,
     );
 
     return updated;
@@ -1588,7 +1603,12 @@ export class AuctionsService {
       })
       .from(bidsTable)
       .innerJoin(auctionsTable, eq(bidsTable.auctionId, auctionsTable.id))
-      .where(eq(bidsTable.dealerId, dealerId))
+      .where(
+        and(
+          eq(bidsTable.dealerId, dealerId),
+          ne(bidsTable.status, 'cancelled'),
+        ),
+      )
       .orderBy(desc(bidsTable.createdAt));
 
     // Separate query — avoids transactionsTable join type issues
@@ -1613,6 +1633,17 @@ export class AuctionsService {
   }
 
   async removeBid(auctionId: string, dealerId: string) {
+    const [auction] = await this.db
+      .select({ status: auctionsTable.status })
+      .from(auctionsTable)
+      .where(eq(auctionsTable.id, auctionId))
+      .limit(1);
+    if (auction?.status === 'frozen') {
+      throw new BadRequestException(
+        'Auction is paused — the auction owner is under review',
+      );
+    }
+
     const [deleted] = await this.db
       .delete(bidsTable)
       .where(
@@ -1658,7 +1689,7 @@ export class AuctionsService {
         ),
       );
 
-    // CTE: dealer's own active bid per auction
+    // CTE: dealer's own non-cancelled bid per auction
     const myBidCte = this.db.$with('my_bid').as(
       this.db
         .select({
@@ -1666,7 +1697,12 @@ export class AuctionsService {
           amount: bidsTable.amount,
         })
         .from(bidsTable)
-        .where(eq(bidsTable.dealerId, dealerId)),
+        .where(
+          and(
+            eq(bidsTable.dealerId, dealerId),
+            ne(bidsTable.status, 'cancelled'),
+          ),
+        ),
     );
 
     return this.db
@@ -1743,7 +1779,12 @@ export class AuctionsService {
         createdAt: bidsTable.createdAt,
       })
       .from(bidsTable)
-      .where(eq(bidsTable.auctionId, auctionId))
+      .where(
+        and(
+          eq(bidsTable.auctionId, auctionId),
+          ne(bidsTable.status, 'cancelled'),
+        ),
+      )
       .orderBy(desc(bidsTable.amount));
 
     // Assign opaque labels in order of each dealer's first bid (chronological)
@@ -1800,7 +1841,13 @@ export class AuctionsService {
         bidCount: sql<number>`COUNT(${bidsTable.id})::int`,
       })
       .from(auctionsTable)
-      .leftJoin(bidsTable, eq(bidsTable.auctionId, auctionsTable.id))
+      .leftJoin(
+        bidsTable,
+        and(
+          eq(bidsTable.auctionId, auctionsTable.id),
+          ne(bidsTable.status, 'cancelled'),
+        ),
+      )
       .where(
         and(
           eq(auctionsTable.sellerId, dealerId),
@@ -1974,7 +2021,12 @@ export class AuctionsService {
           amount: bidsTable.amount,
         })
         .from(bidsTable)
-        .where(eq(bidsTable.dealerId, dealerId)),
+        .where(
+          and(
+            eq(bidsTable.dealerId, dealerId),
+            ne(bidsTable.status, 'cancelled'),
+          ),
+        ),
     );
 
     const rows = await this.db

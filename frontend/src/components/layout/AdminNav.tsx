@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, ChevronDown, LogOut, Menu, X } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Menu, Settings, X } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth-client';
 
 const NAV_LINKS = [
@@ -91,6 +91,13 @@ export default function AdminNav() {
           </button>
           {dropdownOpen && (
             <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-neutral-8 shadow-lg py-1 z-50">
+              <Link
+                href="/admin/settings"
+                onClick={() => setDropdownOpen(false)}
+                className="w-full text-left px-4 py-2 text-sm text-black hover:bg-neutral-9 flex items-center gap-2"
+              >
+                <Settings size={14} /> Settings
+              </Link>
               <button
                 onClick={() => { setDropdownOpen(false); void handleLogout(); }}
                 className="w-full text-left px-4 py-2 text-sm text-error hover:bg-neutral-9 flex items-center gap-2"
@@ -147,6 +154,13 @@ export default function AdminNav() {
               </div>
               <span className="text-sm font-medium text-black">{displayName}</span>
             </div>
+            <Link
+              href="/admin/settings"
+              onClick={() => setMobileMenuOpen(false)}
+              className="w-full text-left py-3 px-4 text-sm text-black hover:bg-neutral-9 rounded-lg flex items-center gap-2"
+            >
+              <Settings size={14} /> Settings
+            </Link>
             <button
               onClick={() => { setMobileMenuOpen(false); void handleLogout(); }}
               className="w-full text-left py-3 px-4 text-sm text-error hover:bg-neutral-9 rounded-lg flex items-center gap-2"

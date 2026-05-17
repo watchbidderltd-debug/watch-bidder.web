@@ -2182,8 +2182,21 @@ function Sidebar({
   const badgeClass = PHASE_BADGE[displayPhase] ?? "bg-neutral-7 text-neutral-4";
   const isDisputed = !!tx.disputeRaisedAt || tx.status === "disputed";
   const isFrozen = tx.status === 'frozen';
-  const statusLabel = isFrozen ? "Paused" : isDisputed ? "Disputed" : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
-  const statusBadgeClass = isFrozen ? "bg-warning/10 text-warning" : isDisputed ? "bg-error/10 text-error" : badgeClass;
+  const isCancelled = tx.status === 'cancelled';
+  const statusLabel = isCancelled
+    ? 'Cancelled'
+    : isFrozen
+      ? 'Paused'
+      : isDisputed
+        ? 'Disputed'
+        : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
+  const statusBadgeClass = isCancelled
+    ? 'bg-error/10 text-error'
+    : isFrozen
+      ? 'bg-warning/10 text-warning'
+      : isDisputed
+        ? 'bg-error/10 text-error'
+        : badgeClass;
 
   return (
     <div className="space-y-4">
@@ -2317,8 +2330,21 @@ export default function TransactionPage({
   const ci = phaseIndex(displayPhase, phases);
   const isDisputed = !!tx.disputeRaisedAt || tx.status === "disputed";
   const isFrozen = tx.status === 'frozen';
-  const statusLabel = isFrozen ? "Paused" : isDisputed ? "Disputed" : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
-  const statusBadgeClass = isFrozen ? "bg-warning/10 text-warning" : isDisputed ? "bg-error/10 text-error" : badgeClass;
+  const isCancelled = tx.status === 'cancelled';
+  const statusLabel = isCancelled
+    ? 'Cancelled'
+    : isFrozen
+      ? 'Paused'
+      : isDisputed
+        ? 'Disputed'
+        : (phases[ci >= 0 ? ci : 0]?.label ?? displayPhase);
+  const statusBadgeClass = isCancelled
+    ? 'bg-error/10 text-error'
+    : isFrozen
+      ? 'bg-warning/10 text-warning'
+      : isDisputed
+        ? 'bg-error/10 text-error'
+        : badgeClass;
 
   const handleUpdate = async (data: Partial<Transaction>) => {
     try {
@@ -2380,8 +2406,24 @@ export default function TransactionPage({
         </div>
       </div>
 
-      {/* Stepper */}
-      <StatusStepper displayPhase={displayPhase} phases={phases} />
+      {/* Stepper — hidden for cancelled transactions */}
+      {tx.status !== 'cancelled' && (
+        <StatusStepper displayPhase={displayPhase} phases={phases} />
+      )}
+
+      {tx.status === 'cancelled' && (
+        <div className="bg-error/5 border border-error/30 rounded-xl p-4 sm:p-5 flex items-start gap-3">
+          <div className="w-9 h-9 bg-error/10 rounded-full flex items-center justify-center shrink-0 mt-0.5">
+            <AlertTriangle size={18} className="text-error" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-error">Transaction cancelled</h3>
+            <p className="text-sm text-neutral-4 mt-0.5">
+              This transaction was cancelled because the other party&apos;s account suspension was not lifted within the grace window.
+            </p>
+          </div>
+        </div>
+      )}
 
       {tx.status === 'frozen' && (
         <div className="bg-warning/5 border border-warning/30 rounded-xl p-4 sm:p-5 flex items-start gap-3">
