@@ -652,9 +652,7 @@ export class AdminService {
           WHERE id = ${userId}`,
     );
 
-    await this.db.execute(
-      sql`DELETE FROM session WHERE "userId" = ${userId}`,
-    );
+    await this.db.execute(sql`DELETE FROM session WHERE "userId" = ${userId}`);
 
     await this.db.execute(
       sql`INSERT INTO user_suspensions (user_id, admin_id, suspended_at, suspension_deadline_at)

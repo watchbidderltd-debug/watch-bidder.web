@@ -32,7 +32,6 @@ export class SuspensionSweepService {
   // and `status = 'frozen'` filters skip items already cancelled.
   @Cron(CronExpression.EVERY_MINUTE)
   async sweepExpiredSuspensions(): Promise<void> {
-    console.log('[SuspensionSweep] tick');
     const expired = await this.db.execute(
       sql`SELECT us.id, us.user_id, u.role
           FROM user_suspensions us
@@ -40,10 +39,6 @@ export class SuspensionSweepService {
           WHERE us.outcome IS NULL
             AND us.suspension_deadline_at < now()
             AND u.suspended_at IS NOT NULL`,
-    );
-
-    console.log(
-      `[SuspensionSweep] found ${expired.rows.length} expired suspension(s)`,
     );
 
     for (const row of expired.rows) {
@@ -61,9 +56,6 @@ export class SuspensionSweepService {
   }
 
   private async expireSuspension(susp: SuspensionRow): Promise<void> {
-    console.log(
-      `[SuspensionSweep] expiring suspension ${susp.id} for user ${susp.user_id} (${susp.role})`,
-    );
     const isDealer = susp.role === 'dealer_suspended';
 
     await this.cancelFrozenAuctions(susp.user_id);
@@ -76,10 +68,6 @@ export class SuspensionSweepService {
       sql`UPDATE user_suspensions
           SET outcome = 'expired'
           WHERE id = ${susp.id} AND outcome IS NULL`,
-    );
-
-    console.log(
-      `[SuspensionSweep] done — suspension ${susp.id} marked expired`,
     );
   }
 
