@@ -12,6 +12,8 @@ const config: Record<string, { dot: string; text: string; label: string }> = {
   completed:            { dot: 'bg-success',   text: 'text-success',   label: 'COMPLETED' },
   cancelled:            { dot: 'bg-error',     text: 'text-error',     label: 'CANCELLED' },
   frozen:               { dot: 'bg-neutral-4', text: 'text-neutral-4', label: 'FROZEN' },
+  open:                 { dot: 'bg-warning',   text: 'text-warning',   label: 'OPEN' },
+  resolved:             { dot: 'bg-success',   text: 'text-success',   label: 'RESOLVED' },
 };
 
 export default function StatusBadge({ status }: { status: string }) {

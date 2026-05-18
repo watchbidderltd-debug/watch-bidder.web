@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import * as nodemailer from 'nodemailer';
@@ -1151,6 +1152,231 @@ export class AdminService {
       );
     }
     await this.platformSettings.set(key, value);
+  }
+
+  async listDisputes(
+    page: number,
+    limit: number,
+    status?: string,
+  ): Promise<{
+    items: unknown[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const offset = (page - 1) * limit;
+    const statusFilter =
+      status && status !== 'all'
+        ? sql`AND d.status = ${status}`
+        : sql``;
+
+    const [rows, countResult] = await Promise.all([
+      this.db.execute(
+        sql`SELECT
+              d.id,
+              d.status,
+              d.issue_category    AS "issueCategory",
+              d.created_at        AS "createdAt",
+              d.claimed_by        AS "claimedBy",
+              d.claimed_at        AS "claimedAt",
+              t.id                AS "transactionId",
+              t.amount,
+              a.brand,
+              a.model,
+              sub.id              AS "submitterId",
+              sub.name            AS "submitterName",
+              sub.role            AS "submitterRole",
+              cu.name             AS "claimedByName"
+            FROM disputes d
+            JOIN transactions t ON d.transaction_id = t.id
+            JOIN auctions a ON t.auction_id = a.id
+            JOIN "user" sub ON d.submitter_id = sub.id
+            LEFT JOIN "user" cu ON d.claimed_by = cu.id
+            WHERE 1=1 ${statusFilter}
+            ORDER BY d.created_at DESC
+            LIMIT ${limit} OFFSET ${offset}`,
+      ),
+      this.db.execute(
+        sql`SELECT COUNT(*)::int AS total FROM disputes d WHERE 1=1 ${statusFilter}`,
+      ),
+    ]);
+
+    return {
+      items: rows.rows,
+      total: (countResult.rows[0] as { total: number }).total,
+      page,
+      limit,
+    };
+  }
+
+  async getDispute(disputeId: string, requestingAdminId: string): Promise<unknown> {
+    const [dRows, txRows, convRows] = await Promise.all([
+      this.db.execute(
+        sql`SELECT
+              d.id,
+              d.status,
+              d.issue_category        AS "issueCategory",
+              d.description,
+              d.preferred_outcome     AS "preferredOutcome",
+              d.additional_notes      AS "additionalNotes",
+              d.evidence_urls         AS "evidenceUrls",
+              d.created_at            AS "createdAt",
+              d.claimed_by            AS "claimedBy",
+              d.claimed_at            AS "claimedAt",
+              d.internal_notes        AS "internalNotes",
+              d.resolved_at           AS "resolvedAt",
+              d.resolution_outcome    AS "resolutionOutcome",
+              d.resolution_note       AS "resolutionNote",
+              d.resolved_by           AS "resolvedBy",
+              d.resolution_price      AS "resolutionPrice",
+              d.transaction_id        AS "transactionId",
+              sub.id                  AS "submitterId",
+              sub.name                AS "submitterName",
+              sub.role                AS "submitterRole",
+              cu.name                 AS "claimedByName"
+            FROM disputes d
+            JOIN "user" sub ON d.submitter_id = sub.id
+            LEFT JOIN "user" cu ON d.claimed_by = cu.id
+            WHERE d.id = ${disputeId}
+            LIMIT 1`,
+      ),
+      this.db.execute(
+        sql`SELECT
+              t.id,
+              t.status,
+              t.amount,
+              t.fulfilment_method       AS "fulfilmentMethod",
+              t.revised_price_proposal  AS "revisedPriceProposal",
+              t.created_at              AS "createdAt",
+              t.seller_id               AS "sellerId",
+              t.dealer_id               AS "dealerId",
+              a.brand,
+              a.model,
+              a.audience,
+              su.name                   AS "sellerName",
+              su.email                  AS "sellerEmail",
+              du.name                   AS "dealerName",
+              du.email                  AS "dealerEmail"
+            FROM disputes d
+            JOIN transactions t ON d.transaction_id = t.id
+            JOIN auctions a ON t.auction_id = a.id
+            JOIN "user" su ON t.seller_id = su.id
+            JOIN "user" du ON t.dealer_id = du.id
+            WHERE d.id = ${disputeId}
+            LIMIT 1`,
+      ),
+      this.db.execute(
+        sql`SELECT c.id AS "conversationId"
+            FROM disputes d
+            JOIN transactions t ON d.transaction_id = t.id
+            JOIN conversations c ON (
+              (c.user_a_id = t.seller_id AND c.user_b_id = t.dealer_id)
+              OR
+              (c.user_a_id = t.dealer_id AND c.user_b_id = t.seller_id)
+            )
+            WHERE d.id = ${disputeId}
+            LIMIT 1`,
+      ),
+    ]);
+
+    const dispute = dRows.rows[0] as
+      | { claimedBy: string | null; [key: string]: unknown }
+      | undefined;
+    if (!dispute) throw new NotFoundException('Dispute not found');
+    const tx = txRows.rows[0];
+    const conv = convRows.rows[0] as { conversationId: string } | undefined;
+
+    return {
+      ...dispute,
+      claimedByMe: dispute.claimedBy === requestingAdminId,
+      transaction: tx,
+      conversationId: conv?.conversationId ?? null,
+    };
+  }
+
+  async claimDispute(
+    disputeId: string,
+    adminId: string,
+    force: boolean,
+  ): Promise<void> {
+    const rows = await this.db.execute(
+      sql`SELECT id, status, claimed_by AS "claimedBy"
+          FROM disputes WHERE id = ${disputeId} LIMIT 1`,
+    );
+    const dispute = rows.rows[0] as
+      | { id: string; status: string; claimedBy: string | null }
+      | undefined;
+    if (!dispute) throw new NotFoundException('Dispute not found');
+    if (dispute.status === 'resolved') {
+      throw new BadRequestException('Dispute is already resolved');
+    }
+    if (dispute.claimedBy && dispute.claimedBy !== adminId && !force) {
+      throw new ConflictException('Dispute is claimed by another admin');
+    }
+
+    await this.db.execute(
+      sql`UPDATE disputes
+          SET claimed_by = ${adminId}, claimed_at = now()
+          WHERE id = ${disputeId}`,
+    );
+  }
+
+  async addDisputeNote(
+    disputeId: string,
+    adminId: string,
+    text: string,
+  ): Promise<void> {
+    const adminRows = await this.db.execute(
+      sql`SELECT name FROM "user" WHERE id = ${adminId} LIMIT 1`,
+    );
+    const adminName =
+      (adminRows.rows[0] as { name: string } | undefined)?.name ?? 'Admin';
+
+    const note = {
+      text,
+      adminId,
+      adminName,
+      createdAt: new Date().toISOString(),
+    };
+
+    await this.db.execute(
+      sql`UPDATE disputes
+          SET internal_notes = internal_notes || ${JSON.stringify([note])}::jsonb
+          WHERE id = ${disputeId}`,
+    );
+  }
+
+  async getTransactionConversation(txId: string): Promise<unknown> {
+    const convRows = await this.db.execute(
+      sql`SELECT c.id
+          FROM conversations c
+          JOIN transactions t ON (
+            (c.user_a_id = t.seller_id AND c.user_b_id = t.dealer_id)
+            OR
+            (c.user_a_id = t.dealer_id AND c.user_b_id = t.seller_id)
+          )
+          WHERE t.id = ${txId}
+          LIMIT 1`,
+    );
+
+    const conv = convRows.rows[0] as { id: string } | undefined;
+    if (!conv) return { messages: [] };
+
+    const msgRows = await this.db.execute(
+      sql`SELECT
+            m.id,
+            m.text,
+            m.created_at  AS "createdAt",
+            m.sender_id   AS "senderId",
+            u.name        AS "senderName",
+            u.role        AS "senderRole"
+          FROM messages m
+          JOIN "user" u ON m.sender_id = u.id
+          WHERE m.conversation_id = ${conv.id}
+          ORDER BY m.created_at ASC`,
+    );
+
+    return { conversationId: conv.id, messages: msgRows.rows };
   }
 
   async setFreeAccess(

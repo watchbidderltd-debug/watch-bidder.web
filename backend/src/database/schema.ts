@@ -215,6 +215,21 @@ export const disputesTable = pgTable('disputes', {
   evidenceUrls: jsonb('evidence_urls').$type<string[]>().notNull().default([]),
   additionalNotes: text('additional_notes'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+  // Admin workflow
+  status: text('status').notNull().default('open'), // 'open'|'resolved'
+  claimedBy: text('claimed_by'), // admin user id
+  claimedAt: timestamp('claimed_at'),
+  internalNotes: jsonb('internal_notes')
+    .$type<
+      { text: string; adminId: string; adminName: string; createdAt: string }[]
+    >()
+    .notNull()
+    .default([]),
+  resolvedAt: timestamp('resolved_at'),
+  resolutionOutcome: text('resolution_outcome'), // 'update_price'|'keep_price'|'cancel'
+  resolutionNote: text('resolution_note'),
+  resolvedBy: text('resolved_by'), // admin name
+  resolutionPrice: integer('resolution_price'),
 });
 
 export const conversationsTable = pgTable(

@@ -6,6 +6,7 @@ import {
   Param,
   Query,
   Body,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard } from './admin.guard';
@@ -100,6 +101,49 @@ export class AdminController {
       id,
       body.note?.trim() || undefined,
     );
+  }
+
+  @Get('disputes')
+  listDisputes(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+  ) {
+    const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
+    const rawLimit = parseInt(limit ?? '20', 10);
+    const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
+    return this.adminService.listDisputes(p, l, status);
+  }
+
+  @Get('disputes/:id')
+  getDispute(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.adminService.getDispute(id, req.user.id);
+  }
+
+  @Post('disputes/:id/claim')
+  claimDispute(
+    @Param('id') id: string,
+    @Body() body: { force?: boolean },
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.adminService.claimDispute(id, req.user.id, body.force ?? false);
+  }
+
+  @Post('disputes/:id/notes')
+  addDisputeNote(
+    @Param('id') id: string,
+    @Body() body: { text: string },
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.adminService.addDisputeNote(id, req.user.id, body.text);
+  }
+
+  @Get('transactions/:id/conversation')
+  getTransactionConversation(@Param('id') id: string) {
+    return this.adminService.getTransactionConversation(id);
   }
 
   @Get('settings/schema')
