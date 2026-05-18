@@ -72,7 +72,7 @@ export default function SignInForm() {
         router.push('/dealer/dashboard');
       } else if (role === 'dealer_rejected') {
         await signOut();
-        router.push('/register/rejected-application');
+        router.push('/register/application-status');
       } else if (role === 'dealer_suspended' || role === 'seller_suspended') {
         await signOut();
         setServerError(

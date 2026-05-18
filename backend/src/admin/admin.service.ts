@@ -306,7 +306,7 @@ export class AdminService {
       await this.transporter.sendMail({
         from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
         to: dealer.userEmail,
-        subject: 'Update on your Luvore dealer application',
+        subject: 'Update on your application',
         html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -326,15 +326,19 @@ export class AdminService {
         <tr>
           <td style="padding:40px 40px 32px;">
             <p style="margin:0 0 8px;font-size:22px;font-weight:700;color:#070707;">
-              Your application was not approved
+              Update on your application
             </p>
             <p style="margin:0 0 18px;font-size:15px;color:#707070;line-height:1.6;">
-              Hi ${dealer.userName}, after reviewing your application for
-              <strong style="color:#070707;">${dealer.businessName}</strong>,
-              we are unable to approve your dealer account at this time.
+              Hi ${dealer.userName}, thanks for applying to Luvore as a dealer
+              for <strong style="color:#070707;">${dealer.businessName}</strong>.
+            </p>
+            <p style="margin:0 0 18px;font-size:15px;color:#707070;line-height:1.6;">
+              We currently have a backlog of dealer applications and limited
+              capacity. A member of our team will reach out if space opens up.
             </p>
             <p style="margin:0 0 6px;font-size:15px;color:#707070;line-height:1.6;">
-              If you believe this may be an error, please contact support at
+              If you'd like to discuss your application in the meantime, contact
+              us at
               <a href="mailto:support@luvore.com" style="color:#00DCAB;">support@luvore.com</a>.
             </p>
             <p style="margin:20px 0 0;font-size:14px;color:#707070;line-height:1.6;">
