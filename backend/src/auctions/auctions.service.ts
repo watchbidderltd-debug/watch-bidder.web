@@ -1113,6 +1113,14 @@ export class AuctionsService {
     }
 
     const now = new Date();
+    const actor = userId === tx.sellerId ? 'seller' : 'dealer';
+    const disputeType =
+      actor === 'dealer' &&
+      tx.status === 'verification' &&
+      !tx.revisedPriceProposal
+        ? 'verification_rejection'
+        : 'mid_transaction';
+
     await this.db.insert(disputesTable).values({
       transactionId,
       submitterId: userId,
@@ -1121,11 +1129,11 @@ export class AuctionsService {
       preferredOutcome: payload.preferredOutcome.trim(),
       evidenceUrls,
       additionalNotes: payload.additionalNotes?.trim() || null,
+      disputeType,
       createdAt: now,
+      updatedAt: now,
     });
 
-    const actor = userId === tx.sellerId ? 'seller' : 'dealer';
-    const rejectingProposal = actor === 'seller' && !!tx.revisedPriceProposal;
     const alreadyPaused = !!tx.revisedPriceProposal;
     await this.db
       .update(transactionsTable)
@@ -1133,7 +1141,6 @@ export class AuctionsService {
         disputeRaisedAt: now,
         updatedAt: now,
         ...(alreadyPaused ? {} : { verificationTimerPausedAt: now }),
-        ...(rejectingProposal ? { revisedPriceProposal: null } : {}),
       })
       .where(
         and(
@@ -1142,9 +1149,7 @@ export class AuctionsService {
         ),
       );
 
-    const eventDescription = rejectingProposal
-      ? 'Seller rejected revised price and raised a dispute'
-      : `${actor === 'seller' ? 'Seller' : 'Dealer'} raised a dispute`;
+    const eventDescription = `${actor === 'seller' ? 'Seller' : 'Dealer'} raised a dispute`;
     await this.emitEvent(
       transactionId,
       actor,

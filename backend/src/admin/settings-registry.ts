@@ -90,6 +90,18 @@ export const SETTINGS_REGISTRY: SettingDef[] = [
     step: 0.1,
   },
   {
+    key: 'dealer_document_max_bytes',
+    label: 'Dealer document max size',
+    description:
+      'Maximum size in bytes for each verification document uploaded by a dealer during registration. 10485760 = 10 MB.',
+    defaultValue: 10 * 1024 * 1024,
+    type: 'number',
+    unit: 'bytes',
+    min: 1024 * 1024,
+    max: 100 * 1024 * 1024,
+    step: 1024 * 1024,
+  },
+  {
     key: 'dealer_fee_rate',
     label: 'Dealer commission rate',
     description:

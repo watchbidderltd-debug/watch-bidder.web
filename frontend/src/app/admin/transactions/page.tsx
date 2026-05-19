@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import api from '@/lib/api';
 import StatusBadge from '@/components/admin/StatusBadge';
 
@@ -21,6 +21,7 @@ interface TransactionRow {
   dealerId: string;
   dealerName: string;
   dealerEmail: string;
+  hasOpenDispute: boolean;
 }
 
 interface PaginatedResponse {
@@ -38,6 +39,12 @@ const TABS = [
   { label: 'Frozen',    status: 'frozen' },
 ];
 
+const DISPUTE_FILTERS = [
+  { label: 'All', value: 'all' },
+  { label: 'Has open dispute', value: 'open' },
+  { label: 'Has resolved dispute', value: 'resolved' },
+];
+
 const PAGE_SIZES = [20, 50, 100];
 
 function formatDate(str: string) {
@@ -48,29 +55,38 @@ function formatDate(str: string) {
 
 export default function AdminTransactionsPage() {
   const [activeTab, setActiveTab] = useState('all');
+  const [disputeFilter, setDisputeFilter] = useState('all');
   const [data, setData] = useState<PaginatedResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
 
-  const fetch = useCallback(async (p: number, l: number, status: string) => {
-    setLoading(true);
-    try {
-      const { data: res } = await api.get<PaginatedResponse>(
-        `/admin/transactions?page=${p}&limit=${l}&status=${status}`,
-      );
-      setData(res);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetch = useCallback(
+    async (p: number, l: number, status: string, disputes: string) => {
+      setLoading(true);
+      try {
+        const { data: res } = await api.get<PaginatedResponse>(
+          `/admin/transactions?page=${p}&limit=${l}&status=${status}&disputes=${disputes}`,
+        );
+        setData(res);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    void fetch(page, limit, activeTab);
-  }, [fetch, page, limit, activeTab]);
+    void fetch(page, limit, activeTab, disputeFilter);
+  }, [fetch, page, limit, activeTab, disputeFilter]);
 
   const handleTabChange = (status: string) => {
     setActiveTab(status);
+    setPage(1);
+  };
+
+  const handleDisputeFilterChange = (v: string) => {
+    setDisputeFilter(v);
     setPage(1);
   };
 
@@ -111,7 +127,7 @@ export default function AdminTransactionsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex overflow-x-auto border-b border-neutral-8 mb-6">
+      <div className="flex overflow-x-auto border-b border-neutral-8 mb-4">
         {TABS.map((tab) => {
           const isActive = activeTab === tab.status;
           return (
@@ -131,6 +147,26 @@ export default function AdminTransactionsPage() {
             </button>
           );
         })}
+      </div>
+
+      {/* Dispute filter */}
+      <div className="flex flex-wrap items-center gap-2 mb-5">
+        <span className="text-[12px] font-medium uppercase tracking-wider text-neutral-5 mr-1">
+          Disputes
+        </span>
+        {DISPUTE_FILTERS.map((f) => (
+          <button
+            key={f.value}
+            onClick={() => handleDisputeFilterChange(f.value)}
+            className={`inline-flex items-center px-3 py-1.5 text-[13px] font-medium rounded-lg border transition-colors ${
+              disputeFilter === f.value
+                ? 'border-primary text-primary bg-primary/5'
+                : 'border-neutral-7 text-neutral-3 bg-white hover:bg-neutral-9'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
       {/* Desktop table */}
@@ -179,7 +215,14 @@ export default function AdminTransactionsPage() {
                   </p>
                 </td>
                 <td className="px-4 py-3.5">
-                  <StatusBadge status={tx.status} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={tx.status} />
+                    {tx.hasOpenDispute && (
+                      <span title="Open dispute" className="inline-flex">
+                        <AlertTriangle size={18} className="text-error" />
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3.5">
                   <p className="text-[13px] text-black">{tx.sellerName}</p>
@@ -248,11 +291,18 @@ export default function AdminTransactionsPage() {
             href={`/admin/transactions/${tx.id}`}
             className="bg-white border border-neutral-8 rounded-lg p-4 block hover:bg-neutral-9 transition-colors"
           >
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-start justify-between mb-2 gap-2">
               <p className="text-[13px] font-semibold text-black">
                 {tx.brand} {tx.model}
               </p>
-              <StatusBadge status={tx.status} />
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <StatusBadge status={tx.status} />
+                {tx.hasOpenDispute && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-error/30 bg-error/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-error">
+                    <AlertTriangle size={10} /> Disputed
+                  </span>
+                )}
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[13px]">
               <div>

@@ -80,11 +80,12 @@ export class AdminController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
+    @Query('disputes') disputes?: string,
   ) {
     const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
     const rawLimit = parseInt(limit ?? '20', 10);
     const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
-    return this.adminService.listTransactions(p, l, status);
+    return this.adminService.listTransactions(p, l, status, disputes);
   }
 
   @Get('transactions/:id')
@@ -103,16 +104,35 @@ export class AdminController {
     );
   }
 
+  @Get('disputes/claimants')
+  listDisputeClaimants() {
+    return this.adminService.listDisputeClaimants();
+  }
+
   @Get('disputes')
   listDisputes(
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
+    @Query('disputeType') disputeType?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('claimedBy') claimedBy?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDir') sortDir?: string,
   ) {
     const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
     const rawLimit = parseInt(limit ?? '20', 10);
     const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
-    return this.adminService.listDisputes(p, l, status);
+    return this.adminService.listDisputes(p, l, {
+      status,
+      disputeType,
+      dateFrom,
+      dateTo,
+      claimedBy,
+      sortBy,
+      sortDir,
+    });
   }
 
   @Get('disputes/:id')

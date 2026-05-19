@@ -51,13 +51,35 @@ export const dealerApplicationsTable = pgTable('dealer_applications', {
   businessCity: text('business_city').notNull(),
   addressFormatted: text('address_formatted').notNull(),
   addressPlaceId: varchar('address_place_id', { length: 255 }).notNull(),
-  verificationDocuments: jsonb('verification_documents')
-    .notNull()
-    .$type<string[]>(),
-  status: text('status').notNull().default('pending'), // "pending"|"approved"|"rejected"
+  status: text('status').notNull().default('pending'), // "draft"|"pending"|"approved"|"rejected"
   submittedAt: timestamp('submitted_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
+
+// Verification documents uploaded during dealer registration.
+// One row per file; stored in private S3 bucket, accessed via signed URLs.
+export const dealerDocumentsTable = pgTable(
+  'dealer_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dealerApplicationId: uuid('dealer_application_id')
+      .notNull()
+      .references(() => dealerApplicationsTable.id, { onDelete: 'cascade' }),
+    // 'company_registration'|'business_address_proof'|'director_id'|'legacy'
+    documentType: text('document_type').notNull(),
+    originalFilename: text('original_filename').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    storageKey: text('storage_key').notNull().unique(),
+    uploadedAt: timestamp('uploaded_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('dealer_documents_app_type_idx').on(
+      t.dealerApplicationId,
+      t.documentType,
+    ),
+  ],
+);
 
 // Better Auth session table — used by AuthGuard for session lookup
 // Better Auth uses camelCase column names (no snake_case conversion)
@@ -214,7 +236,10 @@ export const disputesTable = pgTable('disputes', {
   preferredOutcome: text('preferred_outcome').notNull(),
   evidenceUrls: jsonb('evidence_urls').$type<string[]>().notNull().default([]),
   additionalNotes: text('additional_notes'),
+  // 'verification_rejection'|'mid_transaction' — set at filing time
+  disputeType: text('dispute_type').notNull().default('mid_transaction'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
   // Admin workflow
   status: text('status').notNull().default('open'), // 'open'|'resolved'
   claimedBy: text('claimed_by'), // admin user id

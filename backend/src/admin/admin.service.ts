@@ -29,6 +29,7 @@ type TransactionRow = {
   dealerId: string;
   dealerName: string;
   dealerEmail: string;
+  hasOpenDispute: boolean;
 };
 
 type TransactionEvent = {
@@ -76,7 +77,6 @@ type DealerRow = {
   businessCity: string;
   addressFormatted: string;
   addressPlaceId: string;
-  verificationDocuments: string[];
   status: string;
   submittedAt: Date;
   updatedAt: Date;
@@ -115,7 +115,7 @@ export class AdminService {
     const whereClause =
       status && status !== 'all'
         ? sql`WHERE da.status = ${status}`
-        : sql`WHERE 1=1`;
+        : sql`WHERE da.status <> 'draft'`;
 
     const result = await this.db.execute(
       sql`SELECT
@@ -125,7 +125,6 @@ export class AdminService {
             da.business_city   AS "businessCity",
             da.address_formatted AS "addressFormatted",
             da.address_place_id  AS "addressPlaceId",
-            da.verification_documents AS "verificationDocuments",
             da.status,
             da.submitted_at    AS "submittedAt",
             da.updated_at      AS "updatedAt",
@@ -156,7 +155,6 @@ export class AdminService {
             da.business_city   AS "businessCity",
             da.address_formatted AS "addressFormatted",
             da.address_place_id  AS "addressPlaceId",
-            da.verification_documents AS "verificationDocuments",
             da.status,
             da.submitted_at    AS "submittedAt",
             da.updated_at      AS "updatedAt",
@@ -883,15 +881,31 @@ export class AdminService {
     page: number,
     limit: number,
     status?: string,
+    disputes?: string, // 'all' | 'open' | 'resolved'
   ): Promise<PaginatedTransactions> {
     const offset = (page - 1) * limit;
 
-    const makeFilter = () =>
+    const statusFilter =
       status === 'active'
         ? sql`AND t.status NOT IN ('completed', 'cancelled', 'frozen')`
         : status && status !== 'all'
           ? sql`AND t.status = ${status}`
           : sql``;
+
+    const disputeFilter =
+      disputes === 'open'
+        ? sql`AND EXISTS (
+              SELECT 1 FROM disputes d
+              WHERE d.transaction_id = t.id AND d.status = 'open'
+            )`
+        : disputes === 'resolved'
+          ? sql`AND EXISTS (
+                SELECT 1 FROM disputes d
+                WHERE d.transaction_id = t.id AND d.status = 'resolved'
+              )`
+          : sql``;
+
+    const filter = sql`${statusFilter} ${disputeFilter}`;
 
     const [rows, countResult] = await Promise.all([
       this.db.execute(
@@ -910,19 +924,23 @@ export class AdminService {
               su.email              AS "sellerEmail",
               t.dealer_id           AS "dealerId",
               du.name               AS "dealerName",
-              du.email              AS "dealerEmail"
+              du.email              AS "dealerEmail",
+              EXISTS (
+                SELECT 1 FROM disputes d
+                WHERE d.transaction_id = t.id AND d.status = 'open'
+              ) AS "hasOpenDispute"
             FROM transactions t
             JOIN auctions a ON t.auction_id = a.id
             JOIN "user" su ON t.seller_id = su.id
             JOIN "user" du ON t.dealer_id = du.id
-            WHERE 1=1 ${makeFilter()}
+            WHERE 1=1 ${filter}
             ORDER BY t.created_at DESC
             LIMIT ${limit} OFFSET ${offset}`,
       ),
       this.db.execute(
         sql`SELECT COUNT(*)::int AS total
             FROM transactions t
-            WHERE 1=1 ${makeFilter()}`,
+            WHERE 1=1 ${filter}`,
       ),
     ]);
 
@@ -1157,47 +1175,102 @@ export class AdminService {
   async listDisputes(
     page: number,
     limit: number,
-    status?: string,
+    opts: {
+      status?: string;
+      disputeType?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      claimedBy?: string; // 'all' | 'unclaimed' | admin-user-id
+      sortBy?: string; // 'filed_at' | 'last_update' | 'status'
+      sortDir?: string; // 'asc' | 'desc'
+    } = {},
   ): Promise<{
     items: unknown[];
     total: number;
     page: number;
     limit: number;
+    hasActiveFilters: boolean;
   }> {
     const offset = (page - 1) * limit;
-    const statusFilter =
-      status && status !== 'all'
-        ? sql`AND d.status = ${status}`
-        : sql``;
+
+    const filters: ReturnType<typeof sql>[] = [];
+
+    if (opts.status && opts.status !== 'all') {
+      filters.push(sql`AND d.status = ${opts.status}`);
+    }
+    if (opts.disputeType && opts.disputeType !== 'all') {
+      filters.push(sql`AND d.dispute_type = ${opts.disputeType}`);
+    }
+    if (opts.dateFrom) {
+      filters.push(sql`AND d.created_at >= ${opts.dateFrom}::timestamptz`);
+    }
+    if (opts.dateTo) {
+      filters.push(
+        sql`AND d.created_at < (${opts.dateTo}::date + interval '1 day')`,
+      );
+    }
+    if (opts.claimedBy === 'unclaimed') {
+      filters.push(sql`AND d.claimed_by IS NULL`);
+    } else if (opts.claimedBy && opts.claimedBy !== 'all') {
+      filters.push(sql`AND d.claimed_by = ${opts.claimedBy}`);
+    }
+
+    const hasActiveFilters =
+      (!!opts.status && opts.status !== 'all') ||
+      (!!opts.disputeType && opts.disputeType !== 'all') ||
+      !!opts.dateFrom ||
+      !!opts.dateTo ||
+      (!!opts.claimedBy && opts.claimedBy !== 'all');
+
+    const filterClause = filters.reduce(
+      (acc, f) => sql`${acc} ${f}`,
+      sql``,
+    );
+
+    const orderCol =
+      opts.sortBy === 'last_update'
+        ? sql`d.updated_at`
+        : opts.sortBy === 'status'
+          ? sql`d.status`
+          : sql`d.created_at`;
+    const orderDir = opts.sortDir === 'asc' ? sql`ASC` : sql`DESC`;
 
     const [rows, countResult] = await Promise.all([
       this.db.execute(
         sql`SELECT
               d.id,
               d.status,
+              d.dispute_type      AS "disputeType",
               d.issue_category    AS "issueCategory",
               d.created_at        AS "createdAt",
+              d.updated_at        AS "updatedAt",
               d.claimed_by        AS "claimedBy",
               d.claimed_at        AS "claimedAt",
               t.id                AS "transactionId",
               t.amount,
               a.brand,
               a.model,
-              sub.id              AS "submitterId",
+              a.reference,
+              seller.name         AS "sellerName",
+              dealer.name         AS "dealerName",
               sub.name            AS "submitterName",
               sub.role            AS "submitterRole",
               cu.name             AS "claimedByName"
             FROM disputes d
-            JOIN transactions t ON d.transaction_id = t.id
-            JOIN auctions a ON t.auction_id = a.id
-            JOIN "user" sub ON d.submitter_id = sub.id
-            LEFT JOIN "user" cu ON d.claimed_by = cu.id
-            WHERE 1=1 ${statusFilter}
-            ORDER BY d.created_at DESC
+            JOIN transactions t  ON d.transaction_id = t.id
+            JOIN auctions a      ON t.auction_id = a.id
+            JOIN "user" sub      ON d.submitter_id = sub.id
+            JOIN "user" seller   ON t.seller_id = seller.id
+            JOIN "user" dealer   ON t.dealer_id = dealer.id
+            LEFT JOIN "user" cu  ON d.claimed_by = cu.id
+            WHERE 1=1 ${filterClause}
+            ORDER BY ${orderCol} ${orderDir}
             LIMIT ${limit} OFFSET ${offset}`,
       ),
       this.db.execute(
-        sql`SELECT COUNT(*)::int AS total FROM disputes d WHERE 1=1 ${statusFilter}`,
+        sql`SELECT COUNT(*)::int AS total
+            FROM disputes d
+            WHERE 1=1 ${filterClause}`,
       ),
     ]);
 
@@ -1206,7 +1279,19 @@ export class AdminService {
       total: (countResult.rows[0] as { total: number }).total,
       page,
       limit,
+      hasActiveFilters,
     };
+  }
+
+  async listDisputeClaimants(): Promise<{ id: string; name: string }[]> {
+    const rows = await this.db.execute(
+      sql`SELECT DISTINCT u.id, u.name
+          FROM disputes d
+          JOIN "user" u ON d.claimed_by = u.id
+          WHERE d.claimed_by IS NOT NULL
+          ORDER BY u.name`,
+    );
+    return rows.rows as { id: string; name: string }[];
   }
 
   async getDispute(disputeId: string, requestingAdminId: string): Promise<unknown> {
@@ -1316,7 +1401,7 @@ export class AdminService {
 
     await this.db.execute(
       sql`UPDATE disputes
-          SET claimed_by = ${adminId}, claimed_at = now()
+          SET claimed_by = ${adminId}, claimed_at = now(), updated_at = now()
           WHERE id = ${disputeId}`,
     );
   }
@@ -1341,7 +1426,8 @@ export class AdminService {
 
     await this.db.execute(
       sql`UPDATE disputes
-          SET internal_notes = internal_notes || ${JSON.stringify([note])}::jsonb
+          SET internal_notes = internal_notes || ${JSON.stringify([note])}::jsonb,
+              updated_at = now()
           WHERE id = ${disputeId}`,
     );
   }

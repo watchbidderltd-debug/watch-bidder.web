@@ -12,6 +12,7 @@ import { MessagesModule } from './messages/messages.module';
 import { StripeModule } from './stripe/stripe.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { DealerDocumentsModule } from './dealer-documents/dealer-documents.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     StripeModule,
     PromotionsModule,
     NotificationsModule,
+    DealerDocumentsModule,
   ],
 })
 export class AppModule {}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Download, FileText, MapPin, Mail, Phone, User, Building2, ShieldCheck, ShieldOff, Ban } from 'lucide-react';
+import { ArrowLeft, Download, Eye, FileText, MapPin, Mail, Phone, User, Building2, ShieldCheck, ShieldOff, Ban, Loader2, X } from 'lucide-react';
 import api from '@/lib/api';
 import StatusBadge from '@/components/admin/StatusBadge';
 import ConfirmModal from '@/components/admin/ConfirmModal';
@@ -14,7 +14,6 @@ interface DealerApplication {
   businessName: string;
   businessCity: string;
   addressFormatted: string;
-  verificationDocuments: string[];
   status: 'pending' | 'approved' | 'rejected';
   submittedAt: string;
   userName: string;
@@ -27,14 +26,38 @@ interface DealerApplication {
   suspensionDeadlineAt: string | null;
 }
 
+interface DealerDocument {
+  id: string;
+  dealerApplicationId: string;
+  documentType: string;
+  originalFilename: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+const DOC_TYPE_LABELS: Record<string, string> = {
+  company_registration: 'Company Registration',
+  business_address_proof: 'Business Address Proof',
+  director_id: "Director's Personal ID",
+  legacy: 'Legacy upload',
+};
+
 function formatDate(str: string) {
   return new Date(str).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
 
-function isPdf(url: string) {
-  return url.toLowerCase().includes('.pdf') || url.toLowerCase().includes('pdf');
+function formatBytes(n: number): string {
+  if (n <= 0) return '—';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isImageContentType(ct: string) {
+  return ct.startsWith('image/');
 }
 
 export default function DealerDetailPage() {
@@ -60,6 +83,13 @@ export default function DealerDetailPage() {
   const [suspendError, setSuspendError] = useState('');
   const [isSuspended, setIsSuspended] = useState(false);
 
+  // Documents
+  const [docs, setDocs] = useState<DealerDocument[]>([]);
+  const [docsLoading, setDocsLoading] = useState(true);
+  const [docsError, setDocsError] = useState('');
+  const [opening, setOpening] = useState<string | null>(null); // `${docId}:${mode}`
+  const [lightbox, setLightbox] = useState<{ url: string; filename: string } | null>(null);
+
   useEffect(() => {
     api.get<DealerApplication>(`/admin/dealers/${id}`)
       .then(({ data }) => {
@@ -69,7 +99,44 @@ export default function DealerDetailPage() {
         setIsSuspended(!!data.suspendedAt);
       })
       .finally(() => setLoading(false));
+
+    api.get<DealerDocument[]>(`/admin/dealers/${id}/documents`)
+      .then(({ data }) => setDocs(data))
+      .catch(() => setDocsError('Failed to load documents.'))
+      .finally(() => setDocsLoading(false));
   }, [id]);
+
+  const handleDocAction = async (
+    doc: DealerDocument,
+    mode: 'inline' | 'download',
+  ) => {
+    setOpening(`${doc.id}:${mode}`);
+    setDocsError('');
+    try {
+      const { data } = await api.get<{ url: string; expiresAt: string }>(
+        `/admin/dealers/${id}/documents/${doc.id}/signed-url`,
+        { params: { mode } },
+      );
+      if (mode === 'inline' && isImageContentType(doc.contentType)) {
+        setLightbox({ url: data.url, filename: doc.originalFilename });
+        return;
+      }
+      if (mode === 'download') {
+        const a = document.createElement('a');
+        a.href = data.url;
+        a.download = doc.originalFilename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch {
+      setDocsError('Could not generate download link. Please try again.');
+    } finally {
+      setOpening(null);
+    }
+  };
 
   const handleFreeAccessConfirm = async () => {
     if (!freeModal || !dealer) return;
@@ -348,59 +415,100 @@ export default function DealerDetailPage() {
             Verification Documents
           </h2>
 
-          {dealer.verificationDocuments.length === 0 && (
+          {docsLoading && (
+            <div className="flex items-center gap-2 text-sm text-neutral-5">
+              <Loader2 size={14} className="animate-spin" /> Loading…
+            </div>
+          )}
+
+          {!docsLoading && docs.length === 0 && (
             <p className="text-sm text-neutral-5">No documents uploaded.</p>
           )}
 
-          <div className="space-y-4">
-            {dealer.verificationDocuments.map((url, i) => (
-              <div key={i}>
-                {isPdf(url) ? (
-                  <div className="rounded-lg border border-neutral-8 p-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText size={16} className="shrink-0 text-primary" />
-                      <span className="text-sm text-neutral-2 truncate">
-                        Document {i + 1}.pdf
-                      </span>
+          {docsError && (
+            <p className="mb-3 rounded-lg border border-error/20 bg-error/5 px-3 py-2 text-xs text-error">
+              {docsError}
+            </p>
+          )}
+
+          <div className="space-y-3">
+            {docs.map((doc) => (
+              <div
+                key={doc.id}
+                className="rounded-lg border border-neutral-8 p-3"
+              >
+                <div className="mb-2 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-neutral-5">
+                      {DOC_TYPE_LABELS[doc.documentType] ?? doc.documentType}
+                    </p>
+                    <div className="mt-1 flex items-center gap-2 min-w-0">
+                      <FileText size={14} className="shrink-0 text-primary" />
+                      <p className="truncate text-sm text-neutral-2">
+                        {doc.originalFilename}
+                      </p>
                     </div>
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 text-primary hover:text-primary/80 transition-colors"
-                      aria-label="Download PDF"
-                    >
-                      <Download size={15} />
-                    </a>
+                    <p className="mt-1 text-[11px] text-neutral-5">
+                      {formatBytes(doc.sizeBytes)} · uploaded {formatDate(doc.uploadedAt)}
+                    </p>
                   </div>
-                ) : (
-                  <div className="rounded-lg border border-neutral-8 overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={url}
-                      alt={`Document ${i + 1}`}
-                      className="w-full object-cover"
-                    />
-                    <div className="flex items-center justify-between px-3 py-2 border-t border-neutral-8">
-                      <span className="text-xs text-neutral-4">Document {i + 1}</span>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:text-primary/80 transition-colors"
-                        aria-label="Open full size"
-                      >
-                        <Download size={14} />
-                      </a>
-                    </div>
-                  </div>
-                )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { void handleDocAction(doc, 'inline'); }}
+                    disabled={opening !== null}
+                    className="flex items-center gap-1.5 rounded-lg border border-neutral-7 px-2.5 py-1.5 text-xs font-medium text-neutral-2 hover:bg-neutral-9 disabled:opacity-50"
+                  >
+                    {opening === `${doc.id}:inline` ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Eye size={13} />
+                    )}
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { void handleDocAction(doc, 'download'); }}
+                    disabled={opening !== null}
+                    className="flex items-center gap-1.5 rounded-lg border border-neutral-7 px-2.5 py-1.5 text-xs font-medium text-neutral-2 hover:bg-neutral-9 disabled:opacity-50"
+                  >
+                    {opening === `${doc.id}:download` ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Download size={13} />
+                    )}
+                    Download
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         </div>
         </div>{/* end right col */}
       </div>{/* end grid */}
+
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80"
+          onClick={() => setLightbox(null)}
+        >
+          <button
+            className="absolute top-4 right-4 text-white/70 hover:text-white"
+            onClick={() => setLightbox(null)}
+            aria-label="Close"
+          >
+            <X size={24} />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightbox.url}
+            alt={lightbox.filename}
+            className="max-w-full max-h-full rounded-lg object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
 
       <ConfirmModal
         open={modal !== null}

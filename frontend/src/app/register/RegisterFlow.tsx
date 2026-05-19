@@ -52,9 +52,6 @@ interface FormState {
   addressLatitude: string;
   addressLongitude: string;
   city: string;
-  documents: File[];
-  // Dealer resume: URLs from DB when File[] are unavailable
-  resumeDocumentUrls: string[];
 }
 
 interface RegisterFlowProps {
@@ -80,8 +77,6 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     addressLatitude: '',
     addressLongitude: '',
     city: '',
-    documents: [],
-    resumeDocumentUrls: [],
   });
 
   // processing overlay shown during async operations (account creation, DB saves)
@@ -139,7 +134,6 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
             businessName: data.businessName,
             businessAddress: data.addressFormatted,
             city: data.city,
-            resumeDocumentUrls: data.documentUrls,
           }));
         }
       }
@@ -220,22 +214,20 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     next();
   };
 
-  // ── Step 4 (dealer): Business details → upload + save to DB ──────────────
+  // ── Step 4 (dealer): submit business details (docs already uploaded) ─────
   const handleDealerAddressComplete = async (values: DealerAddressValues) => {
     setProcessing(true);
-    setProcessingMessage('Uploading documents…');
+    setProcessingMessage('Saving business details…');
     setStepError('');
 
-    const fd = new FormData();
-    fd.append('businessName', values.businessName);
-    fd.append('city', values.city);
-    fd.append('addressFormatted', values.businessAddress);
-    fd.append('addressPlaceId', values.addressPlaceId);
-    fd.append('addressLatitude', values.addressLatitude);
-    fd.append('addressLongitude', values.addressLongitude);
-    for (const file of values.documents) fd.append('documents', file);
-
-    const result = await completeDealerStep4(fd);
+    const result = await completeDealerStep4({
+      businessName: values.businessName,
+      city: values.city,
+      addressFormatted: values.businessAddress,
+      addressPlaceId: values.addressPlaceId,
+      addressLatitude: Number(values.addressLatitude),
+      addressLongitude: Number(values.addressLongitude),
+    });
 
     setProcessing(false);
     if (!result.success) {
@@ -243,11 +235,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
       return;
     }
 
-    setForm((prev) => ({
-      ...prev,
-      ...values,
-      resumeDocumentUrls: result.documentUrls ?? [],
-    }));
+    setForm((prev) => ({ ...prev, ...values }));
     next();
   };
 
@@ -428,7 +416,6 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
                   addressLatitude: form.addressLatitude,
                   addressLongitude: form.addressLongitude,
                   city: form.city,
-                  documents: form.documents,
                 }}
                 onComplete={handleDealerAddressComplete}
               />
@@ -453,11 +440,6 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
                 businessName={form.businessName}
                 businessAddress={form.businessAddress}
                 city={form.city}
-                documentUrls={
-                  form.resumeDocumentUrls.length > 0
-                    ? form.resumeDocumentUrls
-                    : []
-                }
               />
             )}
 

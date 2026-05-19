@@ -1,11 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Building2, FileText, MapPin, Search, Upload, X } from 'lucide-react';
+import {
+  Building2,
+  Check,
+  FileText,
+  Loader2,
+  MapPin,
+  Search,
+  Upload,
+  X,
+} from 'lucide-react';
 import { dealerAddressSchema } from '@/lib/validations/register';
+import api from '@/lib/api';
+import { ensureDealerApplicationDraft } from '../actions';
 
 type Prediction = {
   description: string;
@@ -27,14 +37,44 @@ type PlaceDetails = {
 };
 
 const ALLOWED_MIME = ['application/pdf', 'image/jpeg', 'image/png'];
+const MAX_BYTES = 10 * 1024 * 1024;
 
-const dealerAddressFormSchema = dealerAddressSchema.extend({
-  documents: z
-    .array(z.instanceof(File))
-    .min(1, 'At least one verification document is required.'),
-});
+type DocType = 'company_registration' | 'business_address_proof' | 'director_id';
 
-type DealerAddressFormValues = z.infer<typeof dealerAddressFormSchema>;
+interface DocSlot {
+  key: DocType;
+  label: string;
+  hint: string;
+}
+
+const DOC_SLOTS: DocSlot[] = [
+  {
+    key: 'company_registration',
+    label: 'Company Registration',
+    hint: 'Companies House certificate or equivalent incorporation document.',
+  },
+  {
+    key: 'business_address_proof',
+    label: 'Business Address Proof',
+    hint: 'Registered company address or place-of-work ID document.',
+  },
+  {
+    key: 'director_id',
+    label: "Director's Personal ID",
+    hint: 'Government photo ID of the company director (passport, driving licence, national ID).',
+  },
+];
+
+interface DealerDocumentMeta {
+  id: string;
+  documentType: string;
+  originalFilename: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+type DealerAddressFormValues = ReturnType<typeof dealerAddressSchema['parse']>;
 
 export interface DealerAddressValues {
   businessName: string;
@@ -43,7 +83,6 @@ export interface DealerAddressValues {
   addressLatitude: string;
   addressLongitude: string;
   city: string;
-  documents: File[];
 }
 
 interface Props {
@@ -70,6 +109,121 @@ const inputCls = (error: boolean) =>
     error ? 'border-error' : 'border-neutral-7'
   }`;
 
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+interface DocumentSlotProps {
+  slot: DocSlot;
+  doc: DealerDocumentMeta | null;
+  uploading: boolean;
+  error: string;
+  onPick: (file: File) => void;
+  onRemove: () => void;
+}
+
+function DocumentSlotCard({
+  slot,
+  doc,
+  uploading,
+  error,
+  onPick,
+  onRemove,
+}: DocumentSlotProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div
+      className={`rounded-xl border p-4 transition-colors ${
+        doc
+          ? 'border-primary/40 bg-primary/5'
+          : error
+            ? 'border-error/40 bg-error/5'
+            : 'border-neutral-7 bg-neutral-9/30'
+      }`}
+    >
+      <div className="mb-2 flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-black">
+            {slot.label} <span className="text-error">*</span>
+          </p>
+          <p className="mt-0.5 text-xs text-neutral-5">{slot.hint}</p>
+        </div>
+        {doc && (
+          <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+            <Check className="h-3 w-3" /> Uploaded
+          </span>
+        )}
+      </div>
+
+      {!doc && !uploading && (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="w-full rounded-lg border border-dashed border-neutral-7 bg-white py-3 text-sm font-medium text-neutral-3 transition-colors hover:border-primary/50 hover:text-primary"
+        >
+          <Upload className="mx-auto mb-1 h-4 w-4" />
+          Choose file (PDF, JPG, PNG · max 10 MB)
+        </button>
+      )}
+
+      {uploading && (
+        <div className="flex items-center justify-center gap-2 rounded-lg border border-neutral-7 bg-white py-3 text-sm text-neutral-4">
+          <Loader2 className="h-4 w-4 animate-spin" /> Uploading…
+        </div>
+      )}
+
+      {doc && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-neutral-8 bg-white px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <FileText className="h-4 w-4 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-black">
+                {doc.originalFilename}
+              </p>
+              <p className="text-[11px] text-neutral-5">
+                {formatBytes(doc.sizeBytes)}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Replace
+            </button>
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label="Remove document"
+              className="text-neutral-5 hover:text-error"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="mt-2 text-xs text-error">{error}</p>}
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onPick(f);
+          e.currentTarget.value = '';
+        }}
+      />
+    </div>
+  );
+}
+
 export default function DealerAddressStep({ defaultValues, onComplete }: Props) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_PLACES_API_KEY ?? '';
   const devMode = !apiKey;
@@ -77,31 +231,69 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [open, setOpen] = useState(false);
   const [loadingAddress, setLoadingAddress] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
   const [placesError, setPlacesError] = useState('');
   const [sessionToken, setSessionToken] = useState('');
 
+  // Documents state — keyed by document type.
+  const [docs, setDocs] = useState<Record<DocType, DealerDocumentMeta | null>>({
+    company_registration: null,
+    business_address_proof: null,
+    director_id: null,
+  });
+  const [uploadingType, setUploadingType] = useState<DocType | null>(null);
+  const [docErrors, setDocErrors] = useState<Record<DocType, string>>({
+    company_registration: '',
+    business_address_proof: '',
+    director_id: '',
+  });
+  const [docsLoaded, setDocsLoaded] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
   const wrapperRef = useRef<HTMLFormElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
     register,
-    control,
     handleSubmit,
     setValue,
     watch,
     formState: { errors },
   } = useForm<DealerAddressFormValues>({
-    resolver: zodResolver(dealerAddressFormSchema),
-    defaultValues: {
-      ...defaultValues,
-      documents: defaultValues.documents,
-    },
+    resolver: zodResolver(dealerAddressSchema),
+    defaultValues,
   });
 
-  const documents = watch('documents');
   const businessAddress = watch('businessAddress');
+
+  // Initial mount: ensure draft application row exists, then load existing docs.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await ensureDealerApplicationDraft();
+      try {
+        const res = await api.get<DealerDocumentMeta[]>('/dealer/documents');
+        if (cancelled) return;
+        const next: Record<DocType, DealerDocumentMeta | null> = {
+          company_registration: null,
+          business_address_proof: null,
+          director_id: null,
+        };
+        for (const d of res.data) {
+          if (d.documentType in next) {
+            next[d.documentType as DocType] = d;
+          }
+        }
+        setDocs(next);
+      } catch {
+        // ignore — empty state
+      } finally {
+        if (!cancelled) setDocsLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const onOutsideClick = (event: MouseEvent) => {
@@ -235,31 +427,56 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
     );
   };
 
-  const normalizeFiles = (files: FileList | null): File[] => {
-    if (!files) return [];
-    return Array.from(files).filter((f) => ALLOWED_MIME.includes(f.type));
-  };
-
-  const addFiles = (incoming: File[]) => {
-    const deduped = [...documents];
-    for (const file of incoming) {
-      const exists = deduped.some(
-        (d) => d.name === file.name && d.size === file.size && d.type === file.type,
-      );
-      if (!exists) deduped.push(file);
+  const uploadDoc = async (type: DocType, file: File) => {
+    setDocErrors((e) => ({ ...e, [type]: '' }));
+    if (!ALLOWED_MIME.includes(file.type)) {
+      setDocErrors((e) => ({
+        ...e,
+        [type]: 'Only PDF, JPG, and PNG files are allowed.',
+      }));
+      return;
     }
-    setValue('documents', deduped, { shouldValidate: true });
+    if (file.size > MAX_BYTES) {
+      setDocErrors((e) => ({
+        ...e,
+        [type]: 'File exceeds 10 MB.',
+      }));
+      return;
+    }
+    setUploadingType(type);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('documentType', type);
+      const res = await api.post<DealerDocumentMeta>('/dealer/documents', fd);
+      setDocs((d) => ({ ...d, [type]: res.data }));
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message ?? 'Upload failed. Please try again.';
+      setDocErrors((e) => ({ ...e, [type]: msg }));
+    } finally {
+      setUploadingType(null);
+    }
   };
 
-  const removeFile = (index: number) => {
-    setValue(
-      'documents',
-      documents.filter((_, i) => i !== index),
-      { shouldValidate: true },
-    );
+  const removeDoc = async (type: DocType) => {
+    const current = docs[type];
+    if (!current) return;
+    setDocErrors((e) => ({ ...e, [type]: '' }));
+    try {
+      await api.delete(`/dealer/documents/${current.id}`);
+      setDocs((d) => ({ ...d, [type]: null }));
+    } catch {
+      setDocErrors((e) => ({ ...e, [type]: 'Remove failed. Please try again.' }));
+    }
   };
+
+  const allDocsPresent = DOC_SLOTS.every((s) => docs[s.key] !== null);
 
   const onSubmit = (values: DealerAddressFormValues) => {
+    setSubmitAttempted(true);
+    if (!allDocsPresent) return;
     if (devMode) {
       onComplete({
         ...values,
@@ -353,86 +570,36 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
         )}
       </div>
 
-      {/* Document Upload */}
-      <Controller
-        name="documents"
-        control={control}
-        render={() => (
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-neutral-1">
-              Business Verification Documents <span className="text-error">*</span>
-            </label>
-
-            <div
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                addFiles(normalizeFiles(e.dataTransfer.files));
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className={`cursor-pointer rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
-                dragOver
-                  ? 'border-primary bg-primary/5'
-                  : 'border-neutral-7 bg-neutral-9/30 hover:border-primary/50'
-              }`}
-            >
-              <Upload className="mx-auto mb-2 h-7 w-7 text-neutral-5" />
-              <p className="text-sm font-medium text-black mb-0.5">
-                Upload business documents
-              </p>
-              <p className="text-xs text-neutral-5">
-                Certificate of incorporation, licence, or proof of registration
-              </p>
+      {/* Documents — three typed slots */}
+      <div>
+        <label className="mb-1.5 block text-sm font-medium text-neutral-1">
+          Verification Documents <span className="text-error">*</span>
+        </label>
+        <div className="space-y-2.5">
+          {!docsLoaded && (
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-neutral-7 bg-white py-6 text-sm text-neutral-4">
+              <Loader2 className="h-4 w-4 animate-spin" /> Loading documents…
             </div>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                addFiles(normalizeFiles(e.target.files));
-                e.currentTarget.value = '';
-              }}
-            />
-
-            {documents.length > 0 && (
-              <div className="mt-2 space-y-2 rounded-xl border border-neutral-7 bg-white p-3">
-                {documents.map((file, index) => (
-                  <div
-                    key={`${file.name}-${file.size}-${index}`}
-                    className="flex items-center justify-between rounded-lg border border-neutral-8 px-3 py-2"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
-                      <p className="truncate text-xs font-medium text-black">
-                        {file.name}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); removeFile(index); }}
-                      className="ml-2 text-neutral-5 transition-colors hover:text-error"
-                      aria-label="Remove document"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {errors.documents && (
-              <p className="mt-1 text-xs text-error">
-                {errors.documents.message}
-              </p>
-            )}
-          </div>
+          )}
+          {docsLoaded &&
+            DOC_SLOTS.map((slot) => (
+              <DocumentSlotCard
+                key={slot.key}
+                slot={slot}
+                doc={docs[slot.key]}
+                uploading={uploadingType === slot.key}
+                error={docErrors[slot.key]}
+                onPick={(file) => { void uploadDoc(slot.key, file); }}
+                onRemove={() => { void removeDoc(slot.key); }}
+              />
+            ))}
+        </div>
+        {submitAttempted && !allDocsPresent && (
+          <p className="mt-2 text-xs text-error">
+            All three documents are required.
+          </p>
         )}
-      />
+      </div>
 
       {/* Info box */}
       <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 flex items-start gap-3">
@@ -451,7 +618,7 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
 
       <button
         type="submit"
-        disabled={!!placesError || loadingAddress}
+        disabled={!!placesError || loadingAddress || uploadingType !== null}
         className="mt-2 w-full rounded-lg bg-primary py-3.5 text-base font-medium text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {loadingAddress ? 'Loading...' : 'Continue'}

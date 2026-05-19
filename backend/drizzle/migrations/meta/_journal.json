@@ -295,6 +295,27 @@
       "when": 1779126033679,
       "tag": "0041_daily_menace",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1779139956232,
+      "tag": "0042_pretty_gunslinger",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1779141087222,
+      "tag": "0043_opposite_doctor_octopus",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1779226881627,
+      "tag": "0044_cold_patch",
+      "breakpoints": true
     }
   ]
 }

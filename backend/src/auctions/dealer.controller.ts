@@ -277,27 +277,6 @@ export class DealerController {
     return { ok: true };
   }
 
-  @Post('upload-documents')
-  @UseInterceptors(
-    FilesInterceptor('documents', 10, {
-      limits: { fileSize: 10 * 1024 * 1024 },
-      fileFilter: (_, file, cb) => {
-        const allowed = ['application/pdf', 'image/jpeg', 'image/png'];
-        if (!allowed.includes(file.mimetype)) {
-          cb(new BadRequestException('Only PDF, JPG, and PNG files are allowed'), false);
-        } else {
-          cb(null, true);
-        }
-      },
-    }),
-  )
-  async uploadDocuments(@UploadedFiles() files: Express.Multer.File[]) {
-    if (!files || files.length === 0) {
-      throw new BadRequestException('At least one document is required');
-    }
-    const urls = await Promise.all(
-      files.map((f) => this.s3.upload(f, 'dealer-documents')),
-    );
-    return { urls };
-  }
+  // POST /dealer/upload-documents removed — replaced by authenticated
+  // POST /dealer/documents in DealerDocumentsController.
 }

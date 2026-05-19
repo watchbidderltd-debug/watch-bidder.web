@@ -60,38 +60,74 @@ export async function completeSellerStep4(
   return { success: true };
 }
 
-// Dealer step 4: upload docs, create application, set role, advance step.
-export async function completeDealerStep4(
-  formData: FormData,
-): Promise<{ success: boolean; error?: string; documentUrls?: string[] }> {
+// Called on entry to dealer step 4. Pre-creates an empty dealer_applications
+// row with status='draft' so the dealer can upload typed documents via the
+// authenticated POST /dealer/documents endpoint before clicking Continue.
+export async function ensureDealerApplicationDraft(): Promise<{
+  success: boolean;
+  error?: string;
+}> {
   const userId = await getSessionUserId();
   if (!userId) return { success: false, error: 'Not authenticated' };
 
-  const businessName = formData.get('businessName') as string;
-  const city = formData.get('city') as string;
-  const addressFormatted = formData.get('addressFormatted') as string;
-  const addressPlaceId = formData.get('addressPlaceId') as string;
-  const addressLatitude = Number(formData.get('addressLatitude'));
-  const addressLongitude = Number(formData.get('addressLongitude'));
-  const files = formData.getAll('documents') as File[];
-
-  if (!Number.isFinite(addressLatitude) || !Number.isFinite(addressLongitude)) {
-    return { success: false, error: 'Please select an address from the suggestions.' };
-  }
-
-  const uploadForm = new FormData();
-  for (const file of files) uploadForm.append('documents', file);
-
-  const uploadRes = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/dealer/upload-documents`,
-    { method: 'POST', body: uploadForm },
+  await pool.query(
+    `INSERT INTO dealer_applications (
+       user_id, business_name, business_city,
+       address_formatted, address_place_id, status
+     )
+     VALUES ($1, '', '', '', '', 'draft')
+     ON CONFLICT (user_id) DO NOTHING`,
+    [userId],
   );
+  return { success: true };
+}
 
-  if (!uploadRes.ok) {
-    return { success: false, error: 'Document upload failed. Please try again.' };
+// Dealer step 4 submit: update business details, flip draft→pending, advance step.
+// File uploads have already happened incrementally via /dealer/documents.
+export async function completeDealerStep4(values: {
+  businessName: string;
+  city: string;
+  addressFormatted: string;
+  addressPlaceId: string;
+  addressLatitude: number;
+  addressLongitude: number;
+}): Promise<{ success: boolean; error?: string }> {
+  const userId = await getSessionUserId();
+  if (!userId) return { success: false, error: 'Not authenticated' };
+
+  if (
+    !Number.isFinite(values.addressLatitude) ||
+    !Number.isFinite(values.addressLongitude)
+  ) {
+    return {
+      success: false,
+      error: 'Please select an address from the suggestions.',
+    };
   }
 
-  const { urls } = (await uploadRes.json()) as { urls: string[] };
+  // Server-side check: all 3 required document types must be present.
+  const { rows: docRows } = await pool.query(
+    `SELECT DISTINCT dd.document_type
+     FROM dealer_documents dd
+     JOIN dealer_applications da ON dd.dealer_application_id = da.id
+     WHERE da.user_id = $1`,
+    [userId],
+  );
+  const present = new Set(
+    docRows.map((r: { document_type: string }) => r.document_type),
+  );
+  const required = [
+    'company_registration',
+    'business_address_proof',
+    'director_id',
+  ];
+  const missing = required.filter((t) => !present.has(t));
+  if (missing.length > 0) {
+    return {
+      success: false,
+      error: `Missing required documents: ${missing.join(', ')}`,
+    };
+  }
 
   const client = await pool.connect();
   try {
@@ -107,25 +143,33 @@ export async function completeDealerStep4(
            "address_longitude" = $5,
            "registrationStep" = 'dealer_5'
        WHERE id = $6`,
-      [addressFormatted, addressPlaceId, city, addressLatitude, addressLongitude, userId],
+      [
+        values.addressFormatted,
+        values.addressPlaceId,
+        values.city,
+        values.addressLatitude,
+        values.addressLongitude,
+        userId,
+      ],
     );
 
     await client.query(
-      `INSERT INTO dealer_applications (
-         user_id, business_name, business_city,
-         address_formatted, address_place_id, verification_documents, status
-       )
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, 'pending')
-       ON CONFLICT (user_id) DO UPDATE SET
-         business_name = EXCLUDED.business_name,
-         business_city = EXCLUDED.business_city,
-         address_formatted = EXCLUDED.address_formatted,
-         address_place_id = EXCLUDED.address_place_id,
-         verification_documents = EXCLUDED.verification_documents,
-         status = 'pending',
-         submitted_at = now(),
-         updated_at = now()`,
-      [userId, businessName, city, addressFormatted, addressPlaceId, JSON.stringify(urls)],
+      `UPDATE dealer_applications
+       SET business_name = $1,
+           business_city = $2,
+           address_formatted = $3,
+           address_place_id = $4,
+           status = 'pending',
+           submitted_at = now(),
+           updated_at = now()
+       WHERE user_id = $5`,
+      [
+        values.businessName,
+        values.city,
+        values.addressFormatted,
+        values.addressPlaceId,
+        userId,
+      ],
     );
 
     await client.query('COMMIT');
@@ -136,7 +180,7 @@ export async function completeDealerStep4(
     client.release();
   }
 
-  return { success: true, documentUrls: urls };
+  return { success: true };
 }
 
 // Step 5: clear registrationStep — user is fully registered.
@@ -156,13 +200,12 @@ export async function getDealerApplicationSummary(): Promise<{
   businessName: string;
   city: string;
   addressFormatted: string;
-  documentUrls: string[];
 } | null> {
   const userId = await getSessionUserId();
   if (!userId) return null;
 
   const { rows } = await pool.query(
-    `SELECT business_name, business_city, address_formatted, verification_documents
+    `SELECT business_name, business_city, address_formatted
      FROM dealer_applications WHERE user_id = $1 LIMIT 1`,
     [userId],
   );
@@ -172,6 +215,5 @@ export async function getDealerApplicationSummary(): Promise<{
     businessName: rows[0].business_name,
     city: rows[0].business_city,
     addressFormatted: rows[0].address_formatted,
-    documentUrls: (rows[0].verification_documents as string[]) ?? [],
   };
 }

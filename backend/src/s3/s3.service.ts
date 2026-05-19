@@ -3,16 +3,27 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectsCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 
 @Injectable()
 export class S3Service {
   private readonly client: S3Client;
   private readonly bucket: string;
+  private readonly privateBucket: string;
 
   constructor() {
     this.bucket = process.env.S3_BUCKET_NAME!;
+    const privateBucket = process.env.S3_BUCKET_NAME_PRIVATE;
+    if (!privateBucket) {
+      throw new Error(
+        'S3_BUCKET_NAME_PRIVATE env var is required for dealer document storage',
+      );
+    }
+    this.privateBucket = privateBucket;
 
     this.client = new S3Client({
       region: process.env.AWS_REGION!,
@@ -66,5 +77,67 @@ export class S3Service {
     }
 
     return `https://${this.bucket}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;
+  }
+
+  // Upload to the private bucket; returns the storage key (not a URL).
+  // Caller persists the key; access happens via getPrivateSignedUrl below.
+  async uploadPrivate(
+    file: Express.Multer.File,
+    key: string,
+  ): Promise<void> {
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.privateBucket,
+          Key: key,
+          Body: file.buffer,
+          ContentType: file.mimetype,
+          ContentLength: file.size,
+        }),
+      );
+    } catch (err) {
+      console.error('[S3Service] uploadPrivate failed:', err);
+      throw new InternalServerErrorException('Document upload failed');
+    }
+  }
+
+  async getPrivateSignedUrl(
+    key: string,
+    opts: {
+      expiresIn?: number;
+      mode?: 'inline' | 'download';
+      filename?: string;
+      contentType?: string;
+    } = {},
+  ): Promise<string> {
+    const expiresIn = opts.expiresIn ?? 60;
+    const mode = opts.mode ?? 'inline';
+    const safeName = (opts.filename ?? 'document').replace(/"/g, '');
+    const disposition =
+      mode === 'download'
+        ? `attachment; filename="${safeName}"`
+        : `inline; filename="${safeName}"`;
+
+    const command = new GetObjectCommand({
+      Bucket: this.privateBucket,
+      Key: key,
+      ResponseContentDisposition: disposition,
+      ...(opts.contentType ? { ResponseContentType: opts.contentType } : {}),
+    });
+
+    return getSignedUrl(this.client, command, { expiresIn });
+  }
+
+  async deletePrivateObject(key: string): Promise<void> {
+    try {
+      await this.client.send(
+        new DeleteObjectCommand({
+          Bucket: this.privateBucket,
+          Key: key,
+        }),
+      );
+    } catch (err) {
+      console.error('[S3Service] deletePrivateObject failed:', err);
+    }
   }
 }

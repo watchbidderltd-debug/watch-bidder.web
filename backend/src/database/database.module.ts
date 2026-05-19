@@ -20,6 +20,16 @@ export const DRIZZLE_TOKEN = 'DRIZZLE_DB';
           password: process.env.DB_PASSWORD,
           ssl: { rejectUnauthorized: false },
           max: 10,
+          // Railway proxy drops idle TCP — keepalive forces probes so
+          // dead sockets surface before pool hands them out.
+          keepAlive: true,
+          // Recycle idle conns before the proxy's idle timeout hits.
+          idleTimeoutMillis: 30_000,
+        });
+        // Swallow pool-level socket errors so a dropped idle conn
+        // doesn't crash the process; the next acquire reconnects.
+        pool.on('error', (err) => {
+          console.warn('[db] pool error (ignored):', err.message);
         });
         return drizzle(pool, { schema });
       },
