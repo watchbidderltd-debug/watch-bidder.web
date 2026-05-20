@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { AuctionsController } from './auctions.controller';
 import { DealerController } from './dealer.controller';
 import { AuctionsService } from './auctions.service';
+import { BidsService } from './bids.service';
+import { TransactionsService } from './transactions.service';
+import { RevisedPriceService } from './revised-price.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { S3Module } from '../s3/s3.module';
 import { PostcodesModule } from '../postcodes/postcodes.module';
@@ -10,8 +13,20 @@ import { PlatformSettingsModule } from '../platform-settings/platform-settings.m
 import { PromotionsModule } from '../promotions/promotions.module';
 
 @Module({
-  imports: [S3Module, PostcodesModule, StripeModule, PlatformSettingsModule, PromotionsModule],
+  imports: [
+    S3Module,
+    PostcodesModule,
+    StripeModule,
+    PlatformSettingsModule,
+    PromotionsModule,
+  ],
   controllers: [AuctionsController, DealerController],
-  providers: [AuctionsService, AuthGuard],
+  providers: [
+    AuctionsService,
+    BidsService,
+    TransactionsService,
+    RevisedPriceService,
+    AuthGuard,
+  ],
 })
 export class AuctionsModule {}

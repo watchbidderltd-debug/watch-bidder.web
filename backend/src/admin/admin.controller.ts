@@ -10,41 +10,49 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard } from './admin.guard';
-import { AdminService } from './admin.service';
+import { AdminUsersService } from './admin-users.service';
+import { AdminTransactionsService } from './admin-transactions.service';
+import { AdminDisputesService } from './admin-disputes.service';
+import { AdminSettingsService } from './admin-settings.service';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly users: AdminUsersService,
+    private readonly transactions: AdminTransactionsService,
+    private readonly disputes: AdminDisputesService,
+    private readonly settings: AdminSettingsService,
+  ) {}
 
   @Get('dealers')
   listDealers(@Query('status') status?: string) {
-    return this.adminService.listDealers(status);
+    return this.users.listDealers(status);
   }
 
   @Get('dealers/:id')
   getDealer(@Param('id') id: string) {
-    return this.adminService.getDealer(id);
+    return this.users.getDealer(id);
   }
 
   @Post('dealers/:id/approve')
   approve(@Param('id') id: string) {
-    return this.adminService.approve(id);
+    return this.users.approve(id);
   }
 
   @Post('dealers/:id/reject')
   reject(@Param('id') id: string) {
-    return this.adminService.reject(id);
+    return this.users.reject(id);
   }
 
   @Post('dealers/:id/suspend')
   suspend(@Param('id') id: string) {
-    return this.adminService.suspendDealer(id);
+    return this.users.suspendDealer(id);
   }
 
   @Post('dealers/:id/unsuspend')
   unsuspend(@Param('id') id: string) {
-    return this.adminService.unsuspendDealer(id);
+    return this.users.unsuspendDealer(id);
   }
 
   @Patch('dealers/:id/free-access')
@@ -52,27 +60,27 @@ export class AdminController {
     @Param('id') id: string,
     @Body() body: { enabled: boolean; note?: string | null },
   ) {
-    return this.adminService.setFreeAccess(id, body.enabled, body.note ?? null);
+    return this.users.setFreeAccess(id, body.enabled, body.note ?? null);
   }
 
   @Get('sellers')
   listSellers() {
-    return this.adminService.listSellers();
+    return this.users.listSellers();
   }
 
   @Get('sellers/:id')
   getSeller(@Param('id') id: string) {
-    return this.adminService.getSellerById(id);
+    return this.users.getSellerById(id);
   }
 
   @Post('sellers/:id/suspend')
   suspendSeller(@Param('id') id: string) {
-    return this.adminService.suspendSeller(id);
+    return this.users.suspendSeller(id);
   }
 
   @Post('sellers/:id/unsuspend')
   unsuspendSeller(@Param('id') id: string) {
-    return this.adminService.unsuspendSeller(id);
+    return this.users.unsuspendSeller(id);
   }
 
   @Get('transactions')
@@ -85,12 +93,12 @@ export class AdminController {
     const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
     const rawLimit = parseInt(limit ?? '20', 10);
     const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
-    return this.adminService.listTransactions(p, l, status, disputes);
+    return this.transactions.listTransactions(p, l, status, disputes);
   }
 
   @Get('transactions/:id')
   getTransaction(@Param('id') id: string) {
-    return this.adminService.getTransaction(id);
+    return this.transactions.getTransaction(id);
   }
 
   @Post('transactions/:id/cancel')
@@ -98,7 +106,7 @@ export class AdminController {
     @Param('id') id: string,
     @Body() body: { note?: string },
   ) {
-    return this.adminService.cancelTransaction(
+    return this.transactions.cancelTransaction(
       id,
       body.note?.trim() || undefined,
     );
@@ -106,7 +114,7 @@ export class AdminController {
 
   @Get('disputes/claimants')
   listDisputeClaimants() {
-    return this.adminService.listDisputeClaimants();
+    return this.disputes.listDisputeClaimants();
   }
 
   @Get('disputes')
@@ -124,7 +132,7 @@ export class AdminController {
     const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
     const rawLimit = parseInt(limit ?? '20', 10);
     const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
-    return this.adminService.listDisputes(p, l, {
+    return this.disputes.listDisputes(p, l, {
       status,
       disputeType,
       dateFrom,
@@ -140,7 +148,7 @@ export class AdminController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    return this.adminService.getDispute(id, req.user.id);
+    return this.disputes.getDispute(id, req.user.id);
   }
 
   @Post('disputes/:id/claim')
@@ -149,7 +157,7 @@ export class AdminController {
     @Body() body: { force?: boolean },
     @Req() req: { user: { id: string } },
   ) {
-    return this.adminService.claimDispute(id, req.user.id, body.force ?? false);
+    return this.disputes.claimDispute(id, req.user.id, body.force ?? false);
   }
 
   @Post('disputes/:id/notes')
@@ -158,22 +166,22 @@ export class AdminController {
     @Body() body: { text: string },
     @Req() req: { user: { id: string } },
   ) {
-    return this.adminService.addDisputeNote(id, req.user.id, body.text);
+    return this.disputes.addDisputeNote(id, req.user.id, body.text);
   }
 
   @Get('transactions/:id/conversation')
   getTransactionConversation(@Param('id') id: string) {
-    return this.adminService.getTransactionConversation(id);
+    return this.transactions.getTransactionConversation(id);
   }
 
   @Get('settings/schema')
   getSettingsSchema() {
-    return this.adminService.getSettingsSchema();
+    return this.settings.getSettingsSchema();
   }
 
   @Get('settings')
   getSettings() {
-    return this.adminService.getSettings();
+    return this.settings.getSettings();
   }
 
   @Patch('settings/:key')
@@ -181,6 +189,6 @@ export class AdminController {
     @Param('key') key: string,
     @Body() body: { value: string },
   ) {
-    return this.adminService.setSetting(key, body.value);
+    return this.settings.setSetting(key, body.value);
   }
 }

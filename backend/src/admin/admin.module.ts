@@ -1,14 +1,26 @@
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller';
-import { AdminService } from './admin.service';
 import { AdminGuard } from './admin.guard';
 import { SuspensionSweepService } from './suspension-sweep.service';
+import { AdminUsersService } from './admin-users.service';
+import { AdminSuspensionService } from './admin-suspension.service';
+import { AdminTransactionsService } from './admin-transactions.service';
+import { AdminDisputesService } from './admin-disputes.service';
+import { AdminSettingsService } from './admin-settings.service';
 import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [PlatformSettingsModule, NotificationsModule],
   controllers: [AdminController],
-  providers: [AdminService, AdminGuard, SuspensionSweepService],
+  providers: [
+    AdminGuard,
+    AdminSuspensionService,
+    AdminUsersService,
+    AdminTransactionsService,
+    AdminDisputesService,
+    AdminSettingsService,
+    SuspensionSweepService,
+  ],
 })
 export class AdminModule {}

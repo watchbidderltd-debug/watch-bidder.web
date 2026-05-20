@@ -15,6 +15,9 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../auth/auth.guard';
 import { AuctionsService } from './auctions.service';
+import { BidsService } from './bids.service';
+import { TransactionsService } from './transactions.service';
+import { RevisedPriceService } from './revised-price.service';
 import { CreateAuctionDto } from './dto/create-auction.dto';
 import { S3Service } from '../s3/s3.service';
 
@@ -22,6 +25,9 @@ import { S3Service } from '../s3/s3.service';
 export class DealerController {
   constructor(
     private readonly auctionsService: AuctionsService,
+    private readonly bids: BidsService,
+    private readonly transactions: TransactionsService,
+    private readonly revisedPrice: RevisedPriceService,
     private readonly s3: S3Service,
   ) {}
 
@@ -33,7 +39,10 @@ export class DealerController {
     const basePence = await this.auctionsService.getListingFeePence();
     const activePromo = await this.auctionsService.getActivePromo();
     const effectivePence = activePromo
-      ? this.auctionsService.applyPromoDiscount(basePence, activePromo.discountPercent)
+      ? this.auctionsService.applyPromoDiscount(
+          basePence,
+          activePromo.discountPercent,
+        )
       : basePence;
     return {
       amountPence: effectivePence,
@@ -56,10 +65,7 @@ export class DealerController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const bids = await this.auctionsService.getDealerAuctionBids(
-      id,
-      req.user.id,
-    );
+    const bids = await this.bids.getDealerAuctionBids(id, req.user.id);
     if (!bids) throw new NotFoundException('Auction not found');
     const minIncrement = await this.auctionsService.getDealerBidMinIncrement();
     return { bids, minIncrement };
@@ -107,13 +113,13 @@ export class DealerController {
   @Get('bids')
   @UseGuards(AuthGuard)
   findBids(@Req() req: { user: { id: string } }) {
-    return this.auctionsService.findBidsForDealer(req.user.id);
+    return this.bids.findBidsForDealer(req.user.id);
   }
 
   @Get('transactions')
   @UseGuards(AuthGuard)
   findTransactions(@Req() req: { user: { id: string } }) {
-    return this.auctionsService.findTransactionsForDealer(req.user.id);
+    return this.transactions.findTransactionsForDealer(req.user.id);
   }
 
   @Get('transactions/:id/events')
@@ -122,7 +128,10 @@ export class DealerController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const events = await this.auctionsService.getTransactionEvents(id, req.user.id);
+    const events = await this.transactions.getTransactionEvents(
+      id,
+      req.user.id,
+    );
     if (!events) throw new NotFoundException('Transaction not found');
     return events;
   }
@@ -133,7 +142,7 @@ export class DealerController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const tx = await this.auctionsService.getTransaction(id, req.user.id);
+    const tx = await this.transactions.getTransaction(id, req.user.id);
     if (!tx) throw new NotFoundException('Transaction not found');
     return tx;
   }
@@ -164,7 +173,7 @@ export class DealerController {
     @UploadedFiles() files: Express.Multer.File[],
     @Req() req: { user: { id: string } },
   ) {
-    const result = await this.auctionsService.raiseDispute(
+    const result = await this.transactions.raiseDispute(
       id,
       req.user.id,
       {
@@ -206,7 +215,7 @@ export class DealerController {
     if (!body.reason?.trim()) {
       throw new BadRequestException('reason is required');
     }
-    const result = await this.auctionsService.proposeRevisedPrice(
+    const result = await this.revisedPrice.proposeRevisedPrice(
       id,
       req.user.id,
       { amount, reason: body.reason },
@@ -222,7 +231,7 @@ export class DealerController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const result = await this.auctionsService.withdrawRevisedPrice(
+    const result = await this.revisedPrice.withdrawRevisedPrice(
       id,
       req.user.id,
     );
@@ -238,10 +247,7 @@ export class DealerController {
 
   @Get('auctions/:id')
   @UseGuards(AuthGuard)
-  async findOne(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
+  async findOne(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     const auction = await this.auctionsService.findOneForDealer(
       id,
       req.user.id,
@@ -263,7 +269,7 @@ export class DealerController {
         'amount must be a positive integer (whole GBP)',
       );
     }
-    return this.auctionsService.placeBid(id, req.user.id, amount);
+    return this.bids.placeBid(id, req.user.id, amount);
   }
 
   @Delete('auctions/:id/bid')
@@ -272,7 +278,7 @@ export class DealerController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const removed = await this.auctionsService.removeBid(id, req.user.id);
+    const removed = await this.bids.removeBid(id, req.user.id);
     if (!removed) throw new NotFoundException('Bid not found');
     return { ok: true };
   }

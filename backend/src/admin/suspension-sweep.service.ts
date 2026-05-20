@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { NotificationsService } from '../notifications/notifications.service';
+import { txLinkFor } from './suspension-links';
 
 type SuspensionRow = {
   id: string;
@@ -203,16 +204,4 @@ export class SuspensionSweepService {
       );
     }
   }
-}
-
-// D2D transactions: both parties are dealers regardless of seller_id/dealer_id columns.
-// Public auctions: seller_id is a seller, dealer_id is a dealer.
-function txLinkFor(
-  tx: { id: string; seller_id: string; audience: string },
-  recipientId: string,
-): string {
-  if (tx.audience === 'dealers') return `/dealer/transactions/${tx.id}`;
-  return recipientId === tx.seller_id
-    ? `/seller/transactions/${tx.id}`
-    : `/dealer/transactions/${tx.id}`;
 }

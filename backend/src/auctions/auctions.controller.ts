@@ -16,11 +16,19 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../auth/auth.guard';
 import { AuctionsService } from './auctions.service';
+import { BidsService } from './bids.service';
+import { TransactionsService } from './transactions.service';
+import { RevisedPriceService } from './revised-price.service';
 import { CreateAuctionDto } from './dto/create-auction.dto';
 
 @Controller('auctions')
 export class AuctionsController {
-  constructor(private readonly auctionsService: AuctionsService) {}
+  constructor(
+    private readonly auctionsService: AuctionsService,
+    private readonly bids: BidsService,
+    private readonly transactions: TransactionsService,
+    private readonly revisedPrice: RevisedPriceService,
+  ) {}
 
   @Post()
   @UseGuards(AuthGuard)
@@ -56,15 +64,12 @@ export class AuctionsController {
   @Get('transactions')
   @UseGuards(AuthGuard)
   findTransactions(@Req() req: { user: { id: string } }) {
-    return this.auctionsService.findTransactionsForSeller(req.user.id);
+    return this.transactions.findTransactionsForSeller(req.user.id);
   }
 
   @Get(':id')
   @UseGuards(AuthGuard)
-  async findOne(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
+  async findOne(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     const auction = await this.auctionsService.findOne(id, req.user.id);
     if (!auction) throw new NotFoundException('Auction not found');
     return auction;
@@ -72,11 +77,8 @@ export class AuctionsController {
 
   @Get(':id/bids')
   @UseGuards(AuthGuard)
-  async getBids(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
-    const bids = await this.auctionsService.getBids(id, req.user.id);
+  async getBids(@Param('id') id: string, @Req() req: { user: { id: string } }) {
+    const bids = await this.bids.getBids(id, req.user.id);
     if (!bids) throw new NotFoundException('Auction not found');
     return bids;
   }
@@ -88,7 +90,7 @@ export class AuctionsController {
     @Param('bidId') bidId: string,
     @Req() req: { user: { id: string } },
   ) {
-    const result = await this.auctionsService.acceptBid(id, bidId, req.user.id);
+    const result = await this.bids.acceptBid(id, bidId, req.user.id);
     if (!result) throw new NotFoundException('Auction or bid not found');
     return result;
   }
@@ -99,7 +101,10 @@ export class AuctionsController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const events = await this.auctionsService.getTransactionEvents(id, req.user.id);
+    const events = await this.transactions.getTransactionEvents(
+      id,
+      req.user.id,
+    );
     if (!events) throw new NotFoundException('Transaction not found');
     return events;
   }
@@ -110,7 +115,7 @@ export class AuctionsController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const tx = await this.auctionsService.getTransaction(id, req.user.id);
+    const tx = await this.transactions.getTransaction(id, req.user.id);
     if (!tx) throw new NotFoundException('Transaction not found');
     return tx;
   }
@@ -122,11 +127,7 @@ export class AuctionsController {
     @Body() body: Record<string, unknown>,
     @Req() req: { user: { id: string } },
   ) {
-    const tx = await this.auctionsService.updateTransaction(
-      id,
-      req.user.id,
-      body,
-    );
+    const tx = await this.transactions.updateTransaction(id, req.user.id, body);
     if (!tx) throw new NotFoundException('Transaction not found');
     return tx;
   }
@@ -157,7 +158,7 @@ export class AuctionsController {
     @UploadedFiles() files: Express.Multer.File[],
     @Req() req: { user: { id: string } },
   ) {
-    const result = await this.auctionsService.raiseDispute(
+    const result = await this.transactions.raiseDispute(
       id,
       req.user.id,
       {
@@ -199,7 +200,7 @@ export class AuctionsController {
     if (!body.reason?.trim()) {
       throw new BadRequestException('reason is required');
     }
-    const result = await this.auctionsService.proposeRevisedPrice(
+    const result = await this.revisedPrice.proposeRevisedPrice(
       id,
       req.user.id,
       { amount, reason: body.reason },
@@ -215,10 +216,7 @@ export class AuctionsController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const result = await this.auctionsService.acceptRevisedPrice(
-      id,
-      req.user.id,
-    );
+    const result = await this.revisedPrice.acceptRevisedPrice(id, req.user.id);
     if (!result) throw new NotFoundException('Transaction not found');
     return result;
   }
@@ -229,10 +227,7 @@ export class AuctionsController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const result = await this.auctionsService.rejectRevisedPrice(
-      id,
-      req.user.id,
-    );
+    const result = await this.revisedPrice.rejectRevisedPrice(id, req.user.id);
     if (!result) throw new NotFoundException('Transaction not found');
     return result;
   }
@@ -243,7 +238,7 @@ export class AuctionsController {
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    const result = await this.auctionsService.withdrawRevisedPrice(
+    const result = await this.revisedPrice.withdrawRevisedPrice(
       id,
       req.user.id,
     );
@@ -253,12 +248,10 @@ export class AuctionsController {
 
   @Patch(':id/close')
   @UseGuards(AuthGuard)
-  async close(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
+  async close(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     const result = await this.auctionsService.close(id, req.user.id);
-    if (!result) throw new NotFoundException('Auction not found or already closed');
+    if (!result)
+      throw new NotFoundException('Auction not found or already closed');
     return result;
   }
 }
