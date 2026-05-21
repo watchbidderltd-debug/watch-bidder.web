@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import type { Role, DisputeOrigin } from '../types';
 import {
-  DISPUTE_ISSUE_CATEGORIES,
-  DISPUTE_OUTCOME_OPTIONS,
+  DEALER_DISPUTE_ISSUE_CATEGORIES,
+  DEALER_DISPUTE_OUTCOME_OPTIONS,
+  SELLER_DISPUTE_ISSUE_CATEGORIES,
+  SELLER_DISPUTE_OUTCOME_OPTIONS,
   DISPUTE_STEPS,
 } from '../constants';
 import { generateDisputeRef } from '../utils';
@@ -36,6 +38,15 @@ export function DisputeWizardModal({
   endpoint: string;
   origin: DisputeOrigin;
 }) {
+  const issueCategories =
+    role === 'seller'
+      ? SELLER_DISPUTE_ISSUE_CATEGORIES
+      : DEALER_DISPUTE_ISSUE_CATEGORIES;
+  const outcomeOptions =
+    role === 'seller'
+      ? SELLER_DISPUTE_OUTCOME_OPTIONS
+      : DEALER_DISPUTE_OUTCOME_OPTIONS;
+
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -65,17 +76,17 @@ export function DisputeWizardModal({
       return;
     }
 
-    if (origin === 'verification') {
+    if (origin === 'verification' && role === 'dealer') {
       setIssueCategory("Watch doesn't match the listing description");
       setAdditionalNotes('Dispute initiated from the verification step.');
     }
-    if (origin === 'revised_price') {
+    if (origin === 'revised_price' && role === 'seller') {
       setIssueCategory('Disagreement over revised price');
       setAdditionalNotes(
         "Dispute raised after rejecting the dealer's revised price proposal.",
       );
     }
-  }, [open, origin]);
+  }, [open, origin, role]);
 
   if (!open) return null;
 
@@ -98,7 +109,7 @@ export function DisputeWizardModal({
       form.append('issueCategory', issueCategory.trim());
       form.append('description', description.trim());
       const preferredLabel =
-        DISPUTE_OUTCOME_OPTIONS.find((o) => o.value === preferredOutcome)
+        outcomeOptions.find((o) => o.value === preferredOutcome)
           ?.label ?? preferredOutcome;
       form.append('preferredOutcome', preferredLabel);
       if (additionalNotes.trim()) {
@@ -255,7 +266,7 @@ export function DisputeWizardModal({
                   className="w-full border border-neutral-7 rounded-lg px-3 py-2.5 text-sm text-black bg-white focus:outline-none focus:border-primary"
                 >
                   <option value="">Select an issue...</option>
-                  {DISPUTE_ISSUE_CATEGORIES.map((category) => (
+                  {issueCategories.map((category) => (
                     <option key={category} value={category}>
                       {category}
                     </option>
@@ -286,7 +297,7 @@ export function DisputeWizardModal({
                   What outcome would you prefer?
                 </label>
                 <div className="space-y-2">
-                  {DISPUTE_OUTCOME_OPTIONS.map((opt) => (
+                  {outcomeOptions.map((opt) => (
                     <button
                       type="button"
                       key={opt.value}
@@ -412,7 +423,7 @@ export function DisputeWizardModal({
                     Preferred Outcome
                   </p>
                   <p className="text-sm font-medium text-black">
-                    {DISPUTE_OUTCOME_OPTIONS.find(
+                    {outcomeOptions.find(
                       (o) => o.value === preferredOutcome,
                     )?.label ?? preferredOutcome}
                   </p>

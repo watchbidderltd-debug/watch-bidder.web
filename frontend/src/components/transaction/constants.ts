@@ -40,21 +40,38 @@ export const PHASE_BADGE: Record<string, string> = {
 
 export const CARRIERS = ['Royal Mail', 'DPD', 'DHL', 'UPS', 'Other'];
 
-export const DISPUTE_ISSUE_CATEGORIES = [
+export const DEALER_DISPUTE_ISSUE_CATEGORIES = [
   "Watch doesn't match the listing description",
   'Watch is not authentic / suspected counterfeit',
   'Watch arrived damaged during shipping',
   'Watch was not received',
-  'Payment not received',
-  'Seller/dealer is unresponsive',
+  'Seller is unresponsive',
   'Disagreement over revised price',
   'Other',
 ];
 
-export const DISPUTE_OUTCOME_OPTIONS = [
+export const SELLER_DISPUTE_ISSUE_CATEGORIES = [
+  'Payment not received after handover',
+  'Dealer refused to pay agreed price after inspection',
+  'Dealer unresponsive after meetup',
+  'Watch returned damaged or altered',
+  'Watch not returned after rejected sale',
+  'Disagreement over revised price',
+  'Suspected fraudulent buyer',
+  'Other',
+];
+
+export const DEALER_DISPUTE_OUTCOME_OPTIONS = [
   { value: 'full_refund', label: 'Full refund and return the watch' },
   { value: 'partial_refund', label: 'Partial refund (keep the watch)' },
   { value: 'replacement', label: 'Replacement or exchange' },
+  { value: 'heard', label: 'I just want to be heard' },
+];
+
+export const SELLER_DISPUTE_OUTCOME_OPTIONS = [
+  { value: 'report_review', label: 'Report dealer for platform review' },
+  { value: 'recover_watch', label: 'Recover my watch' },
+  { value: 'mediation', label: 'Mediation — platform helps us settle' },
   { value: 'heard', label: 'I just want to be heard' },
 ];
 
