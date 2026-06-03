@@ -11,7 +11,18 @@ async function proxy(request: NextRequest, { params }: Context): Promise<Respons
   const proxyRequest = new Request(backendUrl, request);
 
   try {
-    return await fetch(proxyRequest);
+    const response = await fetch(proxyRequest);
+    // fetch auto-decompresses the body but keeps the upstream
+    // Content-Encoding/Content-Length headers, which makes the browser try to
+    // decode an already-decoded body (ERR_CONTENT_DECODING_FAILED). Strip them.
+    const headers = new Headers(response.headers);
+    headers.delete('content-encoding');
+    headers.delete('content-length');
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   } catch {
     return new Response('Backend unavailable', { status: 502 });
   }
