@@ -8,10 +8,28 @@ import {
 import { sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
+import { AdminTransactionsService } from './admin-transactions.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { FeeService } from '../stripe/fee.service';
+
+type ResolveTxRow = {
+  id: string;
+  status: string;
+  sellerId: string;
+  dealerId: string;
+  brand: string;
+  model: string;
+  audience: string;
+};
 
 @Injectable()
 export class AdminDisputesService {
-  constructor(@Inject(DRIZZLE_TOKEN) private db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
+    private transactions: AdminTransactionsService,
+    private notifications: NotificationsService,
+    private fee: FeeService,
+  ) {}
 
   async listDisputes(
     page: number,
@@ -270,6 +288,199 @@ export class AdminDisputesService {
           SET internal_notes = internal_notes || ${JSON.stringify([note])}::jsonb,
               updated_at = now()
           WHERE id = ${disputeId}`,
+    );
+  }
+
+  async resolveDispute(
+    disputeId: string,
+    adminId: string,
+    outcome: 'cancel' | 'complete' | 'resume',
+    note?: string,
+  ): Promise<void> {
+    const dRows = await this.db.execute(
+      sql`SELECT id, status, claimed_by AS "claimedBy",
+                 transaction_id AS "transactionId"
+          FROM disputes WHERE id = ${disputeId} LIMIT 1`,
+    );
+    const dispute = dRows.rows[0] as
+      | {
+          id: string;
+          status: string;
+          claimedBy: string | null;
+          transactionId: string;
+        }
+      | undefined;
+    if (!dispute) throw new NotFoundException('Dispute not found');
+    if (dispute.status === 'resolved') {
+      throw new BadRequestException('Dispute is already resolved');
+    }
+    if (dispute.claimedBy !== adminId) {
+      throw new BadRequestException('Claim this dispute before resolving');
+    }
+
+    const txId = dispute.transactionId;
+
+    const adminRows = await this.db.execute(
+      sql`SELECT name FROM "user" WHERE id = ${adminId} LIMIT 1`,
+    );
+    const adminName =
+      (adminRows.rows[0] as { name: string } | undefined)?.name ?? 'Admin';
+
+    if (outcome === 'cancel') {
+      // cancelTransaction handles status, event, in-app + email notifications.
+      await this.transactions.cancelTransaction(txId, note);
+    } else if (outcome === 'complete') {
+      await this.completeViaResolution(txId, note);
+    } else {
+      await this.resumeViaResolution(txId);
+    }
+
+    // Lift the dispute gate on the transaction so steps can advance again.
+    await this.db.execute(
+      sql`UPDATE transactions
+          SET dispute_raised_at = NULL, updated_at = now()
+          WHERE id = ${txId}`,
+    );
+
+    await this.db.execute(
+      sql`UPDATE disputes
+          SET status = 'resolved',
+              resolved_at = now(),
+              resolution_outcome = ${outcome},
+              resolution_note = ${note ?? null},
+              resolved_by = ${adminName},
+              updated_at = now()
+          WHERE id = ${disputeId}`,
+    );
+  }
+
+  private async loadResolveTx(txId: string): Promise<ResolveTxRow> {
+    const rows = await this.db.execute(
+      sql`SELECT t.id, t.status,
+                 t.seller_id AS "sellerId", t.dealer_id AS "dealerId",
+                 a.brand, a.model, a.audience
+          FROM transactions t
+          JOIN auctions a ON t.auction_id = a.id
+          WHERE t.id = ${txId} LIMIT 1`,
+    );
+    const tx = rows.rows[0] as ResolveTxRow | undefined;
+    if (!tx) throw new NotFoundException('Transaction not found');
+    return tx;
+  }
+
+  private async notifyBoth(
+    tx: ResolveTxRow,
+    type: string,
+    message: string,
+  ): Promise<void> {
+    const sellerLink =
+      tx.audience === 'dealers'
+        ? `/dealer/transactions/${tx.id}`
+        : `/seller/transactions/${tx.id}`;
+    await this.notifications.createAndEmit(tx.sellerId, type, message, {
+      transactionId: tx.id,
+      link: sellerLink,
+    });
+    await this.notifications.createAndEmit(tx.dealerId, type, message, {
+      transactionId: tx.id,
+      link: `/dealer/transactions/${tx.id}`,
+    });
+  }
+
+  private async completeViaResolution(
+    txId: string,
+    note?: string,
+  ): Promise<void> {
+    const tx = await this.loadResolveTx(txId);
+    if (tx.status === 'cancelled') {
+      throw new BadRequestException('Transaction is already cancelled');
+    }
+    if (tx.status === 'complete') {
+      throw new BadRequestException('Transaction is already completed');
+    }
+
+    await this.db.execute(
+      sql`UPDATE transactions
+          SET status = 'complete', completed_at = now(), updated_at = now()
+          WHERE id = ${txId}`,
+    );
+
+    const description = note
+      ? `Transaction marked complete by admin. Note: ${note}`
+      : 'Transaction marked complete by admin.';
+    await this.db.execute(
+      sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
+          VALUES (${txId}, 'completed', 'system', ${description})`,
+    );
+
+    await this.notifyBoth(
+      tx,
+      'transaction_completed',
+      `Your ${tx.brand} ${tx.model} transaction has been completed by Luvore.`,
+    );
+
+    // Fire-and-forget like the seller/dealer completion flow so a fee failure
+    // does not roll back the resolution.
+    void this.fee.chargeCompletionFees(txId).catch((err) => {
+      console.error('[AdminDisputesService] completion fee charge error:', err);
+    });
+  }
+
+  private async resumeViaResolution(txId: string): Promise<void> {
+    const rows = await this.db.execute(
+      sql`SELECT t.id, t.status,
+                 t.seller_id AS "sellerId", t.dealer_id AS "dealerId",
+                 t.verification_timer_paused_at AS "verificationTimerPausedAt",
+                 t.verification_timer_paused_ms AS "verificationTimerPausedMs",
+                 t.revised_price_proposal AS "revisedPriceProposal",
+                 a.brand, a.model, a.audience
+          FROM transactions t
+          JOIN auctions a ON t.auction_id = a.id
+          WHERE t.id = ${txId} LIMIT 1`,
+    );
+    const tx = rows.rows[0] as
+      | (ResolveTxRow & {
+          verificationTimerPausedAt: string | null;
+          verificationTimerPausedMs: number | null;
+          revisedPriceProposal: { status?: string } | null;
+        })
+      | undefined;
+    if (!tx) throw new NotFoundException('Transaction not found');
+    if (tx.status === 'cancelled' || tx.status === 'complete') {
+      throw new BadRequestException('Transaction is already finalised');
+    }
+
+    // A pending revised-price proposal also holds the verification timer paused,
+    // so only resume the timer if no proposal is keeping it paused.
+    const proposalHoldsPause =
+      !!tx.revisedPriceProposal &&
+      tx.revisedPriceProposal.status !== 'withdrawn';
+    const pausedAt = tx.verificationTimerPausedAt
+      ? new Date(String(tx.verificationTimerPausedAt))
+      : null;
+
+    if (pausedAt && !proposalHoldsPause) {
+      const accumulatedMs =
+        (Number(tx.verificationTimerPausedMs) || 0) +
+        (Date.now() - pausedAt.getTime());
+      await this.db.execute(
+        sql`UPDATE transactions
+            SET verification_timer_paused_ms = ${accumulatedMs},
+                verification_timer_paused_at = NULL,
+                updated_at = now()
+            WHERE id = ${txId}`,
+      );
+    }
+
+    await this.db.execute(
+      sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
+          VALUES (${txId}, 'dispute_resolved', 'system', 'Dispute resolved by admin — transaction resumed.')`,
+    );
+
+    await this.notifyBoth(
+      tx,
+      'dispute_resolved',
+      `The dispute on your ${tx.brand} ${tx.model} transaction has been resolved. The transaction has resumed.`,
     );
   }
 }

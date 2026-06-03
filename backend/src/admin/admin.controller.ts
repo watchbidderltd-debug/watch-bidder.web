@@ -8,6 +8,7 @@ import {
   Body,
   Req,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { AdminGuard } from './admin.guard';
 import { AdminUsersService } from './admin-users.service';
@@ -167,6 +168,23 @@ export class AdminController {
     @Req() req: { user: { id: string } },
   ) {
     return this.disputes.addDisputeNote(id, req.user.id, body.text);
+  }
+
+  @Post('disputes/:id/resolve')
+  resolveDispute(
+    @Param('id') id: string,
+    @Body() body: { outcome: 'cancel' | 'complete' | 'resume'; note?: string },
+    @Req() req: { user: { id: string } },
+  ) {
+    if (!['cancel', 'complete', 'resume'].includes(body.outcome)) {
+      throw new BadRequestException('Invalid resolution outcome');
+    }
+    return this.disputes.resolveDispute(
+      id,
+      req.user.id,
+      body.outcome,
+      body.note?.trim() || undefined,
+    );
   }
 
   @Get('transactions/:id/conversation')

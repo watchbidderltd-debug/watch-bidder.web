@@ -130,12 +130,33 @@ function isPdf(url: string) {
 
 function resolutionOutcomeLabel(outcome: string | null) {
   const map: Record<string, string> = {
-    update_price: 'Update price',
-    keep_price: 'Keep price',
     cancel: 'Cancel transaction',
+    complete: 'Mark completed',
+    resume: 'Resume transaction',
   };
   return outcome ? (map[outcome] ?? outcome) : '—';
 }
+
+type ResolveOutcome = 'cancel' | 'complete' | 'resume';
+
+const RESOLVE_OPTIONS: { value: ResolveOutcome; label: string; hint: string }[] =
+  [
+    {
+      value: 'resume',
+      label: 'Resume transaction',
+      hint: 'Clear the dispute and let the transaction continue from its current step.',
+    },
+    {
+      value: 'complete',
+      label: 'Mark transaction completed',
+      hint: 'Finalise the transaction as completed and charge completion fees.',
+    },
+    {
+      value: 'cancel',
+      label: 'Cancel transaction',
+      hint: 'Terminate the transaction. Both parties are emailed.',
+    },
+  ];
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -317,6 +338,15 @@ export default function AdminDisputeDetailPage() {
   const [addingNote, setAddingNote] = useState(false);
   const [noteError, setNoteError] = useState('');
 
+  // Resolve state
+  const [showResolve, setShowResolve] = useState(false);
+  const [resolveOutcome, setResolveOutcome] = useState<ResolveOutcome | null>(
+    null,
+  );
+  const [resolveNote, setResolveNote] = useState('');
+  const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState('');
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -345,6 +375,26 @@ export default function AdminDisputeDetailPage() {
       }
     } finally {
       setClaiming(false);
+    }
+  };
+
+  const handleResolve = async () => {
+    if (!resolveOutcome) return;
+    setResolving(true);
+    setResolveError('');
+    try {
+      await api.post(`/admin/disputes/${id}/resolve`, {
+        outcome: resolveOutcome,
+        note: resolveNote.trim() || undefined,
+      });
+      setShowResolve(false);
+      setResolveOutcome(null);
+      setResolveNote('');
+      await load();
+    } catch {
+      setResolveError('Failed to resolve dispute. Please try again.');
+    } finally {
+      setResolving(false);
     }
   };
 
@@ -720,13 +770,23 @@ export default function AdminDisputeDetailPage() {
                 )}
 
                 <button
-                  disabled
-                  className="w-full flex items-center gap-2 rounded-lg border border-neutral-7 px-3 py-2.5 text-[13px] font-medium text-neutral-4 opacity-40 cursor-not-allowed"
-                  title="Resolve — see resolution ticket"
+                  onClick={() => setShowResolve(true)}
+                  disabled={!dispute.claimedByMe}
+                  title={
+                    dispute.claimedByMe
+                      ? undefined
+                      : 'Claim this dispute to resolve it'
+                  }
+                  className="w-full flex items-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-[13px] font-semibold text-black hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <ChevronRight size={15} className="shrink-0" />
                   Resolve dispute
                 </button>
+                {!dispute.claimedByMe && (
+                  <p className="text-[12px] text-neutral-5">
+                    Claim this dispute to resolve it.
+                  </p>
+                )}
               </div>
 
               {dispute.claimedBy && dispute.claimedByName && (
@@ -752,6 +812,75 @@ export default function AdminDisputeDetailPage() {
           sellerName={tx.sellerName}
           dealerName={tx.dealerName}
         />
+      )}
+
+      {/* Resolve dispute */}
+      {showResolve && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setShowResolve(false)}
+          />
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl font-montserrat">
+            <h2 className="mb-1 text-[16px] font-semibold text-black">
+              Resolve dispute
+            </h2>
+            <p className="mb-4 text-[13px] text-neutral-4">
+              Choose how to close out{' '}
+              <span className="font-medium text-black">
+                {tx.brand} {tx.model}
+              </span>
+              .
+            </p>
+
+            <div className="space-y-2 mb-4">
+              {RESOLVE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  onClick={() => setResolveOutcome(opt.value)}
+                  className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
+                    resolveOutcome === opt.value
+                      ? 'border-primary bg-primary/5'
+                      : 'border-neutral-7 hover:bg-neutral-9'
+                  }`}
+                >
+                  <p className="text-[13px] font-semibold text-black">
+                    {opt.label}
+                  </p>
+                  <p className="text-[12px] text-neutral-5 mt-0.5">{opt.hint}</p>
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              value={resolveNote}
+              onChange={(e) => setResolveNote(e.target.value)}
+              placeholder="Resolution note (optional)…"
+              rows={3}
+              className="w-full rounded-lg border border-neutral-7 px-3 py-2 text-sm text-black placeholder:text-neutral-5 focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none mb-3"
+            />
+
+            {resolveError && (
+              <p className="mb-3 text-[12px] text-error">{resolveError}</p>
+            )}
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowResolve(false)}
+                className="flex-1 rounded-lg border border-neutral-7 py-2.5 text-[13px] font-medium text-neutral-2 hover:bg-neutral-9 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => void handleResolve()}
+                disabled={resolving || !resolveOutcome}
+                className="flex-1 rounded-lg bg-primary py-2.5 text-[13px] font-semibold text-black hover:opacity-90 transition-opacity disabled:opacity-40"
+              >
+                {resolving ? 'Resolving…' : 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Takeover confirmation */}

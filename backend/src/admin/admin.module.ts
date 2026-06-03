@@ -9,9 +9,10 @@ import { AdminDisputesService } from './admin-disputes.service';
 import { AdminSettingsService } from './admin-settings.service';
 import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { StripeModule } from '../stripe/stripe.module';
 
 @Module({
-  imports: [PlatformSettingsModule, NotificationsModule],
+  imports: [PlatformSettingsModule, NotificationsModule, StripeModule],
   controllers: [AdminController],
   providers: [
     AdminGuard,

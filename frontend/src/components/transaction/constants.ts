@@ -65,14 +65,14 @@ export const DEALER_DISPUTE_OUTCOME_OPTIONS = [
   { value: 'full_refund', label: 'Full refund and return the watch' },
   { value: 'partial_refund', label: 'Partial refund (keep the watch)' },
   { value: 'replacement', label: 'Replacement or exchange' },
-  { value: 'heard', label: 'I just want to be heard' },
+  // { value: 'heard', label: 'I just want to be heard' },
 ];
 
 export const SELLER_DISPUTE_OUTCOME_OPTIONS = [
   { value: 'report_review', label: 'Report dealer for platform review' },
   { value: 'recover_watch', label: 'Recover my watch' },
   { value: 'mediation', label: 'Mediation — platform helps us settle' },
-  { value: 'heard', label: 'I just want to be heard' },
+  // { value: 'heard', label: 'I just want to be heard' },
 ];
 
 export const DISPUTE_STEPS = [

@@ -215,11 +215,11 @@ export default function AdminTransactionsPage() {
                   </p>
                 </td>
                 <td className="px-4 py-3.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 whitespace-nowrap">
                     <StatusBadge status={tx.status} />
                     {tx.hasOpenDispute && (
-                      <span title="Open dispute" className="inline-flex">
-                        <AlertTriangle size={18} className="text-error" />
+                      <span title="Open dispute" className="inline-flex shrink-0 cursor-pointer">
+                        <AlertTriangle size={14} className="text-error" />
                       </span>
                     )}
                   </div>
