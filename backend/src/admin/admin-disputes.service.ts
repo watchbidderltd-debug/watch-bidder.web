@@ -410,7 +410,7 @@ export class AdminDisputesService {
       : 'Transaction marked complete by admin.';
     await this.db.execute(
       sql`INSERT INTO transaction_events (transaction_id, event, actor, description)
-          VALUES (${txId}, 'completed', 'system', ${description})`,
+          VALUES (${txId}, 'transaction_complete', 'system', ${description})`,
     );
 
     await this.notifyBoth(

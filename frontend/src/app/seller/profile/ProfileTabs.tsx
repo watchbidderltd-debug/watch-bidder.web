@@ -8,7 +8,7 @@ import { signOut } from "@/lib/auth-client";
 import EditProfileModal from "./EditProfileModal";
 import api from "@/lib/api";
 import ChangePasswordModal from "./ChangePasswordModal";
-import DeleteAccountModal from "./DeleteAccountModal";
+import DeleteAccountModal, { deleteAccountErrorMessage } from "./DeleteAccountModal";
 
 interface User {
   name: string;
@@ -162,7 +162,11 @@ function DeleteTab() {
   const [modalOpen, setModalOpen] = useState(false);
 
   const handleDelete = async () => {
-    await api.delete('/users/me');
+    try {
+      await api.delete('/users/me');
+    } catch (e) {
+      throw new Error(deleteAccountErrorMessage(e));
+    }
     await signOut();
     router.push("/signin");
   };

@@ -69,7 +69,7 @@ function eventLabel(event: string) {
   return map[event] ?? event;
 }
 
-const TERMINAL_STATUSES = new Set(['cancelled', 'completed']);
+const TERMINAL_STATUSES = new Set(['cancelled', 'complete']);
 
 export default function AdminTransactionDetailPage() {
   const { id } = useParams<{ id: string }>();

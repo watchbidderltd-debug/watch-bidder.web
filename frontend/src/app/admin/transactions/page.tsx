@@ -34,7 +34,7 @@ interface PaginatedResponse {
 const TABS = [
   { label: 'All',       status: 'all' },
   { label: 'Active',    status: 'active' },
-  { label: 'Completed', status: 'completed' },
+  { label: 'Completed', status: 'complete' },
   { label: 'Cancelled', status: 'cancelled' },
   { label: 'Frozen',    status: 'frozen' },
 ];

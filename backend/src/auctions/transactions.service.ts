@@ -332,7 +332,7 @@ export class TransactionsService {
     if (!tx) return null;
     if (tx.sellerId !== userId && tx.dealerId !== userId) return null;
 
-    if (tx.status === 'cancelled' || tx.status === 'completed') {
+    if (tx.status === 'cancelled' || tx.status === 'complete') {
       throw new BadRequestException('Transaction is already finalised');
     }
 

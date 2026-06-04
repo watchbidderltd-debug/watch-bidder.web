@@ -144,7 +144,7 @@ export class AdminSuspensionService {
           FROM auctions a
           WHERE t.auction_id = a.id
             AND (t.seller_id = ${userId} OR t.dealer_id = ${userId})
-            AND t.status NOT IN ('completed', 'cancelled', 'frozen')
+            AND t.status NOT IN ('complete', 'cancelled', 'frozen')
           RETURNING t.id, t.seller_id, t.dealer_id, a.audience, a.brand, a.model`,
     );
     for (const row of frozen.rows) {

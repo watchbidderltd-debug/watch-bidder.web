@@ -193,6 +193,23 @@ export class StripeService {
     };
   }
 
+  // Cancels the dealer's Stripe subscription so billing stops. Throws on
+  // failure so account deletion does not finalise while billing stays live.
+  async cancelSubscription(userId: string): Promise<void> {
+    const [user] = await this.db
+      .select({ stripeSubscriptionId: userTable.stripeSubscriptionId })
+      .from(userTable)
+      .where(eq(userTable.id, userId))
+      .limit(1);
+
+    const subscriptionId = user?.stripeSubscriptionId;
+    if (!subscriptionId) {
+      return;
+    }
+
+    await this.stripe.subscriptions.cancel(subscriptionId);
+  }
+
   async handleWebhookEvent(rawBody: Buffer, signature: string): Promise<void> {
     const webhookSecret = this.config.get<string>('STRIPE_WEBHOOK_SECRET');
     if (!webhookSecret) {

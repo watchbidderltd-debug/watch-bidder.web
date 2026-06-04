@@ -8,6 +8,25 @@ interface Props {
   onClose: () => void;
 }
 
+// Maps a failed DELETE /users/me into a user-facing message. A 409 means the
+// account is blocked from deletion by active deals; anything else is generic.
+export function deleteAccountErrorMessage(err: unknown): string {
+  const response = (err as { response?: { status?: number; data?: { reasons?: string[]; message?: string } } })?.response;
+  if (response?.status === 409) {
+    const reasons = response.data?.reasons ?? [];
+    const hasTx = reasons.includes("active_transaction");
+    const hasAuction = reasons.includes("active_auction");
+    if (hasTx && hasAuction)
+      return "You have an active transaction and an active auction. Complete or cancel them before deleting your account.";
+    if (hasTx)
+      return "You have an active transaction. Complete or cancel it before deleting your account.";
+    if (hasAuction)
+      return "You have an active auction. Close it before deleting your account.";
+    return response.data?.message ?? "Could not delete account. Please try again.";
+  }
+  return "Could not delete account. Please try again.";
+}
+
 export default function DeleteAccountModal({ onConfirm, onClose }: Props) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
@@ -17,8 +36,8 @@ export default function DeleteAccountModal({ onConfirm, onClose }: Props) {
     setError("");
     try {
       await onConfirm();
-    } catch {
-      setError("Could not delete account. Please try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete account. Please try again.");
       setDeleting(false);
     }
   };

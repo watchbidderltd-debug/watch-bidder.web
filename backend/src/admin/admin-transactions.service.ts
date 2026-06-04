@@ -87,7 +87,7 @@ export class AdminTransactionsService {
 
     const statusFilter =
       status === 'active'
-        ? sql`AND t.status NOT IN ('completed', 'cancelled', 'frozen')`
+        ? sql`AND t.status NOT IN ('complete', 'cancelled', 'frozen')`
         : status && status !== 'all'
           ? sql`AND t.status = ${status}`
           : sql``;
@@ -238,7 +238,7 @@ export class AdminTransactionsService {
     if (tx.status === 'cancelled') {
       throw new BadRequestException('Transaction is already cancelled');
     }
-    if (tx.status === 'completed') {
+    if (tx.status === 'complete') {
       throw new BadRequestException('Cannot cancel a completed transaction');
     }
 

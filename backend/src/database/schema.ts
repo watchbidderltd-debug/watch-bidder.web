@@ -40,6 +40,8 @@ export const userTable = pgTable('user', {
   // Suspension — non-null means dealer is suspended; deadline set at suspension time
   suspendedAt: timestamp('suspended_at'),
   suspensionDeadlineAt: timestamp('suspension_deadline_at'),
+  // Account deletion — non-null means the account was deleted and anonymised
+  deletedAt: timestamp('deleted_at'),
 });
 
 export const dealerApplicationsTable = pgTable('dealer_applications', {
