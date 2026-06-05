@@ -218,7 +218,9 @@ export const transactionsTable = pgTable('transactions', {
   frozenFromStatus: text('frozen_from_status'),
   cancellationReason: text('cancellation_reason'), // e.g. "counterparty_suspended"
   verificationTimerPausedAt: timestamp('verification_timer_paused_at'),
-  verificationTimerPausedMs: integer('verification_timer_paused_ms').notNull().default(0),
+  verificationTimerPausedMs: integer('verification_timer_paused_ms')
+    .notNull()
+    .default(0),
   verifiedAt: timestamp('verified_at'),
   completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
@@ -301,7 +303,10 @@ export const messagesTable = pgTable(
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   (t) => [
-    index('messages_conversation_created_idx').on(t.conversationId, t.createdAt),
+    index('messages_conversation_created_idx').on(
+      t.conversationId,
+      t.createdAt,
+    ),
     index('messages_receiver_read_idx').on(t.receiverId, t.read),
     index('messages_sender_idx').on(t.senderId),
   ],
@@ -381,17 +386,25 @@ export const listingFeesTable = pgTable('listing_fees', {
   paidAt: timestamp('paid_at').notNull().defaultNow(),
 });
 
-export const notificationsTable = pgTable('notifications', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => userTable.id, { onDelete: 'cascade' }),
-  type: text('type').notNull(),
-  message: text('message').notNull(),
-  metadata: jsonb('metadata').$type<Record<string, unknown>>(),
-  read: boolean('read').notNull().default(false),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-});
+export const notificationsTable = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    message: text('message').notNull(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    read: boolean('read').notNull().default(false),
+    // Optional idempotency fingerprint, e.g. `promo:{promoId}:{userId}`.
+    // Unique so a retry or a second backend cannot insert the same one twice.
+    // NULL = no dedup needed (Postgres treats NULLs as distinct).
+    dedupeKey: text('dedupe_key'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [unique('notifications_dedupe_key_uniq').on(t.dedupeKey)],
+);
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {
   postcode: varchar('postcode', { length: 8 }).primaryKey(), // "SW1A1AA"

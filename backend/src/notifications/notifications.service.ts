@@ -17,13 +17,20 @@ export class NotificationsService {
     type: string,
     message: string,
     metadata: Record<string, unknown>,
+    dedupeKey?: string,
   ): Promise<void> {
-    await this.db.insert(notificationsTable).values({
-      userId,
-      type,
-      message,
-      metadata,
-    });
+    // When a dedupeKey is given, the unique constraint makes the insert a no-op
+    // if this notification was already delivered — a retry or a second backend
+    // sharing the DB cannot create a duplicate. Skip the live push too in that
+    // case. Without a key (NULL), every insert goes through as before.
+    const inserted = await this.db
+      .insert(notificationsTable)
+      .values({ userId, type, message, metadata, dedupeKey })
+      .onConflictDoNothing({ target: notificationsTable.dedupeKey })
+      .returning({ id: notificationsTable.id });
+
+    if (inserted.length === 0) return;
+
     const count = await this.unreadCount(userId);
     this.gateway.emitNotificationCount(userId, count);
   }

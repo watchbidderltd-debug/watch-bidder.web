@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { and, eq, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 import * as nodemailer from 'nodemailer';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
@@ -233,27 +233,47 @@ export class PromotionsService {
   async checkAndSendNotifications(): Promise<void> {
     const now = new Date();
 
-    // Find promos that have started but haven't sent notifications yet
-    const promos = await this.db
+    // Pass 1 — in-app: deliver to any eligible dealer who hasn't received this
+    // promo yet, for every promo that's currently live. The per-dealer
+    // dedupeKey makes each (promo, dealer) at most once, so this can run every
+    // minute safely: dealers whose send failed last time get filled on the next
+    // pass, and a second backend sharing the DB can't double-send.
+    const live = await this.db
       .select()
       .from(listingFeePromotionsTable)
       .where(
         and(
           lte(listingFeePromotionsTable.windowStart, now),
-          isNull(listingFeePromotionsTable.notificationSentAt),
+          gt(listingFeePromotionsTable.windowEnd, now),
         ),
       );
 
-    for (const promo of promos) {
+    for (const promo of live) {
+      await this.deliverInAppNotifications(promo);
+    }
+
+    // Pass 2 — email: one blast per promo. Emails aren't dedupe-keyed (the key
+    // only guards the notifications table, not the mail server), so guard them
+    // with an atomic claim — flipping notificationSentAt inside the UPDATE ...
+    // RETURNING takes a row lock, so only the first run / one backend sends.
+    const claimed = await this.db
+      .update(listingFeePromotionsTable)
+      .set({ notificationSentAt: now, updatedAt: now })
+      .where(
+        and(
+          lte(listingFeePromotionsTable.windowStart, now),
+          isNull(listingFeePromotionsTable.notificationSentAt),
+        ),
+      )
+      .returning();
+
+    for (const promo of claimed) {
+      if (!promo.emailEnabled) continue;
       try {
-        await this.sendPromoNotifications(promo);
-        await this.db
-          .update(listingFeePromotionsTable)
-          .set({ notificationSentAt: now, updatedAt: now })
-          .where(eq(listingFeePromotionsTable.id, promo.id));
+        await this.sendPromoEmails(promo);
       } catch (err) {
         console.error(
-          '[PromotionsService] Failed to send notifications for promo',
+          '[PromotionsService] Failed to send promo emails',
           promo.id,
           err,
         );
@@ -261,7 +281,53 @@ export class PromotionsService {
     }
   }
 
-  private async sendPromoNotifications(
+  // In-app notification + WebSocket push for every eligible dealer that hasn't
+  // already received this promo. The NOT EXISTS anti-join on the dedupeKey
+  // keeps repeated passes cheap and self-healing; createAndEmit's ON CONFLICT
+  // is the real guard against doubles (across retries and backends).
+  private async deliverInAppNotifications(
+    promo: typeof listingFeePromotionsTable.$inferSelect,
+  ): Promise<void> {
+    const keyPrefix = `promo:${promo.id}:`;
+
+    const dealers = await this.db.execute(
+      sql`SELECT u.id
+          FROM "user" u
+          WHERE u.role = 'dealer'
+            AND (u.subscription_status = 'active' OR u.free_access_enabled = true)
+            AND NOT EXISTS (
+              SELECT 1 FROM notifications n
+              WHERE n.dedupe_key = ${keyPrefix} || u.id
+            )`,
+    );
+
+    const rows = dealers.rows as { id: string }[];
+
+    for (const dealer of rows) {
+      try {
+        await this.notifications.createAndEmit(
+          dealer.id,
+          'promo_discount',
+          promo.notificationMessage,
+          {
+            promoId: promo.id,
+            promoName: promo.name,
+            discountPercent: promo.discountPercent,
+          },
+          `${keyPrefix}${dealer.id}`,
+        );
+      } catch (err) {
+        console.error(
+          '[PromotionsService] in-app notify failed',
+          promo.id,
+          dealer.id,
+          err,
+        );
+      }
+    }
+  }
+
+  private async sendPromoEmails(
     promo: typeof listingFeePromotionsTable.$inferSelect,
   ): Promise<void> {
     // All active dealers: subscribed or free-access
@@ -278,29 +344,18 @@ export class PromotionsService {
       name: string;
     }[];
 
-    // In-app notification + WebSocket push per dealer
+    const discountLabel =
+      promo.discountPercent === 100
+        ? 'free listing'
+        : `${promo.discountPercent}% off listing fee`;
+
     for (const dealer of rows) {
-      await this.notifications.createAndEmit(dealer.id, 'promo_discount', promo.notificationMessage, {
-        promoId: promo.id,
-        promoName: promo.name,
-        discountPercent: promo.discountPercent,
-      });
-    }
-
-    // Email (if enabled)
-    if (promo.emailEnabled) {
-      const discountLabel =
-        promo.discountPercent === 100
-          ? 'free listing'
-          : `${promo.discountPercent}% off listing fee`;
-
-      for (const dealer of rows) {
-        try {
-          await this.transporter.sendMail({
-            from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
-            to: dealer.email,
-            subject: `Luvore promo: ${promo.name}`,
-            html: `<!DOCTYPE html>
+      try {
+        await this.transporter.sendMail({
+          from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
+          to: dealer.email,
+          subject: `Luvore promo: ${promo.name}`,
+          html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
@@ -345,16 +400,14 @@ export class PromotionsService {
   </table>
 </body>
 </html>`,
-          });
-        } catch (err) {
-          console.error(
-            '[PromotionsService] Email failed for dealer',
-            dealer.id,
-            err,
-          );
-        }
+        });
+      } catch (err) {
+        console.error(
+          '[PromotionsService] Email failed for dealer',
+          dealer.id,
+          err,
+        );
       }
     }
   }
-
 }

@@ -80,7 +80,7 @@ export function validateStatusTransition(
   }
 }
 
-export function buildUpdateEmitters(
+ export function buildUpdateEmitters(
   db: DrizzleDB,
   tx: {
     fulfilmentMethod: string | null;
