@@ -1,6 +1,16 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DrizzleDB } from '../database/database.module';
+import type { NotificationsService } from '../notifications/notifications.service';
 import { emitTransactionEvent } from './auction-utils';
+import { txLink } from './notification-helpers';
+
+export type NotificationContext = {
+  sellerId: string;
+  dealerId: string;
+  audience: string;
+  brand: string;
+  model: string;
+};
 
 export function validateStatusTransition(
   actor: 'seller' | 'dealer',
@@ -80,9 +90,10 @@ export function validateStatusTransition(
   }
 }
 
- export function buildUpdateEmitters(
+export function buildUpdateEmitters(
   db: DrizzleDB,
   tx: {
+    status: string;
     fulfilmentMethod: string | null;
     paymentStatus: string | null;
     trackingCarrier: string | null;
@@ -95,13 +106,43 @@ export function validateStatusTransition(
   transactionId: string,
   actor: 'seller' | 'dealer',
   isCompletion: boolean,
+  notifications: NotificationsService,
+  ctx: NotificationContext,
 ): Array<() => Promise<void>> {
   const emitters: Array<() => Promise<void>> = [];
 
+  const watch = `${ctx.brand} ${ctx.model}`;
+  // Push a lifecycle notification for the recipient. Link resolves to the
+  // recipient's own role route; dedupeKey makes it safe under retries.
+  const notify = (
+    recipientId: string,
+    type: string,
+    message: string,
+    dedupeKey?: string,
+  ) =>
+    emitters.push(() =>
+      notifications.createAndEmit(
+        recipientId,
+        type,
+        message,
+        {
+          transactionId,
+          link: txLink(
+            {
+              id: transactionId,
+              sellerId: ctx.sellerId,
+              audience: ctx.audience,
+            },
+            recipientId,
+          ),
+        },
+        dedupeKey,
+      ),
+    );
+
   const newFulfilment = data.fulfilmentMethod as string | undefined;
   if (!tx.fulfilmentMethod && newFulfilment) {
-    const method =
-      newFulfilment === 'ship' ? 'Ship by Post' : 'Meet in Person';
+    const method = newFulfilment === 'ship' ? 'Ship by Post' : 'Meet in Person';
     emitters.push(() =>
       emitTransactionEvent(
         db,
@@ -110,6 +151,13 @@ export function validateStatusTransition(
         'fulfilment_selected',
         `Seller selected fulfilment: ${method}`,
       ),
+    );
+    const label = newFulfilment === 'ship' ? 'ship' : 'meetup';
+    notify(
+      ctx.dealerId,
+      'fulfilment_selected',
+      `The seller chose ${label} for ${watch}.`,
+      `fulfilment_selected:${transactionId}`,
     );
   }
 
@@ -124,6 +172,12 @@ export function validateStatusTransition(
         'Dealer marked payment as sent',
       ),
     );
+    notify(
+      ctx.sellerId,
+      'payment_sent',
+      'The dealer marked payment as sent.',
+      `payment_sent:${transactionId}`,
+    );
   }
   if (tx.paymentStatus !== 'received' && newPaymentStatus === 'received') {
     emitters.push(() =>
@@ -134,6 +188,12 @@ export function validateStatusTransition(
         'payment_confirmed',
         'Seller confirmed payment received',
       ),
+    );
+    notify(
+      ctx.dealerId,
+      'payment_received',
+      'The seller confirmed payment received.',
+      `payment_received:${transactionId}`,
     );
   }
 
@@ -149,6 +209,13 @@ export function validateStatusTransition(
           'tracking_submitted',
           `Seller submitted tracking: ${newCarrier} ${newTrackingNum ?? ''}`,
         ),
+      );
+      notify(
+        ctx.dealerId,
+        'shipment_shipped',
+        `Your watch has shipped — ${newCarrier} ${newTrackingNum ?? ''}`.trim() +
+          '.',
+        `shipment_shipped:${transactionId}`,
       );
     } else {
       emitters.push(() =>
@@ -172,6 +239,22 @@ export function validateStatusTransition(
         'delivery_confirmed',
         'Dealer confirmed delivery received',
       ),
+    );
+    notify(
+      ctx.sellerId,
+      'shipment_delivered',
+      'The dealer confirmed the watch was delivered.',
+      `shipment_delivered:${transactionId}`,
+    );
+  }
+
+  // Verification window opens (ship path: dealer moves delivery -> verification).
+  if (data.status === 'verification' && tx.status !== 'verification') {
+    notify(
+      ctx.sellerId,
+      'verification_started',
+      "The dealer is verifying your watch. You'll be updated within 48 hours.",
+      `verification_started:${transactionId}`,
     );
   }
 
@@ -202,6 +285,12 @@ export function validateStatusTransition(
         `Seller proposed meetup at ${newProposal.location} — ${newProposal.dateTime}`,
       ),
     );
+    notify(
+      ctx.dealerId,
+      'meetup_proposed',
+      `The seller proposed a meetup: ${newProposal.location}, ${newProposal.dateTime}.`,
+      `meetup_proposed:${transactionId}:${newProposal.dateTime}`,
+    );
   }
   if (newProposal?.status === 'accepted' && !tx.meetupDetails) {
     const actorLabel = actor === 'dealer' ? 'Dealer' : 'Seller';
@@ -214,9 +303,18 @@ export function validateStatusTransition(
         `${actorLabel} accepted meetup`,
       ),
     );
+    notify(
+      ctx.sellerId,
+      'meetup_accepted',
+      'The dealer accepted the meetup.',
+      `meetup_accepted:${transactionId}:${newProposal.dateTime}`,
+    );
   }
 
-  const currentProposal = tx.meetupProposal as { status?: string } | null;
+  const currentProposal = tx.meetupProposal as {
+    status?: string;
+    dateTime?: string;
+  } | null;
 
   if (
     newProposal?.status === 'declined' &&
@@ -232,6 +330,12 @@ export function validateStatusTransition(
         `${actorLabel} declined meetup`,
       ),
     );
+    notify(
+      ctx.sellerId,
+      'meetup_declined',
+      'The dealer declined the meetup — propose a new time.',
+      `meetup_declined:${transactionId}:${newProposal.dateTime}`,
+    );
   }
 
   if (data.meetupProposal === null && currentProposal?.status === 'pending') {
@@ -245,6 +349,12 @@ export function validateStatusTransition(
         `${actorLabel} declined meetup`,
       ),
     );
+    notify(
+      ctx.sellerId,
+      'meetup_declined',
+      'The dealer declined the meetup — propose a new time.',
+      `meetup_declined:${transactionId}:${currentProposal.dateTime}`,
+    );
   }
 
   if (isCompletion) {
@@ -256,6 +366,18 @@ export function validateStatusTransition(
         'transaction_complete',
         'Transaction complete',
       ),
+    );
+    notify(
+      ctx.sellerId,
+      'transaction_completed',
+      `Your transaction for ${watch} is complete.`,
+      `transaction_completed:${transactionId}:seller`,
+    );
+    notify(
+      ctx.dealerId,
+      'transaction_completed',
+      `Your transaction for ${watch} is complete.`,
+      `transaction_completed:${transactionId}:dealer`,
     );
   }
 

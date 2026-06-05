@@ -12,6 +12,8 @@ import {
   Tag,
 } from "lucide-react";
 import api from "@/lib/api";
+import { categoryIcon, typeToCategory } from "@/lib/notifications";
+import { useSocket } from "@/context/SocketContext";
 
 interface Notification {
   id: string;
@@ -22,24 +24,12 @@ interface Notification {
   createdAt: string;
 }
 
-const ICON_MAP: Record<string, { icon: React.ElementType; color: string }> = {
-  promo_discount:     { icon: Tag,        color: "text-violet-600" },
-  auction_frozen:     { icon: Gavel,      color: "text-warning" },
-  bid_frozen:         { icon: Gavel,      color: "text-warning" },
-  transaction_frozen: { icon: CreditCard, color: "text-warning" },
-  system:             { icon: Settings,   color: "text-neutral-5" },
-};
-
-function getIcon(type: string) {
-  return ICON_MAP[type] ?? { icon: Inbox, color: "text-neutral-5" };
-}
-
 const FILTERS = [
-  { key: "all",                label: "All",          icon: Inbox },
-  { key: "promo_discount",     label: "Promotions",   icon: Tag },
-  { key: "auction_frozen",     label: "Auctions",     icon: Gavel },
-  { key: "transaction_frozen", label: "Transactions", icon: CreditCard },
-  { key: "system",             label: "System",       icon: Settings },
+  { key: "all",          label: "All",          icon: Inbox },
+  { key: "promotions",   label: "Promotions",   icon: Tag },
+  { key: "auctions",     label: "Auctions",     icon: Gavel },
+  { key: "transactions", label: "Transactions", icon: CreditCard },
+  { key: "system",       label: "System",       icon: Settings },
 ];
 
 const TABS = ["All", "Unread", "Read"] as const;
@@ -60,18 +50,31 @@ export default function DealerNotificationsPage() {
   const [markingAll, setMarkingAll] = useState(false);
   const [activeFilter, setActiveFilter] = useState("all");
   const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>("All");
+  const { socket } = useSocket();
 
-  const fetchNotifications = async () => {
-    setLoading(true);
+  const fetchNotifications = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const { data } = await api.get<Notification[]>("/notifications");
       setNotifications(data);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => { void fetchNotifications(); }, []);
+
+  // Live-refresh when a notification arrives (or is read). The socket event
+  // only carries a count, so refetch the list silently to pick up new rows.
+  useEffect(() => {
+    if (!socket) return;
+    const refetch = () => void fetchNotifications(true);
+    socket.on("notification.count", refetch);
+    return () => {
+      socket.off("notification.count", refetch);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socket]);
 
   const markRead = async (id: string) => {
     await api.patch(`/notifications/${id}/read`);
@@ -95,19 +98,13 @@ export default function DealerNotificationsPage() {
   const unreadByFilter: Record<string, number> = { all: unreadCount };
   for (const n of notifications) {
     if (n.read) continue;
-    const key = (n.type === "auction_frozen" || n.type === "bid_frozen")
-      ? "auction_frozen"
-      : n.type;
-    unreadByFilter[key] = (unreadByFilter[key] ?? 0) + 1;
+    const cat = typeToCategory(n.type);
+    unreadByFilter[cat] = (unreadByFilter[cat] ?? 0) + 1;
   }
 
   let filtered = notifications;
   if (activeFilter !== "all") {
-    filtered = filtered.filter((n) =>
-      activeFilter === "auction_frozen"
-        ? n.type === "auction_frozen" || n.type === "bid_frozen"
-        : n.type === activeFilter,
-    );
+    filtered = filtered.filter((n) => typeToCategory(n.type) === activeFilter);
   }
   if (activeTab === "Unread") filtered = filtered.filter((n) => !n.read);
   if (activeTab === "Read")   filtered = filtered.filter((n) => n.read);
@@ -204,7 +201,9 @@ export default function DealerNotificationsPage() {
         ) : (
           <div className="flex flex-col gap-3">
             {filtered.map((n) => {
-              const { icon: Icon, color } = getIcon(n.type);
+              const { icon: Icon, color } = categoryIcon(
+                typeToCategory(n.type),
+              );
               const isUnread = !n.read;
               const link = n.metadata?.link as string | undefined;
               const discountPct = n.type === "promo_discount"

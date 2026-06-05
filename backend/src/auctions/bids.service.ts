@@ -5,6 +5,7 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { StripeService } from '../stripe/stripe.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   auctionsTable,
   bidsTable,
@@ -12,6 +13,11 @@ import {
   userTable,
 } from '../database/schema';
 import { calcNet, emitTransactionEvent } from './auction-utils';
+import {
+  auctionOwnerLink,
+  dealerBidsLink,
+  formatGbp,
+} from './notification-helpers';
 
 @Injectable()
 export class BidsService {
@@ -19,6 +25,7 @@ export class BidsService {
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private stripe: StripeService,
     private settings: PlatformSettingsService,
+    private notifications: NotificationsService,
   ) {}
 
   async getBids(auctionId: string, sellerId: string) {
@@ -130,6 +137,8 @@ export class BidsService {
         status: auctionsTable.status,
         sellerId: auctionsTable.sellerId,
         audience: auctionsTable.audience,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
       })
       .from(auctionsTable)
       .where(eq(auctionsTable.id, auctionId))
@@ -171,6 +180,19 @@ export class BidsService {
       }
     }
 
+    // Capture the dealer's prior active bid (if any) so we can word the
+    // notification as a change rather than a new bid.
+    const [prior] = await this.db
+      .select({ amount: bidsTable.amount, status: bidsTable.status })
+      .from(bidsTable)
+      .where(
+        and(
+          eq(bidsTable.auctionId, auctionId),
+          eq(bidsTable.dealerId, dealerId),
+        ),
+      )
+      .limit(1);
+
     // Upsert: one bid per dealer per auction
     const [bid] = await this.db
       .insert(bidsTable)
@@ -181,6 +203,37 @@ export class BidsService {
       })
       .returning({ id: bidsTable.id, amount: bidsTable.amount });
 
+    // Notify the auction owner. Bids can be raised, so each place fires anew
+    // (no dedupe key). Self-bidding is already blocked above. Amount shown is
+    // seller-facing: gross on dealer-to-dealer (no fee), net of the dealer fee
+    // on public auctions — matching getBids().
+    try {
+      const dealerFeeRate = await this.settings.getNumber(
+        'dealer_fee_rate',
+        0.02,
+      );
+      const display = (gross: number) =>
+        auction.audience === 'dealers'
+          ? gross
+          : calcNet(gross, dealerFeeRate);
+
+      const isRaise = prior?.status === 'active' && prior.amount !== bid.amount;
+      // No-op re-submit of the same active amount: nothing worth notifying.
+      if (!(prior?.status === 'active' && prior.amount === bid.amount)) {
+        const message = isRaise
+          ? `Bid on your ${auction.brand} ${auction.model} changed from ${formatGbp(display(prior.amount))} to ${formatGbp(display(bid.amount))}.`
+          : `New bid of ${formatGbp(display(bid.amount))} on your ${auction.brand} ${auction.model}.`;
+        await this.notifications.createAndEmit(
+          auction.sellerId,
+          'bid_received',
+          message,
+          { auctionId, bidId: bid.id, link: auctionOwnerLink(auction) },
+        );
+      }
+    } catch (err) {
+      console.error('[BidsService] bid_received notify failed:', err);
+    }
+
     return bid;
   }
 
@@ -190,6 +243,8 @@ export class BidsService {
         id: auctionsTable.id,
         status: auctionsTable.status,
         audience: auctionsTable.audience,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
       })
       .from(auctionsTable)
       .where(
@@ -239,11 +294,12 @@ export class BidsService {
 
     if (!accepted) return null;
 
-    // Decline all other bids
-    await this.db
+    // Decline all other bids (capture the losers for notifications)
+    const losers = await this.db
       .update(bidsTable)
       .set({ status: 'declined' })
-      .where(and(eq(bidsTable.auctionId, auctionId), ne(bidsTable.id, bidId)));
+      .where(and(eq(bidsTable.auctionId, auctionId), ne(bidsTable.id, bidId)))
+      .returning({ dealerId: bidsTable.dealerId });
 
     // Close auction
     await this.db
@@ -270,6 +326,33 @@ export class BidsService {
       'deal_agreed',
       'Deal agreed between both parties',
     );
+
+    // Notify the winning dealer and every other bidder. Dedupe keys make these
+    // safe if the accept path is ever retried.
+    try {
+      await this.notifications.createAndEmit(
+        accepted.dealerId,
+        'bid_accepted',
+        `Your bid on ${auction.brand} ${auction.model} was accepted. The transaction is open.`,
+        { transactionId, link: `/dealer/transactions/${transactionId}` },
+        `bid_accepted:${transactionId}`,
+      );
+
+      const lostDealerIds = new Set(
+        losers.map((l) => l.dealerId).filter((id) => id !== accepted.dealerId),
+      );
+      for (const dealerId of lostDealerIds) {
+        await this.notifications.createAndEmit(
+          dealerId,
+          'bid_lost',
+          `The auction for ${auction.brand} ${auction.model} closed — your bid wasn't selected.`,
+          { auctionId, link: dealerBidsLink() },
+          `bid_lost:${auctionId}:${dealerId}`,
+        );
+      }
+    } catch (err) {
+      console.error('[BidsService] bid accept/lost notify failed:', err);
+    }
 
     return { transactionId };
   }

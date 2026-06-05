@@ -4,8 +4,10 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { auctionsTable, transactionsTable } from '../database/schema';
 import { calcNet, emitTransactionEvent } from './auction-utils';
+import { formatGbp, txLink } from './notification-helpers';
 
 @Injectable()
 export class RevisedPriceService {
@@ -13,6 +15,7 @@ export class RevisedPriceService {
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private s3: S3Service,
     private settings: PlatformSettingsService,
+    private notifications: NotificationsService,
   ) {}
 
   async proposeRevisedPrice(
@@ -88,13 +91,35 @@ export class RevisedPriceService {
       'dealer_fee_rate',
       0.02,
     );
+    const proposedDisplay =
+      tx.audience === 'dealers'
+        ? payload.amount
+        : calcNet(payload.amount, dealerFeeRate);
     await emitTransactionEvent(
       this.db,
       transactionId,
       'dealer',
       'revised_price_proposed',
-      `Dealer proposed revised price: £${tx.audience === 'dealers' ? payload.amount : calcNet(payload.amount, dealerFeeRate)} — ${payload.reason.trim()}`,
+      `Dealer proposed revised price: £${proposedDisplay} — ${payload.reason.trim()}`,
     );
+
+    try {
+      await this.notifications.createAndEmit(
+        tx.sellerId,
+        'revised_price_proposed',
+        `The dealer proposed a revised price of ${formatGbp(proposedDisplay)}.`,
+        {
+          transactionId,
+          link: txLink(
+            { id: transactionId, sellerId: tx.sellerId, audience: tx.audience },
+            tx.sellerId,
+          ),
+        },
+        `revised_price_proposed:${transactionId}:${proposal.proposedAt}`,
+      );
+    } catch (err) {
+      console.error('[RevisedPriceService] proposed notify failed:', err);
+    }
 
     return updated;
   }
@@ -163,6 +188,7 @@ export class RevisedPriceService {
     const [tx] = await this.db
       .select({
         sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
         status: transactionsTable.status,
 
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
@@ -225,13 +251,34 @@ export class RevisedPriceService {
       'dealer_fee_rate',
       0.02,
     );
+    const acceptedDisplay =
+      tx.audience === 'dealers'
+        ? revisedAmount
+        : calcNet(revisedAmount, dealerFeeRate);
     await emitTransactionEvent(
       this.db,
       transactionId,
       'seller',
       'revised_price_accepted',
-      `Seller accepted revised price: £${tx.audience === 'dealers' ? revisedAmount : calcNet(revisedAmount, dealerFeeRate)}`,
+      `Seller accepted revised price: £${acceptedDisplay}`,
     );
+
+    try {
+      // Notify the dealer with their own figure — the gross they proposed —
+      // not the fee-deducted net the seller sees.
+      await this.notifications.createAndEmit(
+        tx.dealerId,
+        'revised_price_accepted',
+        `The seller accepted your revised price of ${formatGbp(revisedAmount)}.`,
+        {
+          transactionId,
+          link: `/dealer/transactions/${transactionId}`,
+        },
+        `revised_price_accepted:${transactionId}`,
+      );
+    } catch (err) {
+      console.error('[RevisedPriceService] accepted notify failed:', err);
+    }
 
     return updated;
   }
@@ -240,6 +287,7 @@ export class RevisedPriceService {
     const [tx] = await this.db
       .select({
         sellerId: transactionsTable.sellerId,
+        dealerId: transactionsTable.dealerId,
         status: transactionsTable.status,
 
         revisedPriceProposal: transactionsTable.revisedPriceProposal,
@@ -294,6 +342,24 @@ export class RevisedPriceService {
       'revised_price_rejected',
       'Seller rejected revised price proposal',
     );
+
+    try {
+      const rejectedAt = (
+        tx.revisedPriceProposal as { proposedAt?: string } | null
+      )?.proposedAt;
+      await this.notifications.createAndEmit(
+        tx.dealerId,
+        'revised_price_rejected',
+        'The seller rejected the revised price. You can propose again or proceed.',
+        {
+          transactionId,
+          link: `/dealer/transactions/${transactionId}`,
+        },
+        `revised_price_rejected:${transactionId}:${rejectedAt}`,
+      );
+    } catch (err) {
+      console.error('[RevisedPriceService] rejected notify failed:', err);
+    }
 
     return updated;
   }

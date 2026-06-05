@@ -6,6 +6,7 @@ import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import { FeeService } from '../stripe/fee.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   auctionsTable,
   disputesTable,
@@ -40,6 +41,7 @@ export class TransactionsService {
     private s3: S3Service,
     private fee: FeeService,
     private settings: PlatformSettingsService,
+    private notifications: NotificationsService,
   ) {}
 
   async getTransaction(transactionId: string, userId: string) {
@@ -209,66 +211,8 @@ export class TransactionsService {
       }
     }
 
-    // Lazy auto-accept: verification window expired with no action
-    const autoAcceptHours = await this.settings.getNumber(
-      'verification_auto_accept_hours',
-      48,
-    );
-    if (
-      row &&
-      row.status === 'verification' &&
-      row.deliveredAt &&
-      !row.disputeRaisedAt &&
-      !row.revisedPriceProposal &&
-      !row.verifiedAt &&
-      (() => {
-        const activePausedMs = row.verificationTimerPausedAt
-          ? Date.now() -
-            new Date(String(row.verificationTimerPausedAt)).getTime()
-          : 0;
-        const totalPausedMs =
-          (Number(row.verificationTimerPausedMs) || 0) + activePausedMs;
-        return (
-          new Date(row.deliveredAt).getTime() +
-            totalPausedMs +
-            autoAcceptHours * 60 * 60 * 1000 <
-          Date.now()
-        );
-      })()
-    ) {
-      const now = new Date();
-      await this.db
-        .update(transactionsTable)
-        .set({
-          status: 'payment',
-          verifiedAt: now,
-          autoAcceptedAt: now,
-          updatedAt: now,
-        })
-        .where(eq(transactionsTable.id, transactionId));
-      try {
-        await emitTransactionEvent(
-          this.db,
-          transactionId,
-          'system',
-          'auto_accepted',
-          `Verification auto-accepted after ${autoAcceptHours}h — proceeding to payment`,
-        );
-      } catch (err) {
-        console.error(
-          '[TransactionsService] auto-accept event emit failed:',
-          err,
-        );
-      }
-      return {
-        ...row,
-        status: 'payment',
-        verifiedAt: now,
-        autoAcceptedAt: now,
-        ...(disputeFields ?? {}),
-      };
-    }
-
+    // Verification auto-accept on timer expiry is handled by AuctionSweepService
+    // (runs every minute), so reads no longer mutate state here.
     if (!row) return null;
     return {
       ...row,
@@ -324,8 +268,15 @@ export class TransactionsService {
         completedAt: transactionsTable.completedAt,
         meetupProposal: transactionsTable.meetupProposal,
         meetupDetails: transactionsTable.meetupDetails,
+        audience: auctionsTable.audience,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
       })
       .from(transactionsTable)
+      .innerJoin(
+        auctionsTable,
+        eq(auctionsTable.id, transactionsTable.auctionId),
+      )
       .where(eq(transactionsTable.id, transactionId))
       .limit(1);
 
@@ -412,6 +363,14 @@ export class TransactionsService {
       transactionId,
       actor,
       isCompletion,
+      this.notifications,
+      {
+        sellerId: tx.sellerId,
+        dealerId: tx.dealerId,
+        audience: tx.audience,
+        brand: tx.brand,
+        model: tx.model,
+      },
     );
 
     for (const emit of emitters) {

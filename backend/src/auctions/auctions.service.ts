@@ -13,6 +13,7 @@ import { PostcodesService } from '../postcodes/postcodes.service';
 import { StripeService } from '../stripe/stripe.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { PromotionsService } from '../promotions/promotions.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   auctionsTable,
   bidsTable,
@@ -20,6 +21,7 @@ import {
   userTable,
 } from '../database/schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
+import { dealerBidsLink } from './notification-helpers';
 
 @Injectable()
 export class AuctionsService {
@@ -30,6 +32,7 @@ export class AuctionsService {
     private stripe: StripeService,
     private settings: PlatformSettingsService,
     private promotions: PromotionsService,
+    private notifications: NotificationsService,
   ) {}
 
   async create(
@@ -131,8 +134,38 @@ export class AuctionsService {
           eq(auctionsTable.status, 'active'),
         ),
       )
-      .returning({ id: auctionsTable.id });
-    return updated ?? null;
+      .returning({
+        id: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+      });
+
+    if (!updated) return null;
+
+    // Notify every dealer with a live bid that the seller closed the auction.
+    // The status='active' guard means this runs once per close (idempotent),
+    // and the per-bidder dedupe key guards against any retry.
+    try {
+      const bidders = await this.db
+        .selectDistinct({ dealerId: bidsTable.dealerId })
+        .from(bidsTable)
+        .where(
+          and(eq(bidsTable.auctionId, id), eq(bidsTable.status, 'active')),
+        );
+      for (const { dealerId } of bidders) {
+        await this.notifications.createAndEmit(
+          dealerId,
+          'auction_closed',
+          `An auction you bid on (${updated.brand} ${updated.model}) was closed by the seller.`,
+          { auctionId: id, link: dealerBidsLink() },
+          `auction_closed:${id}:${dealerId}`,
+        );
+      }
+    } catch (err) {
+      console.error('[AuctionsService] auction_closed notify failed:', err);
+    }
+
+    return { id: updated.id };
   }
 
   async findOne(id: string, sellerId: string) {
