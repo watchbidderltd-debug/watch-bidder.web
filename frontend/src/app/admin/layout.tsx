@@ -1,13 +1,18 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { auth } from '@/lib/auth';
+import { roleHome } from '@/lib/navigation';
 import AdminNav from '@/components/layout/AdminNav';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const h = await headers();
+  const session = await auth.api.getSession({ headers: h });
 
-  if (!session) redirect('/signin');
-  if (session.user.role !== 'admin') redirect('/signin');
+  if (!session) {
+    const next = h.get('x-pathname') ?? '';
+    redirect(`/signin?next=${encodeURIComponent(next)}`);
+  }
+  if (session.user.role !== 'admin') redirect(roleHome(session.user.role));
 
   return (
     <div className="min-h-screen bg-neutral-9 font-montserrat">

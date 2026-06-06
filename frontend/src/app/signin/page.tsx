@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import SignInForm from "./SignInForm";
 
 export const metadata = {
@@ -5,5 +6,10 @@ export const metadata = {
 };
 
 export default function SignInPage() {
-  return <SignInForm />;
+  // SignInForm reads `next` via useSearchParams, which must sit under Suspense.
+  return (
+    <Suspense>
+      <SignInForm />
+    </Suspense>
+  );
 }

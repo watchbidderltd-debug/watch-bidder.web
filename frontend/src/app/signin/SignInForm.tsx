@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { signIn, signOut } from "@/lib/auth-client";
+import { safeNext } from "@/lib/navigation";
 import { z } from "zod";
 
 const signInSchema = z.object({
@@ -19,6 +20,7 @@ const input = (error: boolean) =>
 
 export default function SignInForm() {
   const router = useRouter();
+  const nextParam = useSearchParams().get("next");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -65,11 +67,11 @@ export default function SignInForm() {
       }
 
       if (role === 'admin') {
-        router.push('/admin/dashboard');
+        router.push(safeNext(nextParam, 'admin') ?? '/admin/dashboard');
       } else if (role === 'dealer_pending') {
         router.push('/register/pending-approval');
       } else if (role === 'dealer') {
-        router.push('/dealer/dashboard');
+        router.push(safeNext(nextParam, 'dealer') ?? '/dealer/dashboard');
       } else if (role === 'dealer_rejected') {
         await signOut();
         router.push('/register/application-status');
@@ -81,7 +83,7 @@ export default function SignInForm() {
         setLoading(false);
         return;
       } else if (role === 'seller') {
-        router.push('/seller/dashboard');
+        router.push(safeNext(nextParam, 'seller') ?? '/seller/dashboard');
       } else {
         // Unknown/null role — account exists but registration incomplete
         router.push('/register');

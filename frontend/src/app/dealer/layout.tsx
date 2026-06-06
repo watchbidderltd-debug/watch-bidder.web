@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { auth } from '@/lib/auth';
+import { roleHome } from '@/lib/navigation';
 import DealerLayoutClient from './DealerLayoutClient';
 import DealerPaywall from '@/components/dealer/DealerPaywall';
 
@@ -9,12 +10,15 @@ export default async function DealerLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth.api.getSession({ headers: await headers() });
-
-  if (!session) redirect('/signin');
-  if (session.user.role !== 'dealer') redirect('/signin');
-
   const h = await headers();
+  const session = await auth.api.getSession({ headers: h });
+
+  if (!session) {
+    const next = h.get('x-pathname') ?? '';
+    redirect(`/signin?next=${encodeURIComponent(next)}`);
+  }
+  if (session.user.role !== 'dealer') redirect(roleHome(session.user.role));
+
   const apiUrl =
     process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
