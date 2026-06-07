@@ -8,6 +8,7 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import {
   auctionsTable,
+  feeChargesTable,
   pendingFeesTable,
   transactionEventsTable,
   transactionsTable,
@@ -108,11 +109,17 @@ export class FeeService {
 
       if (party === 'dealer') {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const customer = await this.stripe.customers.retrieve(customerId) as any;
+        const customer = (await this.stripe.customers.retrieve(
+          customerId,
+        )) as any;
         paymentMethodId =
-          (customer.invoice_settings?.default_payment_method as string | null) ?? null;
+          (customer.invoice_settings?.default_payment_method as
+            | string
+            | null) ?? null;
         if (!paymentMethodId) {
-          throw new Error('No default payment method on dealer Stripe customer');
+          throw new Error(
+            'No default payment method on dealer Stripe customer',
+          );
         }
       }
 
@@ -130,6 +137,12 @@ export class FeeService {
         },
         { idempotencyKey: `fee-${party}-${transactionId}-${attemptCount}` },
       );
+
+      await this.db.insert(feeChargesTable).values({
+        transactionId,
+        party,
+        amountPence: amount,
+      });
 
       await this.db.insert(transactionEventsTable).values({
         transactionId,
@@ -204,19 +217,24 @@ export class FeeService {
 
     const customerId =
       party === 'seller' ? tx.sellerCustomerId : tx.dealerCustomerId;
-    let paymentMethodId =
-      party === 'seller' ? tx.sellerPaymentMethodId : null;
+    let paymentMethodId = party === 'seller' ? tx.sellerPaymentMethodId : null;
 
     try {
       if (!customerId) throw new Error('No Stripe customer on file');
 
       if (party === 'dealer') {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const customer = await this.stripe.customers.retrieve(customerId) as any;
+        const customer = (await this.stripe.customers.retrieve(
+          customerId,
+        )) as any;
         paymentMethodId =
-          (customer.invoice_settings?.default_payment_method as string | null) ?? null;
+          (customer.invoice_settings?.default_payment_method as
+            | string
+            | null) ?? null;
         if (!paymentMethodId) {
-          throw new Error('No default payment method on dealer Stripe customer');
+          throw new Error(
+            'No default payment method on dealer Stripe customer',
+          );
         }
       }
 
@@ -235,9 +253,13 @@ export class FeeService {
         { idempotencyKey: `fee-${party}-${transactionId}-${attemptCount}` },
       );
 
-      await this.db
-        .delete(pendingFeesTable)
-        .where(eq(pendingFeesTable.id, id));
+      await this.db.delete(pendingFeesTable).where(eq(pendingFeesTable.id, id));
+
+      await this.db.insert(feeChargesTable).values({
+        transactionId,
+        party,
+        amountPence: amount,
+      });
 
       await this.db.insert(transactionEventsTable).values({
         transactionId,
@@ -258,7 +280,12 @@ export class FeeService {
       if (newAttemptCount > RETRY_DELAY_DAYS.length) {
         await this.db
           .update(pendingFeesTable)
-          .set({ status: 'failed', stripeError, attemptCount: newAttemptCount, updatedAt: now })
+          .set({
+            status: 'failed',
+            stripeError,
+            attemptCount: newAttemptCount,
+            updatedAt: now,
+          })
           .where(eq(pendingFeesTable.id, id));
         this.logger.error(
           `[FeeService] ${party} fee terminally failed for tx ${transactionId}`,
@@ -275,7 +302,12 @@ export class FeeService {
 
       await this.db
         .update(pendingFeesTable)
-        .set({ stripeError, attemptCount: newAttemptCount, nextRetryAt, updatedAt: now })
+        .set({
+          stripeError,
+          attemptCount: newAttemptCount,
+          nextRetryAt,
+          updatedAt: now,
+        })
         .where(eq(pendingFeesTable.id, id));
     }
   }

@@ -350,6 +350,23 @@ export const pendingFeesTable = pgTable('pending_fees', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 
+// Successful platform-fee charges, recorded on completion (and on retry
+// success). One row per charged party. Source of truth for platform revenue —
+// pendingFeesTable only holds unpaid (pending/failed) fees.
+export const feeChargesTable = pgTable(
+  'fee_charges',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactionsTable.id, { onDelete: 'cascade' }),
+    party: text('party').notNull(), // 'seller'|'dealer'
+    amountPence: integer('amount_pence').notNull(),
+    chargedAt: timestamp('charged_at').notNull().defaultNow(),
+  },
+  (t) => [index('fee_charges_charged_at_idx').on(t.chargedAt)],
+);
+
 export const platformSettingsTable = pgTable('platform_settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),

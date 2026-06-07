@@ -15,6 +15,7 @@ import { AdminUsersService } from './admin-users.service';
 import { AdminTransactionsService } from './admin-transactions.service';
 import { AdminDisputesService } from './admin-disputes.service';
 import { AdminSettingsService } from './admin-settings.service';
+import { AdminDashboardService } from './admin-dashboard.service';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -24,7 +25,13 @@ export class AdminController {
     private readonly transactions: AdminTransactionsService,
     private readonly disputes: AdminDisputesService,
     private readonly settings: AdminSettingsService,
+    private readonly dashboard: AdminDashboardService,
   ) {}
+
+  @Get('dashboard/metrics')
+  getDashboardMetrics() {
+    return this.dashboard.getMetrics();
+  }
 
   @Get('dealers')
   listDealers(@Query('status') status?: string) {
@@ -103,10 +110,7 @@ export class AdminController {
   }
 
   @Post('transactions/:id/cancel')
-  cancelTransaction(
-    @Param('id') id: string,
-    @Body() body: { note?: string },
-  ) {
+  cancelTransaction(@Param('id') id: string, @Body() body: { note?: string }) {
     return this.transactions.cancelTransaction(
       id,
       body.note?.trim() || undefined,
@@ -145,10 +149,7 @@ export class AdminController {
   }
 
   @Get('disputes/:id')
-  getDispute(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
+  getDispute(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     return this.disputes.getDispute(id, req.user.id);
   }
 
@@ -203,10 +204,7 @@ export class AdminController {
   }
 
   @Patch('settings/:key')
-  setSetting(
-    @Param('key') key: string,
-    @Body() body: { value: string },
-  ) {
+  setSetting(@Param('key') key: string, @Body() body: { value: string }) {
     return this.settings.setSetting(key, body.value);
   }
 }

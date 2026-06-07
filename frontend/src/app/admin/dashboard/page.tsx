@@ -10,6 +10,17 @@ import {
   PoundSterling,
   TrendingUp,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
 import api from '@/lib/api';
 import ConfirmModal from '@/components/admin/ConfirmModal';
 
@@ -23,12 +34,38 @@ interface DealerApplication {
   userEmail: string;
 }
 
-const barHeights = [60, 80, 45, 90, 70, 55, 85];
-const barDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+interface DashboardMetrics {
+  activeAuctions: number;
+  inProgressTransactions: number;
+  openDisputes: number;
+  transactionValue: { last30Days: number; lifetime: number };
+  platformRevenue: { last30Days: number; lifetime: number };
+  transactionVolumeSeries: { month: string; count: number; value: number }[];
+  activeAuctionsSeries: { date: string; count: number }[];
+}
+
+const gbp = (n: number) =>
+  `£${n.toLocaleString('en-GB', { maximumFractionDigits: 0 })}`;
+
+// 'YYYY-MM' → 'Jan'
+const monthLabel = (ym: string) =>
+  new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
+// 'YYYY-MM-DD' → 'Mon'
+const dayLabel = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    timeZone: 'UTC',
+  });
 
 export default function AdminDashboardPage() {
   const [dealers, setDealers] = useState<DealerApplication[]>([]);
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
+  const [metricsLoading, setMetricsLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [approveTarget, setApproveTarget] = useState<DealerApplication | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -38,6 +75,11 @@ export default function AdminDashboardPage() {
       .then(({ data }) => setDealers(data))
       .catch(() => setFetchError('Failed to load dealer applications. Please refresh.'))
       .finally(() => setLoading(false));
+
+    api.get<DashboardMetrics>('/admin/dashboard/metrics')
+      .then(({ data }) => setMetrics(data))
+      .catch(() => {})
+      .finally(() => setMetricsLoading(false));
   }, []);
 
   const pendingDealers = dealers.filter((d) => d.status === 'pending');
@@ -56,14 +98,31 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const m = (v: number) => (metricsLoading ? '—' : String(v));
+  const mGbp = (v: number) => (metricsLoading ? '—' : gbp(v));
+
   const stats = [
-    { title: 'Active Auctions', value: '0', icon: Gavel },
-    { title: 'In Progress', value: '0', icon: Clock },
+    { title: 'Active Auctions', value: m(metrics?.activeAuctions ?? 0), icon: Gavel },
+    { title: 'In Progress', value: m(metrics?.inProgressTransactions ?? 0), icon: Clock },
     { title: 'Pending Dealers', value: loading ? '—' : String(pendingDealers.length), icon: UserPlus },
-    { title: 'Open Disputes', value: '0', icon: AlertTriangle },
-    { title: 'Transaction Value', value: '£0', icon: PoundSterling },
-    { title: 'Revenue (2%)', value: '£0', icon: TrendingUp },
+    { title: 'Open Disputes', value: m(metrics?.openDisputes ?? 0), icon: AlertTriangle },
+    { title: 'Transaction Value', value: mGbp(metrics?.transactionValue.last30Days ?? 0), icon: PoundSterling },
+    { title: 'Revenue (4%)', value: mGbp(metrics?.platformRevenue.last30Days ?? 0), icon: TrendingUp },
   ];
+
+  // Recharts data — label each point for the X axis.
+  const volumeData = (metrics?.transactionVolumeSeries ?? []).map((p) => ({
+    label: monthLabel(p.month),
+    value: p.value,
+    count: p.count,
+  }));
+  const volumeHasData = volumeData.some((p) => p.value > 0);
+
+  const auctionData = (metrics?.activeAuctionsSeries ?? []).map((d) => ({
+    label: dayLabel(d.date),
+    count: d.count,
+  }));
+  const auctionHasData = auctionData.some((d) => d.count > 0);
 
   if (fetchError) {
     return (
@@ -96,42 +155,59 @@ export default function AdminDashboardPage() {
         <div className="flex-1 bg-white border border-neutral-8 rounded-xl p-4 md:p-6">
           <h3 className="text-sm font-semibold text-black mb-4 md:mb-6">Transaction Volume (Monthly)</h3>
           <div className="h-[160px] md:h-[200px] relative">
-            <svg viewBox="0 0 400 160" className="w-full h-full" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#00DCAB" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#00DCAB" stopOpacity="0.02" />
-                </linearGradient>
-              </defs>
-              <path d="M0,120 Q50,100 80,90 T160,60 T240,70 T320,40 T400,50 V160 H0 Z" fill="url(#areaGrad)" />
-              <path d="M0,120 Q50,100 80,90 T160,60 T240,70 T320,40 T400,50" fill="none" stroke="#00DCAB" strokeWidth="2.5" />
-              <circle cx="80" cy="90" r="3" fill="#00DCAB" />
-              <circle cx="160" cy="60" r="3" fill="#00DCAB" />
-              <circle cx="240" cy="70" r="3" fill="#00DCAB" />
-              <circle cx="320" cy="40" r="3" fill="#00DCAB" />
-              <circle cx="400" cy="50" r="3" fill="#00DCAB" />
-            </svg>
-            <div className="absolute bottom-0 left-0 right-0 flex justify-between text-[11px] text-neutral-5 px-1">
-              {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map((m) => (
-                <span key={m}>{m}</span>
-              ))}
-            </div>
+            {metricsLoading ? (
+              <div className="h-full flex items-center justify-center text-sm text-neutral-5">Loading…</div>
+            ) : (
+              <>
+                {!volumeHasData && (
+                  <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-5 pointer-events-none z-10">
+                    No completed transactions yet
+                  </div>
+                )}
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={volumeData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#00DCAB" stopOpacity={0.3} />
+                        <stop offset="100%" stopColor="#00DCAB" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F0F0F0" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} width={48} tickFormatter={(v: number) => gbp(v)} />
+                    <Tooltip formatter={(v: unknown) => [gbp(Number(v)), 'Volume']} cursor={{ stroke: '#E5E5E5' }} />
+                    <Area type="monotone" dataKey="value" stroke="#00DCAB" strokeWidth={2.5} fill="url(#areaGrad)" dot={{ r: 3, fill: '#00DCAB' }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </>
+            )}
           </div>
         </div>
 
         {/* Active Auctions Bar Chart */}
         <div className="flex-1 bg-white border border-neutral-8 rounded-xl p-4 md:p-6">
           <h3 className="text-sm font-semibold text-black mb-4 md:mb-6">Active Auctions (This Week)</h3>
-          <div className="h-[160px] md:h-[200px] flex items-end justify-between gap-2 md:gap-3 pb-6 relative">
-            {barDays.map((day, i) => (
-              <div key={day} className="flex-1 flex flex-col items-center gap-2">
-                <div
-                  className="w-full rounded-t-md bg-amber-400/80 hover:bg-amber-400 transition-colors"
-                  style={{ height: `${barHeights[i]}%` }}
-                />
-                <span className="text-[11px] text-neutral-5">{day}</span>
-              </div>
-            ))}
+          <div className="h-[160px] md:h-[200px] relative">
+            {metricsLoading ? (
+              <div className="h-full flex items-center justify-center text-sm text-neutral-5">Loading…</div>
+            ) : (
+              <>
+                {!auctionHasData && (
+                  <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-5 pointer-events-none z-10">
+                    No auctions created this week
+                  </div>
+                )}
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={auctionData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F0F0F0" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} width={28} />
+                    <Tooltip formatter={(v: unknown) => [Number(v), 'Auctions']} cursor={{ fill: '#F5F5F5' }} />
+                    <Bar dataKey="count" fill="#fbbf24" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </>
+            )}
           </div>
         </div>
       </div>
