@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { MessagesGateway } from '../messages/messages.gateway';
+import { MailService } from '../mail/mail.service';
 import { notificationsTable } from '../database/schema';
 
 @Injectable()
@@ -10,6 +11,7 @@ export class NotificationsService {
   constructor(
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private gateway: MessagesGateway,
+    private mail: MailService,
   ) {}
 
   async createAndEmit(
@@ -33,6 +35,43 @@ export class NotificationsService {
 
     const count = await this.unreadCount(userId);
     this.gateway.emitNotificationCount(userId, count);
+
+    // Email the same notification on a second channel. Fire-and-forget: the
+    // helper swallows every failure, so a broken SMTP send can neither block
+    // nor roll back the in-app notification or the triggering action.
+    const link = typeof metadata.link === 'string' ? metadata.link : undefined;
+    void this.emailNotification(userId, type, message, link);
+  }
+
+  // Looks up the recipient's address and sends the notification email. The
+  // `email` column is owned by better-auth and not in the Drizzle schema, so it
+  // is read with raw SQL. All failures are caught here.
+  private async emailNotification(
+    userId: string,
+    type: string,
+    message: string,
+    link?: string,
+  ): Promise<void> {
+    // Promotions send their own dedicated email, gated by a per-promo
+    // emailEnabled toggle — emailing here too would double-send and ignore that
+    // toggle. Let the promotions module own that channel.
+    if (type === 'promo_discount') return;
+
+    try {
+      const result = await this.db.execute(
+        sql`SELECT email FROM "user" WHERE id = ${userId} LIMIT 1`,
+      );
+      const email = (result.rows[0] as { email?: string } | undefined)?.email;
+      if (!email) return;
+      await this.mail.sendNotificationEmail(email, type, message, link);
+    } catch (err) {
+      console.error(
+        '[NotificationsService] notification email failed',
+        userId,
+        type,
+        err,
+      );
+    }
   }
 
   async getNotifications(userId: string) {

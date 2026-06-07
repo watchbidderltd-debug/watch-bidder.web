@@ -6,10 +6,10 @@ import {
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
-import * as nodemailer from 'nodemailer';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { NotificationsService } from '../notifications/notifications.service';
+import { MailService } from '../mail/mail.service';
 import { listingFeePromotionsTable } from '../database/schema';
 
 export type PromoStatus = 'upcoming' | 'live' | 'ended';
@@ -43,22 +43,11 @@ function promoStatus(windowStart: Date, windowEnd: Date): PromoStatus {
 
 @Injectable()
 export class PromotionsService {
-  private transporter: nodemailer.Transporter;
-
   constructor(
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private notifications: NotificationsService,
-  ) {
-    this.transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT ?? 587),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-  }
+    private mail: MailService,
+  ) {}
 
   async listPromos(): Promise<PromoRow[]> {
     const rows = await this.db
@@ -351,8 +340,7 @@ export class PromotionsService {
 
     for (const dealer of rows) {
       try {
-        await this.transporter.sendMail({
-          from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
+        await this.mail.sendMail({
           to: dealer.email,
           subject: `Luvore promo: ${promo.name}`,
           html: `<!DOCTYPE html>

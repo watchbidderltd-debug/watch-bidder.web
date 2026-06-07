@@ -13,11 +13,13 @@ import { StripeModule } from './stripe/stripe.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { DealerDocumentsModule } from './dealer-documents/dealer-documents.module';
+import { MailModule } from './mail/mail.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
+    MailModule,
     DatabaseModule,
     S3Module,
     AuctionsModule,
