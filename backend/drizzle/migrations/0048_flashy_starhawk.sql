@@ -1,0 +1,1 @@
+ALTER TABLE "notifications" ADD COLUMN "suppressed" boolean DEFAULT false NOT NULL;

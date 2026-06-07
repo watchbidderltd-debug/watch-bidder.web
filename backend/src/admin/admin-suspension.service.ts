@@ -4,6 +4,7 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { MailService } from '../mail/mail.service';
 import { txLinkFor, auctionOwnerLink } from './suspension-links';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class AdminSuspensionService {
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private platformSettings: PlatformSettingsService,
     private notifications: NotificationsService,
+    private mail: MailService,
   ) {}
 
   async applySuspension(
@@ -42,6 +44,26 @@ export class AdminSuspensionService {
     await this.freezeAuctions(userId, role, graceHours);
     if (role === 'dealer') await this.freezeBids(userId, graceHours);
     await this.freezeTransactions(userId, graceHours);
+
+    // Email the suspended user directly. Their session is deleted above and
+    // they can no longer sign in, so an in-app notification would never be
+    // seen — email is the only channel that reaches them. Always sent
+    // (account-critical), no CTA since there is nowhere to link them.
+    const userRows = await this.db.execute(
+      sql`SELECT email FROM "user" WHERE id = ${userId} LIMIT 1`,
+    );
+    const email = (userRows.rows[0] as { email?: string } | undefined)?.email;
+    if (email) {
+      await this.mail.sendNotificationEmail(
+        email,
+        'account_suspended',
+        `Your Luvore account has been suspended pending review. You won't ` +
+          `be able to sign in while it is under review. If the matter isn't ` +
+          `resolved within ${graceHours} hours, the suspension becomes ` +
+          `permanent. If you believe this is a mistake, contact ` +
+          `support@luvore.com.`,
+      );
+    }
   }
 
   async liftSuspension(

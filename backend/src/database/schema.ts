@@ -397,6 +397,10 @@ export const notificationsTable = pgTable(
     message: text('message').notNull(),
     metadata: jsonb('metadata').$type<Record<string, unknown>>(),
     read: boolean('read').notNull().default(false),
+    // Dedupe-only row: kept so the dedupeKey/anti-join idempotency guard holds
+    // even when the recipient muted in-app for this category, but hidden from
+    // the notifications list and unread count.
+    suppressed: boolean('suppressed').notNull().default(false),
     // Optional idempotency fingerprint, e.g. `promo:{promoId}:{userId}`.
     // Unique so a retry or a second backend cannot insert the same one twice.
     // NULL = no dedup needed (Postgres treats NULLs as distinct).
@@ -404,6 +408,31 @@ export const notificationsTable = pgTable(
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [unique('notifications_dedupe_key_uniq').on(t.dedupeKey)],
+);
+
+// Per-user notification delivery preferences, keyed by category × channel.
+// Only stores rows the user has changed; an absent (category, channel) row
+// means the default — on. So new users need no seeding and the matrix defaults
+// to all-on. Account-critical types bypass this table entirely.
+export const notificationPreferencesTable = pgTable(
+  'notification_preferences',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    category: text('category').notNull(), // 'auctions'|'transactions'|'promotions'|'system'
+    channel: text('channel').notNull(), // 'in_app'|'email'
+    enabled: boolean('enabled').notNull().default(true),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('notification_preferences_user_cat_chan_uniq').on(
+      t.userId,
+      t.category,
+      t.channel,
+    ),
+  ],
 );
 
 export const ukPostcodesTable = pgTable('uk_postcodes', {

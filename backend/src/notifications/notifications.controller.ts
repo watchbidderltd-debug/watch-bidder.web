@@ -1,4 +1,12 @@
-import { Controller, Get, Param, Patch, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { NotificationsService } from './notifications.service';
 
@@ -10,6 +18,25 @@ export class NotificationsController {
   @Get()
   getNotifications(@Req() req: { user: { id: string } }) {
     return this.notifications.getNotifications(req.user.id);
+  }
+
+  @Get('preferences')
+  getPreferences(@Req() req: { user: { id: string } }) {
+    return this.notifications.getPreferences(req.user.id);
+  }
+
+  @Patch('preferences')
+  async setPreference(
+    @Req() req: { user: { id: string } },
+    @Body() body: { category: string; channel: string; enabled: boolean },
+  ) {
+    await this.notifications.setPreference(
+      req.user.id,
+      body.category,
+      body.channel,
+      body.enabled,
+    );
+    return { ok: true };
   }
 
   @Get('unread-count')

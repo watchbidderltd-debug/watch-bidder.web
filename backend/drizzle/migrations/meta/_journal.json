@@ -330,6 +330,20 @@
       "when": 1780692471218,
       "tag": "0046_dark_bushwacker",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1780840632638,
+      "tag": "0047_sharp_photon",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1780844859707,
+      "tag": "0048_flashy_starhawk",
+      "breakpoints": true
     }
   ]
 }

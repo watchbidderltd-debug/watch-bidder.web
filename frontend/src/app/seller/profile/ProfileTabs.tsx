@@ -9,6 +9,7 @@ import EditProfileModal from "./EditProfileModal";
 import api from "@/lib/api";
 import ChangePasswordModal from "./ChangePasswordModal";
 import DeleteAccountModal, { deleteAccountErrorMessage } from "./DeleteAccountModal";
+import NotificationPreferences from "@/components/profile/NotificationPreferences";
 
 interface User {
   name: string;
@@ -22,7 +23,7 @@ interface Props {
   user: User;
 }
 
-const TABS = ["Profile", "Security", "Delete"] as const;
+const TABS = ["Profile", "Security", "Notifications", "Delete"] as const;
 type Tab = typeof TABS[number];
 
 export default function ProfileTabs({ user }: Props) {
@@ -118,6 +119,7 @@ export default function ProfileTabs({ user }: Props) {
       )}
 
       {activeTab === "Security" && <SecurityTab />}
+      {activeTab === "Notifications" && <NotificationPreferences />}
       {activeTab === "Delete" && <DeleteTab />}
 
     </div>

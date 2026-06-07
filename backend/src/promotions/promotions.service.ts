@@ -319,12 +319,20 @@ export class PromotionsService {
   private async sendPromoEmails(
     promo: typeof listingFeePromotionsTable.$inferSelect,
   ): Promise<void> {
-    // All active dealers: subscribed or free-access
+    // All active dealers (subscribed or free-access) who haven't muted the
+    // promotions email channel. An absent preference row means the default — on.
     const dealers = await this.db.execute(
       sql`SELECT u.id, u.email, u.name
           FROM "user" u
           WHERE u.role = 'dealer'
-            AND (u.subscription_status = 'active' OR u.free_access_enabled = true)`,
+            AND (u.subscription_status = 'active' OR u.free_access_enabled = true)
+            AND NOT EXISTS (
+              SELECT 1 FROM notification_preferences np
+              WHERE np.user_id = u.id
+                AND np.category = 'promotions'
+                AND np.channel = 'email'
+                AND np.enabled = false
+            )`,
     );
 
     const rows = dealers.rows as {

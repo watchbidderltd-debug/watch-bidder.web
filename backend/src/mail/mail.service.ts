@@ -36,6 +36,7 @@ const SUBJECTS: Record<string, string> = {
   counterparty_suspended: 'The other party was suspended',
   dispute_resolved: 'Your dispute has been resolved',
   promo_discount: 'A new listing offer from Luvore',
+  account_suspended: 'Your Luvore account has been suspended',
 };
 
 @Injectable()
