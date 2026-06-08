@@ -16,6 +16,7 @@ import { AdminTransactionsService } from './admin-transactions.service';
 import { AdminDisputesService } from './admin-disputes.service';
 import { AdminSettingsService } from './admin-settings.service';
 import { AdminDashboardService } from './admin-dashboard.service';
+import { AdminBidsService } from './admin-bids.service';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -26,6 +27,7 @@ export class AdminController {
     private readonly disputes: AdminDisputesService,
     private readonly settings: AdminSettingsService,
     private readonly dashboard: AdminDashboardService,
+    private readonly bids: AdminBidsService,
   ) {}
 
   @Get('dashboard/metrics')
@@ -115,6 +117,39 @@ export class AdminController {
       id,
       body.note?.trim() || undefined,
     );
+  }
+
+  @Get('bids')
+  listBids(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('dealer') dealer?: string,
+    @Query('auctionId') auctionId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('outcome') outcome?: string,
+    @Query('amountMin') amountMin?: string,
+    @Query('amountMax') amountMax?: string,
+    @Query('brand') brand?: string,
+  ) {
+    const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
+    const rawLimit = parseInt(limit ?? '20', 10);
+    const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
+    return this.bids.listBids(p, l, {
+      dealer,
+      auctionId,
+      dateFrom,
+      dateTo,
+      outcome,
+      amountMin,
+      amountMax,
+      brand,
+    });
+  }
+
+  @Get('bids/:id')
+  getBid(@Param('id') id: string) {
+    return this.bids.getBid(id);
   }
 
   @Get('disputes/claimants')

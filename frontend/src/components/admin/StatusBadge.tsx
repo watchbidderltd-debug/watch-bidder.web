@@ -9,11 +9,14 @@ const config: Record<string, { dot: string; text: string; label: string }> = {
   delivery:             { dot: 'bg-primary',   text: 'text-primary',   label: 'DELIVERY' },
   verification:         { dot: 'bg-warning',   text: 'text-warning',   label: 'VERIFYING' },
   payment:              { dot: 'bg-warning',   text: 'text-warning',   label: 'PAYMENT' },
-  completed:            { dot: 'bg-success',   text: 'text-success',   label: 'COMPLETED' },
+  complete:             { dot: 'bg-success',   text: 'text-success',   label: 'COMPLETED' },
   cancelled:            { dot: 'bg-error',     text: 'text-error',     label: 'CANCELLED' },
   frozen:               { dot: 'bg-neutral-4', text: 'text-neutral-4', label: 'FROZEN' },
   open:                 { dot: 'bg-warning',   text: 'text-warning',   label: 'OPEN' },
   resolved:             { dot: 'bg-success',   text: 'text-success',   label: 'RESOLVED' },
+  won:                  { dot: 'bg-success',   text: 'text-success',   label: 'WON' },
+  lost:                 { dot: 'bg-neutral-4', text: 'text-neutral-4', label: 'LOST' },
+  withdrawn:            { dot: 'bg-neutral-4', text: 'text-neutral-4', label: 'WITHDRAWN' },
 };
 
 export default function StatusBadge({ status }: { status: string }) {

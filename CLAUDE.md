@@ -21,11 +21,15 @@ Backend (`cd backend`):
 - `npm test` — jest (all `*.spec.ts` under `src/`)
 - `npx jest src/utils/haversine.spec.ts` — run a single test file
 - `npx jest -t "name"` — run tests matching a name
+- `npm run test:e2e` — e2e suite (separate config `test/jest-e2e.json`)
 
 Frontend (`cd frontend`):
 - `npm run dev` — Next dev server
 - `npm run build` / `npm start`
 - `npm run lint` — eslint
+- No frontend test runner — all tests live in `backend/`.
+
+**Bootstrap a local admin:** visit `/dev-create-admin` (server action gated to `NODE_ENV=development`) — signs up via Better Auth then promotes the row to `role = 'admin'`.
 
 # Architecture
 
