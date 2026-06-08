@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Download, Eye, FileText, MapPin, Mail, Phone, User, Building2, ShieldCheck, ShieldOff, Ban, Loader2, X } from 'lucide-react';
+import { ArrowLeft, Download, Eye, FileText, MapPin, Mail, Phone, User, Building2, ShieldCheck, ShieldOff, Ban, Loader2, X, Activity } from 'lucide-react';
 import api from '@/lib/api';
 import StatusBadge from '@/components/admin/StatusBadge';
 import ConfirmModal from '@/components/admin/ConfirmModal';
+import ActivityDrawer from '@/components/admin/ActivityDrawer';
 
 interface DealerApplication {
   id: string;
@@ -82,6 +83,8 @@ export default function DealerDetailPage() {
   const [suspendSubmitting, setSuspendSubmitting] = useState(false);
   const [suspendError, setSuspendError] = useState('');
   const [isSuspended, setIsSuspended] = useState(false);
+
+  const [activityOpen, setActivityOpen] = useState(false);
 
   // Documents
   const [docs, setDocs] = useState<DealerDocument[]>([]);
@@ -245,22 +248,30 @@ export default function DealerDetailPage() {
             </p>
           </div>
 
-          {isPending && (
-            <div className="flex gap-3">
-              <button
-                onClick={() => setModal('reject')}
-                className="rounded-lg border border-error px-5 py-2.5 text-sm font-medium text-error transition-colors hover:bg-error/5"
-              >
-                Reject
-              </button>
-              <button
-                onClick={() => setModal('approve')}
-                className="rounded-lg bg-success px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-success/90"
-              >
-                Approve
-              </button>
-            </div>
-          )}
+          <div className="flex gap-3">
+            <button
+              onClick={() => setActivityOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-7 px-4 py-2.5 text-sm font-medium text-neutral-2 transition-colors hover:bg-neutral-9"
+            >
+              <Activity size={15} /> View Activity
+            </button>
+            {isPending && (
+              <>
+                <button
+                  onClick={() => setModal('reject')}
+                  className="rounded-lg border border-error px-5 py-2.5 text-sm font-medium text-error transition-colors hover:bg-error/5"
+                >
+                  Reject
+                </button>
+                <button
+                  onClick={() => setModal('approve')}
+                  className="rounded-lg bg-success px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-success/90"
+                >
+                  Approve
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -541,6 +552,13 @@ export default function DealerDetailPage() {
         loading={suspendSubmitting}
         onConfirm={handleSuspendConfirm}
         onCancel={() => { setSuspendModal(null); setSuspendError(''); }}
+      />
+
+      <ActivityDrawer
+        open={activityOpen}
+        onClose={() => setActivityOpen(false)}
+        endpoint={`/admin/dealers/${dealer.id}/activity`}
+        title="Dealer Activity"
       />
     </>
   );

@@ -18,6 +18,8 @@ import { AdminSettingsService } from './admin-settings.service';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminBidsService } from './admin-bids.service';
 import { AdminMessagesService } from './admin-messages.service';
+import { AdminActivityService } from './admin-activity.service';
+import { AdminAuctionsService } from './admin-auctions.service';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -30,6 +32,8 @@ export class AdminController {
     private readonly dashboard: AdminDashboardService,
     private readonly bids: AdminBidsService,
     private readonly messages: AdminMessagesService,
+    private readonly activity: AdminActivityService,
+    private readonly auctions: AdminAuctionsService,
   ) {}
 
   @Get('dashboard/metrics')
@@ -45,6 +49,11 @@ export class AdminController {
   @Get('dealers/:id')
   getDealer(@Param('id') id: string) {
     return this.users.getDealer(id);
+  }
+
+  @Get('dealers/:id/activity')
+  getDealerActivity(@Param('id') id: string) {
+    return this.activity.getDealerActivity(id);
   }
 
   @Post('dealers/:id/approve')
@@ -83,6 +92,11 @@ export class AdminController {
   @Get('sellers/:id')
   getSeller(@Param('id') id: string) {
     return this.users.getSellerById(id);
+  }
+
+  @Get('sellers/:id/activity')
+  getSellerActivity(@Param('id') id: string) {
+    return this.activity.getSellerActivity(id);
   }
 
   @Post('sellers/:id/suspend')
@@ -152,6 +166,11 @@ export class AdminController {
   @Get('bids/:id')
   getBid(@Param('id') id: string) {
     return this.bids.getBid(id);
+  }
+
+  @Get('auctions/:id')
+  getAuction(@Param('id') id: string) {
+    return this.auctions.getAuction(id);
   }
 
   @Get('disputes/claimants')

@@ -3,6 +3,8 @@ const config: Record<string, { dot: string; text: string; label: string }> = {
   approved:             { dot: 'bg-success',   text: 'text-success',   label: 'APPROVED' },
   rejected:             { dot: 'bg-error',     text: 'text-error',     label: 'REJECTED' },
   active:               { dot: 'bg-success',   text: 'text-success',   label: 'ACTIVE' },
+  ended:                { dot: 'bg-neutral-4', text: 'text-neutral-4', label: 'ENDED' },
+  sold:                 { dot: 'bg-success',   text: 'text-success',   label: 'SOLD' },
   deal_agreed:          { dot: 'bg-primary',   text: 'text-primary',   label: 'DEAL AGREED' },
   fulfilment_selected:  { dot: 'bg-primary',   text: 'text-primary',   label: 'FULFILMENT' },
   shipping:             { dot: 'bg-primary',   text: 'text-primary',   label: 'SHIPPING' },
@@ -20,7 +22,11 @@ const config: Record<string, { dot: string; text: string; label: string }> = {
 };
 
 export default function StatusBadge({ status }: { status: string }) {
-  const c = config[status?.toLowerCase()] ?? config.pending;
+  const c = config[status?.toLowerCase()] ?? {
+    dot: 'bg-neutral-4',
+    text: 'text-neutral-4',
+    label: (status ?? '').replace(/_/g, ' ').toUpperCase() || 'UNKNOWN',
+  };
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold font-montserrat tracking-wide rounded-full ${c.text}`}

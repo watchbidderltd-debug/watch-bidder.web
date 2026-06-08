@@ -22,7 +22,7 @@ const RETRY_DELAY_DAYS = [1, 3, 7] as const;
 @Injectable()
 export class FeeService {
   private readonly logger = new Logger(FeeService.name);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   private stripe: any;
 
   constructor(
@@ -108,10 +108,7 @@ export class FeeService {
       if (!customerId) throw new Error('No Stripe customer on file');
 
       if (party === 'dealer') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const customer = (await this.stripe.customers.retrieve(
-          customerId,
-        )) as any;
+        const customer = await this.stripe.customers.retrieve(customerId);
         paymentMethodId =
           (customer.invoice_settings?.default_payment_method as
             | string
@@ -223,10 +220,7 @@ export class FeeService {
       if (!customerId) throw new Error('No Stripe customer on file');
 
       if (party === 'dealer') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const customer = (await this.stripe.customers.retrieve(
-          customerId,
-        )) as any;
+        const customer = await this.stripe.customers.retrieve(customerId);
         paymentMethodId =
           (customer.invoice_settings?.default_payment_method as
             | string

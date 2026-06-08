@@ -142,7 +142,9 @@ export class NotificationsService {
   // unset entries defaulting to on.
   async getPreferences(
     userId: string,
-  ): Promise<Record<NotificationCategory, Record<NotificationChannel, boolean>>> {
+  ): Promise<
+    Record<NotificationCategory, Record<NotificationChannel, boolean>>
+  > {
     const rows = await this.db
       .select({
         category: notificationPreferencesTable.category,

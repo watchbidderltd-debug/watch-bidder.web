@@ -51,10 +51,7 @@ export class NotificationsController {
   }
 
   @Patch(':id/read')
-  markRead(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
+  markRead(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     return this.notifications.markRead(id, req.user.id);
   }
 }

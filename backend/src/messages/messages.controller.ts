@@ -37,10 +37,7 @@ export class MessagesController {
   }
 
   @Get('conversations/:id/messages')
-  listMessages(
-    @Req() req: { user: { id: string } },
-    @Param('id') id: string,
-  ) {
+  listMessages(@Req() req: { user: { id: string } }, @Param('id') id: string) {
     return this.messagesService.listMessages(id, req.user.id);
   }
 
@@ -49,7 +46,10 @@ export class MessagesController {
     @Req() req: { user: { id: string } },
     @Param('id') id: string,
   ) {
-    const result = await this.messagesService.markConversationRead(id, req.user.id);
+    const result = await this.messagesService.markConversationRead(
+      id,
+      req.user.id,
+    );
     this.messagesGateway.emitConversationRead([req.user.id], {
       conversationId: id,
       userId: req.user.id,

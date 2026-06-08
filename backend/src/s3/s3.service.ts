@@ -59,7 +59,10 @@ export class S3Service {
     }
   }
 
-  async upload(file: Express.Multer.File, folder = 'auctions'): Promise<string> {
+  async upload(
+    file: Express.Multer.File,
+    folder = 'auctions',
+  ): Promise<string> {
     const key = `${folder}/${Date.now()}-${randomUUID()}-${file.originalname}`;
     try {
       await this.client.send(
@@ -81,10 +84,7 @@ export class S3Service {
 
   // Upload to the private bucket; returns the storage key (not a URL).
   // Caller persists the key; access happens via getPrivateSignedUrl below.
-  async uploadPrivate(
-    file: Express.Multer.File,
-    key: string,
-  ): Promise<void> {
+  async uploadPrivate(file: Express.Multer.File, key: string): Promise<void> {
     try {
       await this.client.send(
         new PutObjectCommand({

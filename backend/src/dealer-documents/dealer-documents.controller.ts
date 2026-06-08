@@ -44,10 +44,7 @@ export class DealerDocumentsController {
   }
 
   @Delete(':id')
-  async remove(
-    @Req() req: { user: { id: string } },
-    @Param('id') id: string,
-  ) {
+  async remove(@Req() req: { user: { id: string } }, @Param('id') id: string) {
     await this.service.deleteOwn(req.user.id, id);
     return { ok: true };
   }

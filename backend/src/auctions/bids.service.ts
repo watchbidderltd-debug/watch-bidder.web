@@ -213,9 +213,7 @@ export class BidsService {
         0.02,
       );
       const display = (gross: number) =>
-        auction.audience === 'dealers'
-          ? gross
-          : calcNet(gross, dealerFeeRate);
+        auction.audience === 'dealers' ? gross : calcNet(gross, dealerFeeRate);
 
       const isRaise = prior?.status === 'active' && prior.amount !== bid.amount;
       // No-op re-submit of the same active amount: nothing worth notifying.

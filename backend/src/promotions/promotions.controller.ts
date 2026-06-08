@@ -71,4 +71,3 @@ export class AdminPromotionsController {
     return this.promotions.deletePromo(id);
   }
 }
-

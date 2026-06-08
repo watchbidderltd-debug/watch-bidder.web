@@ -13,7 +13,6 @@ import { userTable } from '../database/schema';
 
 @Injectable()
 export class StripeService {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private stripe: any;
 
   constructor(
@@ -50,7 +49,10 @@ export class StripeService {
     return intent.client_secret!;
   }
 
-  async savePaymentMethod(userId: string, setupIntentId: string): Promise<void> {
+  async savePaymentMethod(
+    userId: string,
+    setupIntentId: string,
+  ): Promise<void> {
     const intent = await this.stripe.setupIntents.retrieve(setupIntentId);
 
     if (intent.status !== 'succeeded') {
@@ -216,7 +218,6 @@ export class StripeService {
       throw new UnprocessableEntityException('Webhook secret not configured.');
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let event: any;
     try {
       event = this.stripe.webhooks.constructEvent(
@@ -250,7 +251,6 @@ export class StripeService {
 
   // ─── Webhook handlers ───────────────────────────────────────────────────────
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private async onCheckoutCompleted(session: any): Promise<void> {
     const userId = session.metadata?.userId;
     if (!userId) return;
@@ -266,8 +266,9 @@ export class StripeService {
     // Ensure the subscription's PM is set as customer default so off-session
     // fee charges can find it via invoice_settings.default_payment_method
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const sub = await this.stripe.subscriptions.retrieve(session.subscription as string) as any;
+      const sub = await this.stripe.subscriptions.retrieve(
+        session.subscription as string,
+      );
       const pmId = sub.default_payment_method as string | null;
       if (pmId) {
         await this.stripe.customers.update(session.customer as string, {
@@ -279,7 +280,6 @@ export class StripeService {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private async onSubscriptionUpdated(sub: any): Promise<void> {
     // Map Stripe status to our status — only handle known transitions
     const status =
@@ -299,7 +299,6 @@ export class StripeService {
     );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private async onSubscriptionDeleted(sub: any): Promise<void> {
     await this.db.execute(
       sql`UPDATE "user"
@@ -308,7 +307,6 @@ export class StripeService {
     );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private async onPaymentSucceeded(invoice: any): Promise<void> {
     await this.db.execute(
       sql`UPDATE "user"
@@ -317,7 +315,6 @@ export class StripeService {
     );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private async onPaymentFailed(invoice: any): Promise<void> {
     // Only flip to past_due after Stripe exhausts all retries.
     // next_payment_attempt is null when no more retries are scheduled.
@@ -349,10 +346,9 @@ export class StripeService {
       );
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const customer = (await this.stripe.customers.retrieve(
+    const customer = await this.stripe.customers.retrieve(
       user.stripeCustomerId,
-    )) as any;
+    );
     const paymentMethodId =
       (customer.invoice_settings?.default_payment_method as string | null) ??
       null;
@@ -364,7 +360,6 @@ export class StripeService {
     }
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const intent: any = await this.stripe.paymentIntents.create(
         {
           amount: amountPence,

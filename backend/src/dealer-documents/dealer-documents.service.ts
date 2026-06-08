@@ -23,11 +23,7 @@ export const DEALER_DOC_TYPES = [
 ] as const;
 export type DealerDocType = (typeof DEALER_DOC_TYPES)[number];
 
-const ALLOWED_MIME = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-]);
+const ALLOWED_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 
 export interface DealerDocumentMeta {
   id: string;
@@ -106,9 +102,7 @@ export class DealerDocumentsService {
     }
     if (!file) throw new BadRequestException('File is required');
     if (!ALLOWED_MIME.has(file.mimetype)) {
-      throw new BadRequestException(
-        'Only PDF, JPG, and PNG files are allowed',
-      );
+      throw new BadRequestException('Only PDF, JPG, and PNG files are allowed');
     }
     const maxBytes = await this.settings.getNumber(
       'dealer_document_max_bytes',
@@ -116,9 +110,7 @@ export class DealerDocumentsService {
     );
     if (file.size > maxBytes) {
       const mb = Math.round(maxBytes / (1024 * 1024));
-      throw new BadRequestException(
-        `File exceeds maximum size of ${mb} MB`,
-      );
+      throw new BadRequestException(`File exceeds maximum size of ${mb} MB`);
     }
 
     const app = await this.getApplicationForUser(userId);
@@ -219,10 +211,7 @@ export class DealerDocumentsService {
       .where(
         and(
           eq(dealerDocumentsTable.id, documentId),
-          eq(
-            dealerDocumentsTable.dealerApplicationId,
-            dealerApplicationId,
-          ),
+          eq(dealerDocumentsTable.dealerApplicationId, dealerApplicationId),
         ),
       )
       .limit(1);

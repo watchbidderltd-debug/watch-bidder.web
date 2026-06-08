@@ -1,9 +1,4 @@
-import {
-  Controller,
-  HttpCode,
-  Post,
-  Req,
-} from '@nestjs/common';
+import { Controller, HttpCode, Post, Req } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { StripeService } from './stripe.service';

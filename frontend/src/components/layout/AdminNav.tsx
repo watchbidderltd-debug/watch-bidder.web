@@ -9,11 +9,11 @@ import { useSession, signOut } from '@/lib/auth-client';
 const NAV_LINKS = [
   { href: '/admin/dashboard', label: 'DASHBOARD' },
   { href: '/admin/dealers', label: 'DEALERS' },
+  { href: '/admin/users', label: 'SELLERS' },
   { href: '/admin/transactions', label: 'TRANSACTIONS' },
   { href: '/admin/bids', label: 'BID OVERSIGHT' },
   { href: '/admin/disputes', label: 'DISPUTES' },
   { href: '/admin/messages', label: 'MESSAGES' },
-  { href: '/admin/users', label: 'SELLERS' },
   { href: '/admin/promotions', label: 'PROMOTIONS' },
 ];
 

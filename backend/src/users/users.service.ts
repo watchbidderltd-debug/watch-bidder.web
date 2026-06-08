@@ -115,7 +115,10 @@ export class UsersService {
       .from(dealerDocumentsTable)
       .innerJoin(
         dealerApplicationsTable,
-        eq(dealerDocumentsTable.dealerApplicationId, dealerApplicationsTable.id),
+        eq(
+          dealerDocumentsTable.dealerApplicationId,
+          dealerApplicationsTable.id,
+        ),
       )
       .where(eq(dealerApplicationsTable.userId, userId));
 
