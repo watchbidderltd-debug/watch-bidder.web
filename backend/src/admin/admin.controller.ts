@@ -17,6 +17,7 @@ import { AdminDisputesService } from './admin-disputes.service';
 import { AdminSettingsService } from './admin-settings.service';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminBidsService } from './admin-bids.service';
+import { AdminMessagesService } from './admin-messages.service';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -28,6 +29,7 @@ export class AdminController {
     private readonly settings: AdminSettingsService,
     private readonly dashboard: AdminDashboardService,
     private readonly bids: AdminBidsService,
+    private readonly messages: AdminMessagesService,
   ) {}
 
   @Get('dashboard/metrics')
@@ -226,6 +228,23 @@ export class AdminController {
   @Get('transactions/:id/conversation')
   getTransactionConversation(@Param('id') id: string) {
     return this.transactions.getTransactionConversation(id);
+  }
+
+  @Get('conversations')
+  listConversations(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('search') search?: string,
+  ) {
+    const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
+    const rawLimit = parseInt(limit ?? '20', 10);
+    const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
+    return this.messages.listConversations(p, l, search);
+  }
+
+  @Get('conversations/:id')
+  getConversation(@Param('id') id: string) {
+    return this.messages.getConversation(id);
   }
 
   @Get('settings/schema')

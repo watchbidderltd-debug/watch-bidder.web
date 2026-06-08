@@ -12,6 +12,7 @@ const NAV_LINKS = [
   { href: '/admin/transactions', label: 'TRANSACTIONS' },
   { href: '/admin/bids', label: 'BID OVERSIGHT' },
   { href: '/admin/disputes', label: 'DISPUTES' },
+  { href: '/admin/messages', label: 'MESSAGES' },
   { href: '/admin/users', label: 'SELLERS' },
   { href: '/admin/promotions', label: 'PROMOTIONS' },
 ];
