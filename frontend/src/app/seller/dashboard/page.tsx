@@ -93,15 +93,23 @@ function EmptyState() {
 }
 
 export default async function SellerDashboardPage() {
-  const [auctions, transactions] = await Promise.all([
+  const [auctions, transactions, pastAuctions] = await Promise.all([
     fetchWithCookie('/auctions/mine'),
     fetchWithCookie('/auctions/transactions'),
+    fetchWithCookie('/auctions/mine/past'),
   ]);
 
-  const hasListings = auctions.length > 0 || transactions.length > 0;
+  const hasListings =
+    auctions.length > 0 ||
+    transactions.length > 0 ||
+    pastAuctions.length > 0;
 
   return hasListings ? (
-    <AuctionDashboard auctions={auctions} transactions={transactions} />
+    <AuctionDashboard
+      auctions={auctions}
+      transactions={transactions}
+      pastAuctions={pastAuctions}
+    />
   ) : (
     <EmptyState />
   );

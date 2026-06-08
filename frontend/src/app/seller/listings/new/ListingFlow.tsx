@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useCallback, useRef, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import api from "@/lib/api";
-import { ArrowLeft, Loader2, X } from "lucide-react";
+import { ArrowLeft, Loader2, X, RotateCcw } from "lucide-react";
 import { recogniseWatch } from "@/lib/watch-recognition";
 import Step1Photos from "./steps/Step1Photos";
 import Step2Details from "./steps/Step2Details";
@@ -71,10 +71,17 @@ const INITIAL_FORM: ListingFormData = {
 
 export default function ListingFlow() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const relistFrom = searchParams.get("relistFrom");
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<ListingFormData>(INITIAL_FORM);
   const [photos, setPhotos] = useState<string[]>([]); // object URLs from step 1
   const [photoFiles, setPhotoFiles] = useState<File[]>([]); // raw files for AI
+  // Re-list: prior-auction photo URLs, kept (and editable) in step 1.
+  const [existingPhotos, setExistingPhotos] = useState<string[]>([]);
+  const [relistInitial, setRelistInitial] = useState<string[] | undefined>(
+    undefined,
+  );
   const [step5Touched, setStep5Touched] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [aiConfidence, setAiConfidence] = useState<"high" | "medium" | "low" | "">("");
@@ -88,6 +95,38 @@ export default function ListingFlow() {
     [],
   );
 
+  // Re-list: pre-fill the wizard from a prior terminal auction.
+  // Duration/customDays are intentionally left at defaults (chosen fresh).
+  useEffect(() => {
+    if (!relistFrom) return;
+    api
+      .get(`/auctions/${relistFrom}`)
+      .then(({ data }) => {
+        updateForm({
+          brand: data.brand ?? "",
+          model: data.model ?? "",
+          reference: data.reference ?? "",
+          serial: data.serial ?? "",
+          year: data.year ?? "",
+          condition: data.condition || "Excellent",
+          accessories: { box: !!data.hasBox, papers: !!data.hasPapers },
+          description: data.description ?? "",
+          aiValuationMin: data.aiValuationMin ?? 0,
+          aiValuationMax: data.aiValuationMax ?? 0,
+          fulfilment: {
+            ship: !!data.fulfilmentShip,
+            meetup: !!data.fulfilmentMeetup,
+          },
+          dealerRadiusMiles: data.dealerRadiusMiles ?? null,
+        });
+        setRelistInitial(data.photos ?? []);
+        setExistingPhotos(data.photos ?? []);
+      })
+      .catch(() => {
+        // Source unavailable — fall back to a blank wizard.
+      });
+  }, [relistFrom, updateForm]);
+
   const isStep2Valid =
     formData.brand.trim() !== "" &&
     formData.model.trim() !== "" &&
@@ -98,7 +137,7 @@ export default function ListingFlow() {
     formData.duration !== "custom" || formData.customDays >= 1;
 
   const isStepValid = () => {
-    if (step === 1) return photos.length > 0;
+    if (step === 1) return photos.length + existingPhotos.length > 0;
     if (step === 2) return isStep2Valid;
     if (step === 5) return hasFulfilment && hasValidCustomDays;
     return true;
@@ -110,16 +149,19 @@ export default function ListingFlow() {
       return;
     }
     if (step === 1) {
-      // Run AI recognition before advancing; fall back to empty fields on error
-      setActionLoading(true);
-      try {
-        const result = await recogniseWatch(photoFiles);
-        setAiConfidence((result.confidence as "high" | "medium" | "low") || "low");
-        updateForm({ ...result });
-      } catch {
-        // AI failed — user fills manually in step 2
-      } finally {
-        setActionLoading(false);
+      // Re-list keeps the pre-filled details — skip AI recognition so it
+      // doesn't overwrite them. Only run recognition for fresh listings.
+      if (!relistFrom) {
+        setActionLoading(true);
+        try {
+          const result = await recogniseWatch(photoFiles);
+          setAiConfidence((result.confidence as "high" | "medium" | "low") || "low");
+          updateForm({ ...result });
+        } catch {
+          // AI failed — user fills manually in step 2
+        } finally {
+          setActionLoading(false);
+        }
       }
       setStep(2);
     } else if (step < 5) {
@@ -149,6 +191,11 @@ export default function ListingFlow() {
         }
         // Actual File objects (not object URLs)
         photoFiles.forEach((f) => form.append("photos", f));
+        // Re-list: kept prior-auction photos are copied server-side.
+        if (relistFrom) {
+          form.append("relistFrom", relistFrom);
+          existingPhotos.forEach((u) => form.append("existingPhotos", u));
+        }
 
         await api.post("/auctions", form);
 
@@ -163,6 +210,19 @@ export default function ListingFlow() {
         setActionLoading(false);
       }
     }
+  };
+
+  // Abandon the re-list prefill and start a blank listing from scratch.
+  const handleStartFresh = () => {
+    setFormData(INITIAL_FORM);
+    setPhotos([]);
+    setPhotoFiles([]);
+    setExistingPhotos([]);
+    setRelistInitial(undefined);
+    setAiConfidence("");
+    setStep5Touched(false);
+    setStep(1);
+    router.replace("/seller/listings/new");
   };
 
   const handleBack = () => {
@@ -194,6 +254,27 @@ export default function ListingFlow() {
           watchName={watchName}
           onDone={() => router.push("/seller/dashboard")}
         />
+      )}
+
+      {/* listing-flow__relist-banner: signals pre-filled re-list mode */}
+      {relistFrom && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-primary/5 border border-primary/20 rounded-xl px-4 py-3 mb-6">
+          <div className="flex items-start gap-3 flex-1">
+            <RotateCcw className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <p className="text-sm text-neutral-3">
+              <span className="font-semibold text-black">Re-listing</span> from a
+              previous auction — details and photos are pre-filled. Review them
+              and choose a fresh auction duration before launching.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleStartFresh}
+            className="shrink-0 text-sm font-semibold text-primary hover:text-primary/80 transition-colors whitespace-nowrap self-start sm:self-auto"
+          >
+            List a new watch instead
+          </button>
+        </div>
       )}
 
       {/* listing-flow__header: step title + counter */}
@@ -232,9 +313,12 @@ export default function ListingFlow() {
       <div className="listing-flow__step-content mb-8 md:mb-12">
         {step === 1 && (
           <Step1Photos
-            onPhotosChange={(urls, files) => {
+            key={relistInitial ? "relist" : "fresh"}
+            initialExisting={relistInitial}
+            onPhotosChange={(urls, files, existingUrls) => {
               setPhotos(urls);
               setPhotoFiles(files);
+              setExistingPhotos(existingUrls);
             }}
           />
         )}
@@ -251,7 +335,7 @@ export default function ListingFlow() {
             updateForm={updateForm}
             showFulfilmentError={step5Touched}
             showCustomDaysError={step5Touched}
-            firstPhoto={photos[0]}
+            firstPhoto={existingPhotos[0] ?? photos[0]}
           />
         )}
       </div>

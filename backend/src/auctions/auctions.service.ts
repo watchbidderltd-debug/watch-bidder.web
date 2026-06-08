@@ -5,7 +5,19 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { and, asc, eq, isNull, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  isNotNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
@@ -40,13 +52,40 @@ export class AuctionsService {
     files: Express.Multer.File[],
     sellerId: string,
   ) {
-    // 1. Upload all photos to S3 in parallel
-    let photoUrls: string[];
+    // 1. Upload any newly added photos to S3 in parallel
+    let uploadedUrls: string[];
     try {
-      photoUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
+      uploadedUrls = await Promise.all(files.map((f) => this.s3.upload(f)));
     } catch {
       throw new InternalServerErrorException('Photo upload failed');
     }
+
+    // 1b. Re-list: copy the kept prior-auction photos to fresh keys so the new
+    // auction owns its own S3 objects (original auction left untouched).
+    let copiedUrls: string[] = [];
+    if (dto.relistFrom && dto.existingPhotos?.length) {
+      const [source] = await this.db
+        .select({
+          sellerId: auctionsTable.sellerId,
+          photos: auctionsTable.photos,
+        })
+        .from(auctionsTable)
+        .where(eq(auctionsTable.id, dto.relistFrom))
+        .limit(1);
+      if (!source || source.sellerId !== sellerId) {
+        throw new BadRequestException('Invalid re-list source auction');
+      }
+      // Only copy URLs that genuinely belong to the source auction.
+      const kept = dto.existingPhotos.filter((u) => source.photos.includes(u));
+      try {
+        copiedUrls = await Promise.all(kept.map((u) => this.s3.copyObject(u)));
+      } catch {
+        throw new InternalServerErrorException('Photo copy failed');
+      }
+    }
+
+    // Copied prior photos first (preserve main-photo order), then new uploads.
+    const photoUrls = [...copiedUrls, ...uploadedUrls];
 
     // 2. Resolve seller postcode → lat/lng snapshot
     const [seller] = await this.db
@@ -225,6 +264,43 @@ export class AuctionsService {
       )
       .groupBy(auctionsTable.id)
       .orderBy(asc(auctionsTable.endsAt));
+  }
+
+  // Terminal auctions the seller can re-list (ended without sale, or closed).
+  async findMinePast(sellerId: string) {
+    return this.db
+      .select({
+        id: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        serial: auctionsTable.serial,
+        condition: auctionsTable.condition,
+        endsAt: auctionsTable.endsAt,
+        createdAt: auctionsTable.createdAt,
+        photos: auctionsTable.photos,
+        aiValuationMin: auctionsTable.aiValuationMin,
+        aiValuationMax: auctionsTable.aiValuationMax,
+        status: auctionsTable.status,
+        bidCount: sql<number>`COUNT(${bidsTable.id})::int`,
+      })
+      .from(auctionsTable)
+      .leftJoin(
+        bidsTable,
+        and(
+          eq(bidsTable.auctionId, auctionsTable.id),
+          ne(bidsTable.status, 'cancelled'),
+        ),
+      )
+      .where(
+        and(
+          eq(auctionsTable.sellerId, sellerId),
+          inArray(auctionsTable.status, ['ended', 'closed']),
+          eq(auctionsTable.audience, 'public'),
+        ),
+      )
+      .groupBy(auctionsTable.id)
+      .orderBy(desc(auctionsTable.updatedAt));
   }
 
   async findOneForDealer(id: string, dealerId: string) {

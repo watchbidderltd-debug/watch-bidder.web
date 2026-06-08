@@ -3,40 +3,65 @@
 import { useRef, useState } from "react";
 import { CloudUpload, Camera, X, ImageIcon } from "lucide-react";
 
-interface UploadedFile {
+interface PhotoItem {
   name: string;
   url: string;
-  raw: File;
+  raw?: File; // present for newly uploaded photos, absent for pre-filled (re-list) ones
+  existing: boolean;
 }
 
 interface Props {
-  onPhotosChange: (urls: string[], files: File[]) => void;
+  // Re-list: prior-auction photo URLs to seed as removable previews.
+  initialExisting?: string[];
+  // Reports new-file object URLs, the raw Files, and kept existing URLs.
+  onPhotosChange: (
+    newFileUrls: string[],
+    files: File[],
+    existingUrls: string[],
+  ) => void;
 }
 
-export default function Step1Photos({ onPhotosChange }: Props) {
+export default function Step1Photos({ initialExisting, onPhotosChange }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  const [files, setFiles] = useState<UploadedFile[]>([]);
+  // Seeded from re-list source; parent already holds these URLs in its own
+  // state, so this component only needs to report subsequent edits.
+  const [items, setItems] = useState<PhotoItem[]>(() =>
+    (initialExisting ?? []).map((url) => ({ name: url, url, existing: true })),
+  );
   const [dragging, setDragging] = useState(false);
+
+  const report = (list: PhotoItem[]) =>
+    onPhotosChange(
+      list.filter((i) => !i.existing).map((i) => i.url),
+      list.filter((i) => i.raw).map((i) => i.raw as File),
+      list.filter((i) => i.existing).map((i) => i.url),
+    );
 
   const addFiles = (incoming: FileList | null) => {
     if (!incoming) return;
     const valid = Array.from(incoming).filter(
       (f) => f.type.startsWith("image/") && f.size <= 10 * 1024 * 1024
     );
-    const mapped = valid.map((f) => ({ name: f.name, url: URL.createObjectURL(f), raw: f }));
-    setFiles((prev) => {
+    const mapped: PhotoItem[] = valid.map((f) => ({
+      name: f.name,
+      url: URL.createObjectURL(f),
+      raw: f,
+      existing: false,
+    }));
+    setItems((prev) => {
       const next = [...prev, ...mapped];
-      onPhotosChange(next.map((f) => f.url), next.map((f) => f.raw));
+      report(next);
       return next;
     });
   };
 
   const removeFile = (index: number) => {
-    setFiles((prev) => {
-      URL.revokeObjectURL(prev[index].url);
+    setItems((prev) => {
+      const target = prev[index];
+      if (!target.existing) URL.revokeObjectURL(target.url);
       const next = prev.filter((_, i) => i !== index);
-      onPhotosChange(next.map((f) => f.url), next.map((f) => f.raw));
+      report(next);
       return next;
     });
   };
@@ -91,10 +116,10 @@ export default function Step1Photos({ onPhotosChange }: Props) {
       </button>
 
       {/* step1-photos__previews */}
-      {files.length > 0 && (
+      {items.length > 0 && (
         <div className="step1-photos__previews mt-6 w-full max-w-[640px] grid grid-cols-3 sm:grid-cols-4 gap-3">
-          {files.map((f, i) => (
-            <div key={i} className="step1-photos__preview-item relative group aspect-square">
+          {items.map((f, i) => (
+            <div key={f.url} className="step1-photos__preview-item relative group aspect-square">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={f.url}

@@ -89,4 +89,18 @@ export class CreateAuctionDto {
   @IsOptional()
   @Transform(({ value }) => (value !== undefined ? Number(value) : undefined))
   dealerRadiusMiles?: number;
+
+  // Re-list: id of the prior auction this listing is being cloned from.
+  @IsString()
+  @IsOptional()
+  relistFrom?: string;
+
+  // Re-list: prior-auction photo URLs the seller kept (copied to fresh keys).
+  // Multipart sends a single value as a string and repeated values as an array.
+  @IsString({ each: true })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === undefined ? undefined : Array.isArray(value) ? value : [value],
+  )
+  existingPhotos?: string[];
 }

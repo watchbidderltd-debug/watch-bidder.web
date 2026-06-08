@@ -49,16 +49,24 @@ export class AuctionsController {
     @Body() dto: CreateAuctionDto,
     @Req() req: { user: { id: string } },
   ) {
-    if (!files || files.length === 0) {
+    const hasFiles = files && files.length > 0;
+    const hasExisting = (dto.existingPhotos?.length ?? 0) > 0;
+    if (!hasFiles && !hasExisting) {
       throw new BadRequestException('At least one photo is required');
     }
-    return this.auctionsService.create(dto, files, req.user.id);
+    return this.auctionsService.create(dto, files ?? [], req.user.id);
   }
 
   @Get('mine')
   @UseGuards(AuthGuard)
   async findMine(@Req() req: { user: { id: string } }) {
     return this.auctionsService.findMine(req.user.id);
+  }
+
+  @Get('mine/past')
+  @UseGuards(AuthGuard)
+  async findMinePast(@Req() req: { user: { id: string } }) {
+    return this.auctionsService.findMinePast(req.user.id);
   }
 
   @Get('transactions')

@@ -12,6 +12,7 @@ import {
   Watch,
   Handshake,
   ChevronRight,
+  RotateCcw,
 } from "lucide-react";
 
 interface Auction {
@@ -288,12 +289,70 @@ function SecondaryCard({ auction }: { auction: Auction }) {
   );
 }
 
+// Terminal auction the seller can re-list. Links to detail; a separate
+// Re-list action clones it into a fresh listing.
+function PastCard({ auction }: { auction: Auction }) {
+  const photo = auction.photos[0];
+  const label = auction.status === "closed" ? "Closed" : "Ended";
+
+  return (
+    <div className="bg-white border border-neutral-8 p-5 flex flex-col">
+      <Link href={`/seller/listings/${auction.id}`} className="block group">
+        <div className="relative w-full h-35 bg-neutral-9 flex items-center justify-center rounded mb-4 overflow-hidden">
+          {photo ? (
+            <Image
+              src={photo}
+              alt={`${auction.brand} ${auction.model}`}
+              fill
+              className="object-contain opacity-80 group-hover:opacity-100 transition-opacity"
+            />
+          ) : (
+            <Watch className="w-10 h-10 text-neutral-5 group-hover:text-primary/40 transition-colors" />
+          )}
+        </div>
+
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-black truncate">
+              {auction.brand} {auction.model}
+            </p>
+            {auction.reference && (
+              <p className="text-xs text-neutral-5 mt-0.5 truncate">
+                {auction.reference}
+              </p>
+            )}
+          </div>
+          <span className="text-[11px] font-semibold text-neutral-5 border border-neutral-7 px-2 py-0.5 rounded-full shrink-0">
+            {label}
+          </span>
+        </div>
+      </Link>
+
+      <div className="flex items-center justify-between gap-2 pt-3 border-t border-neutral-8 mt-auto">
+        <span className="text-xs text-neutral-4 whitespace-nowrap">
+          £{auction.aiValuationMin.toLocaleString()} – £
+          {auction.aiValuationMax.toLocaleString()}
+        </span>
+        <Link
+          href={`/seller/listings/new?relistFrom=${auction.id}`}
+          className="flex items-center gap-1.5 text-xs font-semibold text-primary border border-primary/30 px-3 py-1.5 rounded-lg hover:bg-primary/5 transition-colors shrink-0"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          Re-list
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export default function AuctionDashboard({
   auctions,
   transactions,
+  pastAuctions = [],
 }: {
   auctions: Auction[];
   transactions: SellerTransaction[];
+  pastAuctions?: Auction[];
 }) {
   const { data: session } = useSession();
   const userName = session?.user?.name?.split(" ")[0] || "Seller";
@@ -477,6 +536,21 @@ export default function AuctionDashboard({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {secondary.map((a) => (
               <SecondaryCard key={a.id} auction={a} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Past auctions — terminal listings the seller can re-list */}
+      {pastAuctions.length > 0 && (
+        <div className="mt-8 md:mt-10">
+          <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+            <RotateCcw className="w-4 h-4 text-neutral-4" />
+            <h2 className="text-sm font-semibold text-black">Past Auctions</h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pastAuctions.map((a) => (
+              <PastCard key={a.id} auction={a} />
             ))}
           </div>
         </div>

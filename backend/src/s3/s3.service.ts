@@ -2,6 +2,7 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
   S3Client,
   PutObjectCommand,
+  CopyObjectCommand,
   DeleteObjectsCommand,
   DeleteObjectCommand,
   GetObjectCommand,
@@ -77,6 +78,27 @@ export class S3Service {
     } catch (err) {
       console.error('[S3Service] upload failed:', err);
       throw new InternalServerErrorException('Photo upload failed');
+    }
+
+    return `https://${this.bucket}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;
+  }
+
+  // Copy an existing public-bucket object to a fresh key; returns the new URL.
+  // Used by auction re-list so the new auction owns its own S3 objects.
+  async copyObject(sourceUrl: string, folder = 'auctions'): Promise<string> {
+    const sourceKey = this.extractKey(sourceUrl);
+    const key = `${folder}/${Date.now()}-${randomUUID()}`;
+    try {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket: this.bucket,
+          CopySource: encodeURI(`${this.bucket}/${sourceKey}`),
+          Key: key,
+        }),
+      );
+    } catch (err) {
+      console.error('[S3Service] copyObject failed:', err);
+      throw new InternalServerErrorException('Photo copy failed');
     }
 
     return `https://${this.bucket}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;

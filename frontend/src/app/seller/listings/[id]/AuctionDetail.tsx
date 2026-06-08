@@ -14,6 +14,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Handshake,
+  RotateCcw,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
@@ -362,6 +363,17 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
             </span>
           )}
           {(isEnded || isClosed) && (
+            <button
+              onClick={() =>
+                router.push(`/seller/listings/new?relistFrom=${auction.id}`)
+              }
+              className="flex items-center gap-1.5 text-xs font-semibold text-primary border border-primary/30 px-3 py-1.5 rounded-lg hover:bg-primary/5 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Re-list
+            </button>
+          )}
+          {(isEnded || isClosed) && (
             <span className="text-xs font-semibold text-neutral-5 border border-neutral-7 px-3 py-1.5 rounded-lg">
               {isEnded ? "Ended" : "Closed"}
             </span>
@@ -608,12 +620,23 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
             Review the top bids below. Accept one to start a transaction, or
             decline all.
           </p>
-          <button
-            onClick={() => router.push("/seller/dashboard")}
-            className="text-sm font-semibold text-neutral-4 hover:text-black transition-colors"
-          >
-            Decline All Bids & Return to Dashboard
-          </button>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              onClick={() =>
+                router.push(`/seller/listings/new?relistFrom=${auction.id}`)
+              }
+              className="flex items-center gap-2 text-sm font-semibold text-white bg-primary px-5 py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Re-list this watch
+            </button>
+            <button
+              onClick={() => router.push("/seller/dashboard")}
+              className="text-sm font-semibold text-neutral-4 hover:text-black transition-colors"
+            >
+              Decline All Bids & Return to Dashboard
+            </button>
+          </div>
         </div>
       )}
 
@@ -623,9 +646,18 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
           <p className="text-base font-semibold text-neutral-3 mb-1">
             Auction closed
           </p>
-          <p className="text-sm text-neutral-5">
+          <p className="text-sm text-neutral-5 mb-4">
             This listing has been closed and is no longer visible to dealers.
           </p>
+          <button
+            onClick={() =>
+              router.push(`/seller/listings/new?relistFrom=${auction.id}`)
+            }
+            className="inline-flex items-center gap-2 text-sm font-semibold text-white bg-primary px-5 py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Re-list this watch
+          </button>
         </div>
       )}
 

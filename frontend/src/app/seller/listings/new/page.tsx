@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import ListingFlow from "./ListingFlow";
 
 export const metadata = {
@@ -5,5 +6,9 @@ export const metadata = {
 };
 
 export default function NewListingPage() {
-  return <ListingFlow />;
+  return (
+    <Suspense>
+      <ListingFlow />
+    </Suspense>
+  );
 }
