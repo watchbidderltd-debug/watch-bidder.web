@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UploadedFiles,
   UseGuards,
@@ -61,6 +62,25 @@ export class AuctionsController {
   @UseGuards(AuthGuard)
   async findMine(@Req() req: { user: { id: string } }) {
     return this.auctionsService.findMine(req.user.id);
+  }
+
+  // Live eligible-dealer count for the listing-setup radius control.
+  // `radius` omitted (or 'nationwide') means no radius filter.
+  @Get('dealer-reach')
+  @UseGuards(AuthGuard)
+  async dealerReach(
+    @Query('radius') radius: string | undefined,
+    @Req() req: { user: { id: string } },
+  ) {
+    let radiusMiles: number | null = null;
+    if (radius != null && radius !== 'nationwide') {
+      const parsed = Number(radius);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        throw new BadRequestException('radius must be a positive number');
+      }
+      radiusMiles = parsed;
+    }
+    return this.auctionsService.countEligibleDealers(req.user.id, radiusMiles);
   }
 
   @Get('mine/past')

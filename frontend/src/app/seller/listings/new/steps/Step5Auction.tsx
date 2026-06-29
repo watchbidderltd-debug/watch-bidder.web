@@ -1,6 +1,8 @@
 "use client";
 
-import { Watch, Clock, Package, MapPin, Check } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Watch, Clock, Package, MapPin, Check, Loader2 } from "lucide-react";
+import api from "@/lib/api";
 import type { ListingFormData } from "../ListingFlow";
 
 const DURATION_PRESETS = [
@@ -55,6 +57,41 @@ export default function Step5Auction({
 
   const radiusValue = dealerRadiusMiles ?? 500;
   const radiusLabel = dealerRadiusMiles === null ? "Nationwide" : `Within ${radiusValue} miles`;
+
+  // Live eligible-dealer count for the current radius. Recalculated on release
+  // (not during drag) — see commitRadius below.
+  const [reachStatus, setReachStatus] = useState<
+    "loading" | "success" | "error"
+  >("loading");
+  const [reachCount, setReachCount] = useState(0);
+  const [reachHasLocation, setReachHasLocation] = useState(true);
+
+  const fetchReach = useCallback(async (radius: number | null) => {
+    setReachStatus("loading");
+    try {
+      const { data } = await api.get<{ count: number; hasLocation: boolean }>(
+        "/auctions/dealer-reach",
+        { params: { radius: radius === null ? "nationwide" : radius } },
+      );
+      setReachCount(data.count);
+      setReachHasLocation(data.hasLocation);
+      setReachStatus("success");
+    } catch {
+      setReachStatus("error");
+    }
+  }, []);
+
+  // Initial readout for the radius the form opens with.
+  useEffect(() => {
+    fetchReach(dealerRadiusMiles ?? null);
+    // run once on mount — drag releases drive subsequent recalcs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Recalculate when the seller releases the slider (>=500 === nationwide).
+  const commitRadius = (raw: number) => {
+    fetchReach(raw >= 500 ? null : raw);
+  };
 
   const selectedDurationLabel =
     duration === "custom"
@@ -243,9 +280,53 @@ export default function Step5Auction({
                   const v = Number(e.target.value);
                   updateForm({ dealerRadiusMiles: v >= 500 ? null : v });
                 }}
+                onPointerUp={(e) =>
+                  commitRadius(Number(e.currentTarget.value))
+                }
+                onKeyUp={(e) => commitRadius(Number(e.currentTarget.value))}
                 className="w-full h-3 accent-primary cursor-pointer"
               />
             </div>
+          </div>
+
+          {/* step5-auction__radius-reach: live eligible-dealer count */}
+          <div className="step5-auction__radius-reach mt-2 max-w-xs text-xs min-h-4">
+            {reachStatus === "loading" && (
+              <span className="flex items-center gap-1.5 text-neutral-5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Counting dealers…
+              </span>
+            )}
+            {reachStatus === "error" && (
+              <span className="text-error">
+                Couldn&apos;t load dealer count — adjust the radius to retry.
+              </span>
+            )}
+            {reachStatus === "success" && !reachHasLocation && (
+              <span className="text-neutral-5">
+                Add your postcode in your profile to see dealer reach.
+              </span>
+            )}
+            {reachStatus === "success" &&
+              reachHasLocation &&
+              reachCount === 0 && (
+                <span className="text-error font-semibold">
+                  No dealers in this range — widen your radius.
+                </span>
+              )}
+            {reachStatus === "success" &&
+              reachHasLocation &&
+              reachCount > 0 && (
+                <span className="text-neutral-4">
+                  <span className="font-bold text-primary">
+                    {reachCount.toLocaleString()}
+                  </span>{" "}
+                  {reachCount === 1 ? "dealer" : "dealers"}{" "}
+                  {dealerRadiusMiles === null
+                    ? "nationwide"
+                    : `within ${radiusValue} miles`}
+                </span>
+              )}
           </div>
         </div>
 

@@ -159,6 +159,87 @@ export class AuctionsService {
     }
   }
 
+  // Count dealers who would be notified for an auction at the given radius —
+  // mirrors the eligibility geometry in findForDealer (seller location vs each
+  // dealer's address), inverted to fix the seller and vary the dealer. Powers
+  // the live "N dealers within X miles" readout in listing setup.
+  async countEligibleDealers(
+    sellerId: string,
+    radiusMiles: number | null,
+  ): Promise<{ count: number; hasLocation: boolean }> {
+    // Resolve the seller's postcode → coords, same snapshot used at create time.
+    const [seller] = await this.db
+      .select({ postalCode: userTable.postalCode })
+      .from(userTable)
+      .where(eq(userTable.id, sellerId))
+      .limit(1);
+
+    let sellerLat: number | null = null;
+    let sellerLng: number | null = null;
+    if (seller?.postalCode) {
+      const coords = await this.postcodes.getPostcodeCoordinates(
+        seller.postalCode,
+      );
+      if (coords) {
+        sellerLat = coords.lat;
+        sellerLng = coords.lng;
+      }
+    }
+
+    // Nationwide (no radius) — every active dealer with an address is eligible.
+    if (radiusMiles == null) {
+      const result = await this.db.execute(sql`
+        SELECT COUNT(*)::int AS count
+        FROM "user"
+        WHERE role = 'dealer'
+          AND address_latitude IS NOT NULL
+          AND address_longitude IS NOT NULL
+          AND suspended_at IS NULL
+          AND deleted_at IS NULL`);
+      return { count: Number(result.rows[0].count), hasLocation: true };
+    }
+
+    // A radius filter needs the seller's coordinates to measure against.
+    if (sellerLat == null || sellerLng == null) {
+      return { count: 0, hasLocation: false };
+    }
+
+    // lng degree length at the seller's latitude — constant for this query
+    const lngDegreeMiles =
+      Math.abs(Math.cos((sellerLat * Math.PI) / 180)) * 69.0;
+    // Precompute box bounds in JS — passing them as single typed params avoids
+    // Postgres' "unknown / unknown" error from dividing one bind param by another.
+    const minLat = sellerLat - radiusMiles / 69.0;
+    const maxLat = sellerLat + radiusMiles / 69.0;
+    const minLng = sellerLng - radiusMiles / lngDegreeMiles;
+    const maxLng = sellerLng + radiusMiles / lngDegreeMiles;
+
+    const result = await this.db.execute(sql`
+      SELECT COUNT(*)::int AS count
+      FROM "user"
+      WHERE role = 'dealer'
+        AND address_latitude IS NOT NULL
+        AND address_longitude IS NOT NULL
+        AND suspended_at IS NULL
+        AND deleted_at IS NULL
+        -- Bounding box pre-filter — cheap arithmetic before expensive trig
+        AND CAST(address_latitude AS FLOAT) BETWEEN ${minLat} AND ${maxLat}
+        AND CAST(address_longitude AS FLOAT) BETWEEN ${minLng} AND ${maxLng}
+        -- Exact Haversine — runs only on bounding box survivors
+        AND 3959.0 * 2.0 * ASIN(SQRT(
+          POWER(SIN(RADIANS(
+            (CAST(address_latitude AS FLOAT) - ${sellerLat}) / 2.0
+          )), 2) +
+          COS(RADIANS(${sellerLat})) *
+          COS(RADIANS(CAST(address_latitude AS FLOAT))) *
+          POWER(SIN(RADIANS(
+            (CAST(address_longitude AS FLOAT) - ${sellerLng}) / 2.0
+          )), 2)
+        )) <= ${radiusMiles}`);
+
+    return { count: Number(result.rows[0].count), hasLocation: true };
+  }
+
   async close(id: string, sellerId: string) {
     const [updated] = await this.db
       .update(auctionsTable)
