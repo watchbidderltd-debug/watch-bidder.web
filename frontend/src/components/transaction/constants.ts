@@ -38,7 +38,18 @@ export const PHASE_BADGE: Record<string, string> = {
   complete: 'bg-success/15 text-success',
 };
 
-export const CARRIERS = ['Royal Mail', 'DPD', 'DHL', 'UPS', 'Other'];
+// Labels must match backend easypost.provider.ts CARRIER_CODES keys
+// (except 'Other', which falls back to EasyPost carrier auto-detection).
+export const CARRIERS = [
+  'Royal Mail',
+  'Parcelforce',
+  'DPD',
+  'Evri',
+  'DHL',
+  'UPS',
+  'FedEx',
+  'Other',
+];
 
 export const DEALER_DISPUTE_ISSUE_CATEGORIES = [
   "Watch doesn't match the listing description",

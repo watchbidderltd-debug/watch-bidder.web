@@ -12,6 +12,7 @@ import { StripeModule } from '../stripe/stripe.module';
 import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { TrackingModule } from '../tracking/tracking.module';
 import { AuctionSweepService } from './auction-sweep.service';
 
 @Module({
@@ -22,6 +23,7 @@ import { AuctionSweepService } from './auction-sweep.service';
     PlatformSettingsModule,
     PromotionsModule,
     NotificationsModule,
+    TrackingModule,
   ],
   controllers: [AuctionsController, DealerController],
   providers: [

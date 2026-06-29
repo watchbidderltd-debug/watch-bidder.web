@@ -1,3 +1,16 @@
+export type TrackingStatus =
+  | 'pre_transit'
+  | 'in_transit'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'exception';
+
+export interface TrackingEvent {
+  status: TrackingStatus;
+  description: string;
+  occurredAt: string;
+}
+
 export interface Transaction {
   id: string;
   amount: number;
@@ -16,6 +29,9 @@ export interface Transaction {
   paymentStatus: string | null;
   trackingCarrier: string | null;
   trackingNumber: string | null;
+  trackingStatus: TrackingStatus | null;
+  trackingError: string | null;
+  trackingEvents?: TrackingEvent[];
   shippedAt: string | null;
   deliveredAt: string | null;
   meetupProposal: {

@@ -9,10 +9,11 @@ import {
   MessageCircle,
   AlertTriangle,
 } from 'lucide-react';
-import type { Transaction, Role } from '../types';
+import type { Transaction, Role, TrackingStatus } from '../types';
 import { CARRIERS, CARRIER_TRACKING_URL } from '../constants';
 import { formatDate } from '../utils';
 import { Card } from '../common/Card';
+import api from '@/lib/api';
 
 export function ShippingCard({
   role,
@@ -31,6 +32,26 @@ export function ShippingCard({
   const [editing, setEditing] = useState(false);
   const [showDeliveryConfirm, setShowDeliveryConfirm] = useState(false);
   const hasTracking = !!tx.trackingCarrier;
+
+  // Live tracking timeline derived from the normalised provider status +
+  // milestone events (see backend tracking module). Visible to both parties.
+  const STATUS_RANK: Record<string, number> = {
+    pre_transit: 0,
+    in_transit: 1,
+    out_for_delivery: 2,
+    delivered: 3,
+  };
+  const isException = tx.trackingStatus === 'exception';
+  const currentRank =
+    tx.trackingStatus && !isException
+      ? STATUS_RANK[tx.trackingStatus]
+      : tx.deliveredAt
+        ? 3
+        : -1;
+  const eventTime = (s: TrackingStatus): string | null => {
+    const e = tx.trackingEvents?.find((ev) => ev.status === s);
+    return e ? formatDate(e.occurredAt) : null;
+  };
 
   const submitForm = async () => {
     setSaving(true);
@@ -190,21 +211,58 @@ export function ShippingCard({
               )}
           </div>
 
-          {/* Tracking timeline — structure ready for live carrier data */}
+          {/* Delivery exception — shown prominently to both parties */}
+          {isException && (
+            <div className="flex items-start gap-2 rounded-lg border border-accent-orange/30 bg-accent-orange/10 p-3 mb-3">
+              <AlertTriangle
+                size={16}
+                className="text-accent-orange shrink-0 mt-0.5"
+              />
+              <div>
+                <p className="text-sm font-semibold text-accent-orange">
+                  Delivery exception
+                </p>
+                <p className="text-xs text-neutral-4">
+                  The carrier reported a problem (e.g. return to sender). Check
+                  the carrier&apos;s site and contact the other party.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Registration notice — tracking number couldn't be auto-tracked */}
+          {tx.trackingError && (
+            <p className="text-[11px] text-neutral-4 mb-3">
+              We couldn&apos;t auto-track this number — live updates may be
+              unavailable, but manual delivery confirmation still works.
+            </p>
+          )}
+
+          {/* Live tracking timeline */}
           <div className="space-y-0 mb-3">
             {(
               [
                 {
                   label: 'Shipped',
                   time: formatDate(tx.shippedAt),
-                  done: true,
+                  done: !!tx.shippedAt,
                 },
-                { label: 'In Transit', time: null, done: false },
-                { label: 'Out for Delivery', time: null, done: false },
+                {
+                  label: 'In Transit',
+                  time: eventTime('in_transit'),
+                  done: currentRank >= 1,
+                },
+                {
+                  label: 'Out for Delivery',
+                  time: eventTime('out_for_delivery'),
+                  done: currentRank >= 2,
+                },
                 {
                   label: 'Delivered',
-                  time: tx.deliveredAt ? formatDate(tx.deliveredAt) : null,
-                  done: !!tx.deliveredAt,
+                  time: tx.deliveredAt
+                    ? formatDate(tx.deliveredAt)
+                    : eventTime('delivered'),
+                  done: !!tx.deliveredAt || currentRank >= 3,
                 },
               ] as { label: string; time: string | null; done: boolean }[]
             ).map((step, i, arr) => (
@@ -235,9 +293,24 @@ export function ShippingCard({
             ))}
           </div>
           <p className="text-[11px] text-neutral-5 mb-4">
-            Real-time tracking sync coming soon. Check the carrier&apos;s site
-            for live updates.
+            Updates automatically from the carrier. You can also check the
+            carrier&apos;s site for live details.
           </p>
+
+          {/* Dev-only: force delivery so the flow can be demoed past shipping. */}
+          {process.env.NODE_ENV === 'development' && !tx.deliveredAt && (
+            <button
+              onClick={async () => {
+                await api.post('/tracking/dev/mark-delivered', {
+                  transactionId: tx.id,
+                });
+                window.location.reload();
+              }}
+              className="mb-4 w-full rounded-lg border border-dashed border-accent-orange/50 px-3 py-2 text-xs font-semibold text-accent-orange hover:bg-accent-orange/10"
+            >
+              DEV: mark as delivered
+            </button>
+          )}
           {showDeliveryConfirm && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
               <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">

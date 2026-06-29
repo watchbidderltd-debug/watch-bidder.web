@@ -14,6 +14,7 @@ import { PromotionsModule } from './promotions/promotions.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { DealerDocumentsModule } from './dealer-documents/dealer-documents.module';
 import { MailModule } from './mail/mail.module';
+import { TrackingModule } from './tracking/tracking.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { MailModule } from './mail/mail.module';
     PromotionsModule,
     NotificationsModule,
     DealerDocumentsModule,
+    TrackingModule,
   ],
 })
 export class AppModule {}

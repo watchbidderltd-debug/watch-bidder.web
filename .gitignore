@@ -19,8 +19,10 @@ dist
 # env files
 .env*
 
-# scripts (local test/dev utilities)
-backend/scripts/
+# scripts: ignore local experiments, but keep shared dev tooling
+backend/scripts/*
+!backend/scripts/dev-tunnel.sh
+!backend/scripts/simulate-tracking.ts
 
 # misc
 .DS_Store

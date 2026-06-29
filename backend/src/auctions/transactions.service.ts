@@ -7,11 +7,13 @@ import { S3Service } from '../s3/s3.service';
 import { FeeService } from '../stripe/fee.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { TrackingService } from '../tracking/tracking.service';
 import {
   auctionsTable,
   disputesTable,
   transactionsTable,
   transactionEventsTable,
+  transactionTrackingEventsTable,
   userTable,
 } from '../database/schema';
 import { emitTransactionEvent } from './auction-utils';
@@ -42,6 +44,7 @@ export class TransactionsService {
     private fee: FeeService,
     private settings: PlatformSettingsService,
     private notifications: NotificationsService,
+    private tracking: TrackingService,
   ) {}
 
   async getTransaction(transactionId: string, userId: string) {
@@ -67,6 +70,8 @@ export class TransactionsService {
         paymentStatus: transactionsTable.paymentStatus,
         trackingCarrier: transactionsTable.trackingCarrier,
         trackingNumber: transactionsTable.trackingNumber,
+        trackingStatus: transactionsTable.trackingStatus,
+        trackingError: transactionsTable.trackingError,
         shippedAt: transactionsTable.shippedAt,
         deliveredAt: transactionsTable.deliveredAt,
         meetupProposal: transactionsTable.meetupProposal,
@@ -214,9 +219,22 @@ export class TransactionsService {
     // Verification auto-accept on timer expiry is handled by AuctionSweepService
     // (runs every minute), so reads no longer mutate state here.
     if (!row) return null;
+
+    // Normalised live-tracking milestones (visible to both parties).
+    const trackingEvents = await this.db
+      .select({
+        status: transactionTrackingEventsTable.status,
+        description: transactionTrackingEventsTable.description,
+        occurredAt: transactionTrackingEventsTable.occurredAt,
+      })
+      .from(transactionTrackingEventsTable)
+      .where(eq(transactionTrackingEventsTable.transactionId, transactionId))
+      .orderBy(transactionTrackingEventsTable.occurredAt);
+
     return {
       ...row,
       ...(disputeFields ?? {}),
+      trackingEvents,
     };
   }
 
@@ -263,6 +281,7 @@ export class TransactionsService {
         fulfilmentMethod: transactionsTable.fulfilmentMethod,
         paymentStatus: transactionsTable.paymentStatus,
         trackingCarrier: transactionsTable.trackingCarrier,
+        trackingProviderId: transactionsTable.trackingProviderId,
         deliveredAt: transactionsTable.deliveredAt,
         verifiedAt: transactionsTable.verifiedAt,
         completedAt: transactionsTable.completedAt,
@@ -338,6 +357,34 @@ export class TransactionsService {
     for (const field of TIMESTAMP_FIELDS) {
       if (typeof coerced[field] === 'string') {
         coerced[field] = new Date(coerced[field] as never);
+      }
+    }
+
+    // Register a tracker with the provider when the seller first submits
+    // tracking. Non-blocking: a failure is surfaced via trackingError but never
+    // aborts the transaction — the manual delivery flow stays available.
+    const newCarrier =
+      typeof data.trackingCarrier === 'string'
+        ? data.trackingCarrier
+        : undefined;
+    const newTrackingNumber =
+      typeof data.trackingNumber === 'string' ? data.trackingNumber : undefined;
+    if (newCarrier && newTrackingNumber && !tx.trackingProviderId) {
+      try {
+        const result = await this.tracking.registerTracker(
+          newCarrier,
+          newTrackingNumber,
+        );
+        coerced.trackingProviderId = result.trackerId;
+        coerced.trackingStatus = result.status ?? 'pre_transit';
+        coerced.trackingError = null;
+      } catch (err) {
+        coerced.trackingError =
+          err instanceof Error ? err.message : 'Tracking registration failed';
+        console.error(
+          '[TransactionsService] tracker registration failed:',
+          err,
+        );
       }
     }
 

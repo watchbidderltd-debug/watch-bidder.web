@@ -25,6 +25,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   payment_received: "transactions",
   shipment_shipped: "transactions",
   shipment_delivered: "transactions",
+  tracking_exception: "transactions",
   verification_started: "transactions",
   verification_auto_accepted: "transactions",
   revised_price_proposed: "transactions",

@@ -194,6 +194,9 @@ export const transactionsTable = pgTable('transactions', {
   paymentStatus: text('payment_status'), // 'sent'|'received'
   trackingCarrier: text('tracking_carrier'),
   trackingNumber: text('tracking_number'),
+  trackingProviderId: text('tracking_provider_id'),
+  trackingStatus: text('tracking_status'), // normalised: pre_transit|in_transit|out_for_delivery|delivered|exception
+  trackingError: text('tracking_error'), // registration failure surfaced to seller
   shippedAt: timestamp('shipped_at'),
   deliveredAt: timestamp('delivered_at'),
   disputeRaisedAt: timestamp('dispute_raised_at'),
@@ -334,6 +337,27 @@ export const transactionEventsTable = pgTable('transaction_events', {
   visibleTo: text('visible_to'), // null = both parties, 'seller'|'dealer' = party-only
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
+
+export const transactionTrackingEventsTable = pgTable(
+  'transaction_tracking_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactionsTable.id, { onDelete: 'cascade' }),
+    status: text('status').notNull(), // normalised tracking status
+    description: text('description').notNull(),
+    occurredAt: timestamp('occurred_at').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('transaction_tracking_events_dedupe_uniq').on(
+      t.transactionId,
+      t.status,
+      t.occurredAt,
+    ),
+  ],
+);
 
 export const pendingFeesTable = pgTable('pending_fees', {
   id: uuid('id').primaryKey().defaultRandom(),
