@@ -4,10 +4,10 @@ import { Watch, Clock, Package, MapPin, Check } from "lucide-react";
 import type { ListingFormData } from "../ListingFlow";
 
 const DURATION_PRESETS = [
-  { value: "1d", label: "1 Day", desc: "Quick auction for high-demand pieces" },
-  { value: "3d", label: "3 Days", desc: "Standard auction length" },
-  { value: "7d", label: "7 Days", desc: "Full week of visibility" },
-  { value: "14d", label: "14 Days", desc: "Extended auction for rare pieces" },
+  { value: "15m", label: "15 Minutes", desc: "Lightning round for hot pieces" },
+  { value: "30m", label: "30 Minutes", desc: "Quick auction, short window" },
+  { value: "1h", label: "1 Hour", desc: "Balanced window for most listings" },
+  { value: "6h", label: "6 Hours", desc: "Extended reach across the day" },
 ];
 
 const FULFILMENT_OPTIONS = [
@@ -29,7 +29,7 @@ interface Props {
   formData: ListingFormData;
   updateForm: (updates: Partial<ListingFormData>) => void;
   showFulfilmentError: boolean;
-  showCustomDaysError: boolean;
+  showCustomError: boolean;
   firstPhoto?: string;
 }
 
@@ -37,12 +37,12 @@ export default function Step5Auction({
   formData,
   updateForm,
   showFulfilmentError,
-  showCustomDaysError,
+  showCustomError,
   firstPhoto,
 }: Props) {
   const {
     duration,
-    customDays,
+    customHours,
     fulfilment,
     dealerRadiusMiles,
     brand,
@@ -58,7 +58,7 @@ export default function Step5Auction({
 
   const selectedDurationLabel =
     duration === "custom"
-      ? `${customDays} Day${customDays !== 1 ? "s" : ""}`
+      ? `${customHours} Hour${customHours !== 1 ? "s" : ""}`
       : (DURATION_PRESETS.find((d) => d.value === duration)?.label ?? "");
 
   const selectedFulfilmentLabels =
@@ -107,45 +107,50 @@ export default function Step5Auction({
             </button>
           </div>
 
-          {/* step5-auction__custom-days */}
+          {/* step5-auction__custom-hours */}
           {duration === "custom" && (
-            <div className="step5-auction__custom-days flex items-center gap-3 mb-4">
+            <div className="step5-auction__custom-hours flex items-center gap-3 mb-4">
               <Clock className="w-4 h-4 text-primary flex-shrink-0" />
               <input
                 type="number"
                 min="1"
-                max="90"
-                value={customDays === 0 ? "" : customDays}
+                max="24"
+                value={customHours === 0 ? "" : customHours}
                 placeholder="1"
                 onChange={(e) =>
                   updateForm({
-                    customDays: parseInt(e.target.value) || 0,
+                    customHours: parseInt(e.target.value) || 0,
                     duration: "custom",
                   })
                 }
                 onBlur={(e) =>
                   updateForm({
-                    customDays: Math.max(1, parseInt(e.target.value) || 1),
+                    customHours: Math.min(
+                      24,
+                      Math.max(1, parseInt(e.target.value) || 1),
+                    ),
                     duration: "custom",
                   })
                 }
                 className="w-20 border border-neutral-7 rounded-lg px-3 py-2 text-sm font-bold text-black text-center bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
-              <span className="text-sm text-neutral-4">days</span>
+              <span className="text-sm text-neutral-4">hours</span>
             </div>
           )}
 
           <p className="text-xs text-neutral-5">
             {duration === "custom"
-              ? `Your auction will run for ${customDays} day${customDays !== 1 ? "s" : ""}.`
+              ? `Your auction will run for ${customHours} hour${customHours !== 1 ? "s" : ""}.`
               : (DURATION_PRESETS.find((d) => d.value === duration)?.desc ??
                 "")}
           </p>
-          {showCustomDaysError && duration === "custom" && customDays < 1 && (
-            <p className="text-xs text-error mt-2">
-              Please enter a valid number of days
-            </p>
-          )}
+          {showCustomError &&
+            duration === "custom" &&
+            (customHours < 1 || customHours > 24) && (
+              <p className="text-xs text-error mt-2">
+                Please enter a number of hours between 1 and 24
+              </p>
+            )}
         </div>
 
         {/* step5-auction__fulfilment */}

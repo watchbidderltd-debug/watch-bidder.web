@@ -66,10 +66,9 @@ function timeAgo(dateStr: string) {
 
 function formatTimeLeft(endsAt: string, now: number) {
   const diff = new Date(endsAt).getTime() - now;
-  if (diff <= 0) return { days: "00", hrs: "00", min: "00", sec: "00" };
+  if (diff <= 0) return { hrs: "00", min: "00", sec: "00" };
   return {
-    days: String(Math.floor(diff / (1000 * 60 * 60 * 24))).padStart(2, "0"),
-    hrs: String(Math.floor((diff / (1000 * 60 * 60)) % 24)).padStart(2, "0"),
+    hrs: String(Math.floor(diff / (1000 * 60 * 60))).padStart(2, "0"),
     min: String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, "0"),
     sec: String(Math.floor((diff / 1000) % 60)).padStart(2, "0"),
   };
@@ -548,9 +547,8 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
               <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium block mb-2">
                 {isEnded || isClosed || isSold ? "Ended" : "Time Left"}
               </span>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {[
-                  { value: timeLeft.days, label: "Days" },
                   { value: timeLeft.hrs, label: "Hrs" },
                   { value: timeLeft.min, label: "Min" },
                   { value: timeLeft.sec, label: "Sec" },

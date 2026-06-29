@@ -92,11 +92,9 @@ function useNow() {
 
 function getTimeComponents(endsAt: string, now: number) {
   const diff = new Date(endsAt).getTime() - now;
-  if (diff <= 0)
-    return { days: '00', hrs: '00', min: '00', sec: '00', ended: true };
+  if (diff <= 0) return { hrs: '00', min: '00', sec: '00', ended: true };
   return {
-    days: String(Math.floor(diff / 86400000)).padStart(2, '0'),
-    hrs: String(Math.floor((diff / 3600000) % 24)).padStart(2, '0'),
+    hrs: String(Math.floor(diff / 3600000)).padStart(2, '0'),
     min: String(Math.floor((diff / 60000) % 60)).padStart(2, '0'),
     sec: String(Math.floor((diff / 1000) % 60)).padStart(2, '0'),
     ended: false,
@@ -850,9 +848,8 @@ export default function DealerAuctionDetailPage() {
                     Auction Ended
                   </div>
                 ) : (
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     {[
-                      { val: time.days, label: 'Days' },
                       { val: time.hrs, label: 'Hrs' },
                       { val: time.min, label: 'Min' },
                       { val: time.sec, label: 'Sec' },
@@ -1001,7 +998,7 @@ export default function DealerAuctionDetailPage() {
                   </div>
                 ) : (
                   <div className="text-xs text-neutral-4 tabular-nums">
-                    {time.days}d {time.hrs}h {time.min}m {time.sec}s
+                    {time.hrs}h {time.min}m {time.sec}s
                   </div>
                 )}
                 {bidError && (

@@ -47,7 +47,7 @@ export interface ListingFormData {
   aiValuationMin: number;
   aiValuationMax: number;
   duration: string;
-  customDays: number;
+  customHours: number;
   fulfilment: { ship: boolean; meetup: boolean };
   dealerRadiusMiles: number | null;
 }
@@ -63,8 +63,8 @@ const INITIAL_FORM: ListingFormData = {
   description: "",
   aiValuationMin: 0,
   aiValuationMax: 0,
-  duration: "3d",
-  customDays: 5,
+  duration: "1h",
+  customHours: 2,
   fulfilment: { ship: true, meetup: false },
   dealerRadiusMiles: 500,
 };
@@ -96,7 +96,7 @@ export default function ListingFlow() {
   );
 
   // Re-list: pre-fill the wizard from a prior terminal auction.
-  // Duration/customDays are intentionally left at defaults (chosen fresh).
+  // Duration/customHours are intentionally left at defaults (chosen fresh).
   useEffect(() => {
     if (!relistFrom) return;
     api
@@ -133,13 +133,14 @@ export default function ListingFlow() {
     (!formData.year || /^\d{4}s?$/.test(formData.year));
 
   const hasFulfilment = formData.fulfilment.ship || formData.fulfilment.meetup;
-  const hasValidCustomDays =
-    formData.duration !== "custom" || formData.customDays >= 1;
+  const hasValidCustom =
+    formData.duration !== "custom" ||
+    (formData.customHours >= 1 && formData.customHours <= 24);
 
   const isStepValid = () => {
     if (step === 1) return photos.length + existingPhotos.length > 0;
     if (step === 2) return isStep2Valid;
-    if (step === 5) return hasFulfilment && hasValidCustomDays;
+    if (step === 5) return hasFulfilment && hasValidCustom;
     return true;
   };
 
@@ -179,8 +180,12 @@ export default function ListingFlow() {
         form.append("description", formData.description);
         form.append("aiValuationMin", String(formData.aiValuationMin));
         form.append("aiValuationMax", String(formData.aiValuationMax));
-        form.append("duration", formData.duration);
-        form.append("customDays", String(formData.customDays));
+        form.append(
+          "duration",
+          formData.duration === "custom"
+            ? `${formData.customHours}h`
+            : formData.duration,
+        );
         // Nested objects as bracket notation (parsed by Express qs)
         form.append("accessories[box]", String(formData.accessories.box));
         form.append("accessories[papers]", String(formData.accessories.papers));
@@ -334,7 +339,7 @@ export default function ListingFlow() {
             formData={formData}
             updateForm={updateForm}
             showFulfilmentError={step5Touched}
-            showCustomDaysError={step5Touched}
+            showCustomError={step5Touched}
             firstPhoto={existingPhotos[0] ?? photos[0]}
           />
         )}

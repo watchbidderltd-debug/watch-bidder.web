@@ -1,13 +1,12 @@
 import { Type, Transform } from 'class-transformer';
 import {
   IsBoolean,
-  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
-  Min,
+  Matches,
   ValidateNested,
 } from 'class-validator';
 
@@ -72,13 +71,11 @@ export class CreateAuctionDto {
   @Transform(({ value }) => Number(value))
   aiValuationMax: number;
 
-  @IsIn(['1d', '3d', '7d', '14d', 'custom'])
+  // Preset ("15m" | "30m" | "1h" | "6h") or custom whole hours ("{N}h", 1-24).
+  @Matches(/^(?:15m|30m|(?:[1-9]|1[0-9]|2[0-4])h)$/, {
+    message: 'duration must be 15m, 30m, or a whole number of hours (1-24h)',
+  })
   duration: string;
-
-  @IsNumber()
-  @Min(1)
-  @Transform(({ value }) => Number(value))
-  customDays: number;
 
   @ValidateNested()
   @Type(() => FulfilmentDto)

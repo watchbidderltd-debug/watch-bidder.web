@@ -47,8 +47,8 @@ const INITIAL_FORM: ListingFormData = {
   description: "",
   aiValuationMin: 0,
   aiValuationMax: 0,
-  duration: "3d",
-  customDays: 5,
+  duration: "1h",
+  customHours: 2,
   fulfilment: { ship: true, meetup: false },
   dealerRadiusMiles: 500,
 };
@@ -102,13 +102,14 @@ export default function DealerListingFlow() {
     (!formData.year || /^\d{4}s?$/.test(formData.year));
 
   const hasFulfilment = formData.fulfilment.ship || formData.fulfilment.meetup;
-  const hasValidCustomDays =
-    formData.duration !== "custom" || formData.customDays >= 1;
+  const hasValidCustom =
+    formData.duration !== "custom" ||
+    (formData.customHours >= 1 && formData.customHours <= 24);
 
   const isStepValid = () => {
     if (step === 1) return photos.length > 0;
     if (step === 2) return isStep2Valid;
-    if (step === 5) return hasFulfilment && hasValidCustomDays;
+    if (step === 5) return hasFulfilment && hasValidCustom;
     return true;
   };
 
@@ -144,8 +145,12 @@ export default function DealerListingFlow() {
         form.append("description", formData.description);
         form.append("aiValuationMin", String(formData.aiValuationMin));
         form.append("aiValuationMax", String(formData.aiValuationMax));
-        form.append("duration", formData.duration);
-        form.append("customDays", String(formData.customDays));
+        form.append(
+          "duration",
+          formData.duration === "custom"
+            ? `${formData.customHours}h`
+            : formData.duration,
+        );
         form.append("accessories[box]", String(formData.accessories.box));
         form.append("accessories[papers]", String(formData.accessories.papers));
         form.append("fulfilment[ship]", String(formData.fulfilment.ship));
@@ -259,7 +264,7 @@ export default function DealerListingFlow() {
             formData={formData}
             updateForm={updateForm}
             showFulfilmentError={step5Touched}
-            showCustomDaysError={step5Touched}
+            showCustomError={step5Touched}
             firstPhoto={photos[0]}
           />
         )}

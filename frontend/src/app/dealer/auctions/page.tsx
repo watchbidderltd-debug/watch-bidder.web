@@ -75,11 +75,10 @@ function useNow() {
 function getTimeRemaining(endsAt: string, now: number) {
   const diff = new Date(endsAt).getTime() - now;
   if (diff <= 0) return 'Ended';
-  const d = Math.floor(diff / 86400000);
-  const h = Math.floor((diff / 3600000) % 24);
+  const h = Math.floor(diff / 3600000);
   const m = Math.floor((diff / 60000) % 60);
   const s = Math.floor((diff / 1000) % 60);
-  return `${String(d).padStart(2, '0')}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
 }
 
 function getTimeProgress(createdAt: string, endsAt: string, now: number) {

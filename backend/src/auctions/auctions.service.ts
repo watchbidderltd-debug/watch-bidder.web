@@ -33,6 +33,7 @@ import {
   userTable,
 } from '../database/schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
+import { durationToMs } from './auction-utils';
 import { dealerBidsLink } from './notification-helpers';
 
 @Injectable()
@@ -116,11 +117,8 @@ export class AuctionsService {
       );
     }
 
-    // 3. Compute endsAt from duration string or customDays
-    const durationDays =
-      dto.duration === 'custom' ? dto.customDays : parseInt(dto.duration);
-    const endsAt = new Date();
-    endsAt.setDate(endsAt.getDate() + durationDays);
+    // 3. Compute endsAt from the selected duration token
+    const endsAt = new Date(Date.now() + durationToMs(dto.duration));
 
     // 4. Insert auction row
     try {
@@ -140,7 +138,6 @@ export class AuctionsService {
           aiValuationMin: dto.aiValuationMin,
           aiValuationMax: dto.aiValuationMax,
           duration: dto.duration,
-          customDays: dto.customDays,
           endsAt,
           fulfilmentShip: dto.fulfilment.ship,
           fulfilmentMeetup: dto.fulfilment.meetup,
@@ -555,10 +552,7 @@ export class AuctionsService {
     }
 
     // 3. Compute endsAt
-    const durationDays =
-      dto.duration === 'custom' ? dto.customDays : parseInt(dto.duration);
-    const endsAt = new Date();
-    endsAt.setDate(endsAt.getDate() + durationDays);
+    const endsAt = new Date(Date.now() + durationToMs(dto.duration));
 
     // 4. Charge listing fee — if this throws, no auction is created
     const basePence = await this.getListingFeePence();
@@ -595,7 +589,6 @@ export class AuctionsService {
           aiValuationMin: dto.aiValuationMin,
           aiValuationMax: dto.aiValuationMax,
           duration: dto.duration,
-          customDays: dto.customDays,
           endsAt,
           fulfilmentShip: dto.fulfilment.ship,
           fulfilmentMeetup: dto.fulfilment.meetup,

@@ -38,15 +38,17 @@ export class AuctionSweepService {
     await this.autoAcceptVerification();
   }
 
-  // Warn the owner once when an auction has under an hour left. dedupeKey makes
-  // it fire exactly once even though the row keeps matching every minute.
+  // Warn the owner once when an auction enters its final 20% of run time. The
+  // threshold is proportional so it stays meaningful across the short windows
+  // (15m → ~3m left, 1h → ~12m, 6h → ~72m). dedupeKey makes it fire exactly
+  // once even though the row keeps matching every minute.
   private async notifyEndingSoon(): Promise<void> {
     const rows = await this.db.execute(
       sql`SELECT a.id, a.seller_id, a.brand, a.model, a.audience
           FROM auctions a
           WHERE a.status = 'active'
             AND a.ends_at > now()
-            AND a.ends_at <= now() + interval '1 hour'
+            AND a.ends_at - now() < (a.ends_at - a.created_at) * 0.2
             AND NOT EXISTS (
               SELECT 1 FROM notifications n
               WHERE n.dedupe_key = 'auction_ending_soon:' || a.id
@@ -57,7 +59,7 @@ export class AuctionSweepService {
       await this.safeNotify(
         row.seller_id,
         'auction_ending_soon',
-        `Your auction for ${row.brand} ${row.model} ends in under an hour.`,
+        `Your auction for ${row.brand} ${row.model} is ending soon.`,
         {
           auctionId: row.id,
           link: auctionOwnerLink({ id: row.id, audience: row.audience }),

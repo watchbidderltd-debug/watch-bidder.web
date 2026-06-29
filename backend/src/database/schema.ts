@@ -122,7 +122,9 @@ export const auctionsTable = pgTable(
     aiValuationMax: integer('ai_valuation_max').notNull(),
 
     // Auction config
-    duration: text('duration').notNull(), // "1d"|"3d"|"7d"|"14d"|"custom"
+    duration: text('duration').notNull(), // "15m"|"30m"|"1h"|"6h" or custom "{N}h"
+    // Deprecated: unused since durations moved to minutes/hours (custom is
+    // encoded directly in `duration` as "{N}h"). Kept to avoid a migration.
     customDays: integer('custom_days').notNull().default(0),
     endsAt: timestamp('ends_at').notNull(),
 

@@ -85,24 +85,27 @@ function timeAgo(dateStr: string) {
 
 function formatTimeRemaining(endsAt: string) {
   const diff = new Date(endsAt).getTime() - Date.now();
-  if (diff <= 0) return "00d 00h 00m";
-  const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  if (diff <= 0) return "00h 00m 00s";
+  const h = Math.floor(diff / (1000 * 60 * 60));
   const m = Math.floor((diff / (1000 * 60)) % 60);
-  return `${String(d).padStart(2, "0")}d ${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m`;
+  const s = Math.floor((diff / 1000) % 60);
+  return `${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
 }
 
 function getStatus(auction: Auction) {
-  const diff = new Date(auction.endsAt).getTime() - Date.now();
+  const end = new Date(auction.endsAt).getTime();
+  const diff = end - Date.now();
   if (diff <= 0) return { label: "Ended", statusColor: "text-neutral-5", dotColor: "bg-neutral-5" };
-  if (diff <= 2 * 60 * 60 * 1000) return { label: "Ending Soon", statusColor: "text-countdown", dotColor: "bg-countdown" };
+  // Ending soon = final 20% of the run time, so it scales to short windows.
+  const total = end - new Date(auction.createdAt).getTime();
+  if (diff <= total * 0.2) return { label: "Ending Soon", statusColor: "text-countdown", dotColor: "bg-countdown" };
   return { label: "LIVE", statusColor: "text-success", dotColor: "bg-success" };
 }
 
 function useNow() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
+    const t = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(t);
   }, []);
   return now;
