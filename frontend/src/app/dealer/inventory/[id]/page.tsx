@@ -14,6 +14,7 @@ import {
   PackageX,
 } from 'lucide-react';
 import api from '@/lib/api';
+import FavouriteButton from '@/components/inventory/FavouriteButton';
 import {
   fmtGbp,
   STATUS_META,
@@ -237,13 +238,19 @@ export default function InventoryItemDetailPage() {
             </div>
           )}
 
-          {item.isOwner && (
+          {item.isOwner ? (
             <Link
               href={`/dealer/inventory/${item.id}/edit`}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors"
             >
               <Pencil size={15} /> Edit item
             </Link>
+          ) : (
+            <FavouriteButton
+              itemId={item.id}
+              initialFavourited={item.favourited ?? false}
+              variant="inline"
+            />
           )}
         </div>
       </div>

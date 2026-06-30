@@ -4,8 +4,9 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Search, Package, Store, MapPin, ArrowLeft } from 'lucide-react';
+import { Search, Package, Store, MapPin, ArrowLeft, Heart } from 'lucide-react';
 import api from '@/lib/api';
+import FavouriteButton from '@/components/inventory/FavouriteButton';
 import {
   fmtGbp,
   type InventoryItem,
@@ -13,7 +14,11 @@ import {
   type DealerStorefront,
 } from '@/lib/inventory';
 
-type Card = InventoryItem & { dealerName?: string; dealerCity?: string | null };
+type Card = InventoryItem & {
+  dealerName?: string;
+  dealerCity?: string | null;
+  favourited?: boolean;
+};
 
 function ItemCard({ item }: { item: Card }) {
   return (
@@ -21,7 +26,11 @@ function ItemCard({ item }: { item: Card }) {
       href={`/dealer/inventory/${item.id}`}
       className="group bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
     >
-      <div className="w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
+      <div className="relative w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
+        <FavouriteButton
+          itemId={item.id}
+          initialFavourited={item.favourited ?? false}
+        />
         {item.photos[0] ? (
           <Image
             src={item.photos[0]}
@@ -148,11 +157,19 @@ function BrowseInner() {
           </div>
         </div>
       ) : (
-        <div>
-          <h1 className="text-2xl font-bold text-black">Browse Inventory</h1>
-          <p className="text-sm text-neutral-4 mt-1">
-            Watches available now from other dealers.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-black">Browse Inventory</h1>
+            <p className="text-sm text-neutral-4 mt-1">
+              Watches available now from other dealers.
+            </p>
+          </div>
+          <Link
+            href="/dealer/inventory/wishlist"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-7 bg-white text-sm font-semibold text-neutral-3 hover:border-neutral-5 transition-colors shrink-0"
+          >
+            <Heart size={15} /> Saved
+          </Link>
         </div>
       )}
 

@@ -201,6 +201,31 @@ export const dealerInventoryTable = pgTable(
   (t) => [index('dealer_inventory_dealer_status_idx').on(t.dealerId, t.status)],
 );
 
+// A dealer's saved/wishlisted inventory items from other dealers. The favourite
+// is pinned to the live item — if the owner hard-deletes the item the row
+// cascades away; status changes (sold/reserved/hidden) keep the row so the
+// wishlist can flag it as unavailable.
+export const dealerInventoryFavouritesTable = pgTable(
+  'dealer_inventory_favourites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dealerId: text('dealer_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => dealerInventoryTable.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('dealer_inventory_favourites_dealer_item_uniq').on(
+      t.dealerId,
+      t.itemId,
+    ),
+    index('dealer_inventory_favourites_dealer_idx').on(t.dealerId),
+  ],
+);
+
 export const bidsTable = pgTable(
   'bids',
   {

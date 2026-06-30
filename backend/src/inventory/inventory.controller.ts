@@ -46,9 +46,17 @@ export class InventoryController {
     return this.inventory.browse(req.user.id);
   }
 
+  @Get('favourites')
+  findFavourites(@Req() req: { user: { id: string } }) {
+    return this.inventory.findFavourites(req.user.id);
+  }
+
   @Get('dealer/:dealerId')
-  storefront(@Param('dealerId') dealerId: string) {
-    return this.inventory.findDealerStorefront(dealerId);
+  storefront(
+    @Param('dealerId') dealerId: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.inventory.findDealerStorefront(dealerId, req.user.id);
   }
 
   @Post()
@@ -67,10 +75,7 @@ export class InventoryController {
   // ─── Item routes ──────────────────────────────────────────────────────────
 
   @Get(':id')
-  findOne(
-    @Param('id') id: string,
-    @Req() req: { user: { id: string } },
-  ) {
+  findOne(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     return this.inventory.findOne(id, req.user.id);
   }
 
@@ -86,10 +91,22 @@ export class InventoryController {
   }
 
   @Delete(':id')
-  remove(
+  remove(@Param('id') id: string, @Req() req: { user: { id: string } }) {
+    return this.inventory.remove(id, req.user.id);
+  }
+
+  // ─── Favourites (wishlist) ──────────────────────────────────────────────────
+
+  @Post(':id/favourite')
+  addFavourite(@Param('id') id: string, @Req() req: { user: { id: string } }) {
+    return this.inventory.addFavourite(id, req.user.id);
+  }
+
+  @Delete(':id/favourite')
+  removeFavourite(
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
   ) {
-    return this.inventory.remove(id, req.user.id);
+    return this.inventory.removeFavourite(id, req.user.id);
   }
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -11,6 +12,7 @@ import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import {
   dealerApplicationsTable,
+  dealerInventoryFavouritesTable,
   dealerInventoryTable,
   userTable,
 } from '../database/schema';
@@ -52,9 +54,13 @@ export class InventoryService {
 
   // Resolve a dealer's public display name + city from their approved
   // application, falling back to the account name.
-  private withDealer<T extends { dealerName: string; businessName: string | null; businessCity: string | null }>(
-    row: T,
-  ) {
+  private withDealer<
+    T extends {
+      dealerName: string;
+      businessName: string | null;
+      businessCity: string | null;
+    },
+  >(row: T) {
     const { dealerName, businessName, businessCity, ...rest } = row;
     return {
       ...rest,
@@ -115,10 +121,15 @@ export class InventoryService {
       .orderBy(desc(dealerInventoryTable.createdAt));
   }
 
-  // Platform-wide browse: every other dealer's available stock.
+  // Platform-wide browse: every other dealer's available stock. Each card
+  // carries whether the viewer has already favourited it.
   async browse(viewerId: string) {
     const rows = await this.db
-      .select({ ...itemSelect, ...dealerSelect })
+      .select({
+        ...itemSelect,
+        ...dealerSelect,
+        favouritedAt: dealerInventoryFavouritesTable.createdAt,
+      })
       .from(dealerInventoryTable)
       .innerJoin(userTable, eq(userTable.id, dealerInventoryTable.dealerId))
       .leftJoin(
@@ -126,6 +137,13 @@ export class InventoryService {
         and(
           eq(dealerApplicationsTable.userId, dealerInventoryTable.dealerId),
           eq(dealerApplicationsTable.status, 'approved'),
+        ),
+      )
+      .leftJoin(
+        dealerInventoryFavouritesTable,
+        and(
+          eq(dealerInventoryFavouritesTable.itemId, dealerInventoryTable.id),
+          eq(dealerInventoryFavouritesTable.dealerId, viewerId),
         ),
       )
       .where(
@@ -136,11 +154,15 @@ export class InventoryService {
       )
       .orderBy(desc(dealerInventoryTable.createdAt));
 
-    return rows.map((r) => this.withDealer(r));
+    return rows.map(({ favouritedAt, ...r }) => ({
+      ...this.withDealer(r),
+      favourited: favouritedAt != null,
+    }));
   }
 
-  // A single dealer's public storefront: their available stock + identity.
-  async findDealerStorefront(dealerId: string) {
+  // A single dealer's public storefront: their available stock + identity. Each
+  // item carries whether the viewer has already favourited it.
+  async findDealerStorefront(dealerId: string, viewerId: string) {
     const [dealer] = await this.db
       .select({
         dealerName: userTable.name,
@@ -160,9 +182,19 @@ export class InventoryService {
 
     if (!dealer) throw new NotFoundException('Dealer not found');
 
-    const items = await this.db
-      .select(itemSelect)
+    const rows = await this.db
+      .select({
+        ...itemSelect,
+        favouritedAt: dealerInventoryFavouritesTable.createdAt,
+      })
       .from(dealerInventoryTable)
+      .leftJoin(
+        dealerInventoryFavouritesTable,
+        and(
+          eq(dealerInventoryFavouritesTable.itemId, dealerInventoryTable.id),
+          eq(dealerInventoryFavouritesTable.dealerId, viewerId),
+        ),
+      )
       .where(
         and(
           eq(dealerInventoryTable.dealerId, dealerId),
@@ -170,6 +202,11 @@ export class InventoryService {
         ),
       )
       .orderBy(desc(dealerInventoryTable.createdAt));
+
+    const items = rows.map(({ favouritedAt, ...r }) => ({
+      ...r,
+      favourited: favouritedAt != null,
+    }));
 
     return {
       dealerId,
@@ -183,7 +220,11 @@ export class InventoryService {
   // available — otherwise a minimal unavailable marker for the sold/hidden UI.
   async findOne(id: string, viewerId: string) {
     const [row] = await this.db
-      .select({ ...itemSelect, ...dealerSelect })
+      .select({
+        ...itemSelect,
+        ...dealerSelect,
+        favouritedAt: dealerInventoryFavouritesTable.createdAt,
+      })
       .from(dealerInventoryTable)
       .innerJoin(userTable, eq(userTable.id, dealerInventoryTable.dealerId))
       .leftJoin(
@@ -193,17 +234,29 @@ export class InventoryService {
           eq(dealerApplicationsTable.status, 'approved'),
         ),
       )
+      .leftJoin(
+        dealerInventoryFavouritesTable,
+        and(
+          eq(dealerInventoryFavouritesTable.itemId, dealerInventoryTable.id),
+          eq(dealerInventoryFavouritesTable.dealerId, viewerId),
+        ),
+      )
       .where(eq(dealerInventoryTable.id, id))
       .limit(1);
 
     if (!row) throw new NotFoundException('Inventory item not found');
 
-    const isOwner = row.dealerId === viewerId;
-    if (!isOwner && row.status !== 'available') {
-      return { id: row.id, unavailable: true as const, status: row.status };
+    const { favouritedAt, ...item } = row;
+    const isOwner = item.dealerId === viewerId;
+    if (!isOwner && item.status !== 'available') {
+      return { id: item.id, unavailable: true as const, status: item.status };
     }
 
-    return { ...this.withDealer(row), isOwner };
+    return {
+      ...this.withDealer(item),
+      isOwner,
+      favourited: favouritedAt != null,
+    };
   }
 
   async update(
@@ -230,8 +283,7 @@ export class InventoryService {
     // touches no photo fields leaves the existing array untouched.
     let photos: string[] | undefined;
     let removedUrls: string[] = [];
-    const photosTouched =
-      dto.existingPhotos !== undefined || files.length > 0;
+    const photosTouched = dto.existingPhotos !== undefined || files.length > 0;
     if (photosTouched) {
       const kept = (dto.existingPhotos ?? []).filter((u) =>
         item.photos.includes(u),
@@ -263,7 +315,8 @@ export class InventoryService {
     }
     if (dto.description !== undefined) updates.description = dto.description;
     if (dto.clearAskingPrice) updates.askingPrice = null;
-    else if (dto.askingPrice !== undefined) updates.askingPrice = dto.askingPrice;
+    else if (dto.askingPrice !== undefined)
+      updates.askingPrice = dto.askingPrice;
     if (dto.status !== undefined) updates.status = dto.status;
     if (photos !== undefined) updates.photos = photos;
 
@@ -312,5 +365,82 @@ export class InventoryService {
     }
 
     return { id };
+  }
+
+  // ─── Favourites (wishlist) ────────────────────────────────────────────────
+
+  // Save another dealer's available item to the viewer's wishlist. Idempotent.
+  async addFavourite(itemId: string, dealerId: string) {
+    const [item] = await this.db
+      .select({
+        dealerId: dealerInventoryTable.dealerId,
+        status: dealerInventoryTable.status,
+      })
+      .from(dealerInventoryTable)
+      .where(eq(dealerInventoryTable.id, itemId))
+      .limit(1);
+
+    if (!item) throw new NotFoundException('Inventory item not found');
+    if (item.dealerId === dealerId) {
+      throw new ForbiddenException('Cannot favourite your own item');
+    }
+    if (item.status !== 'available') {
+      throw new BadRequestException('Item is not available');
+    }
+
+    await this.db
+      .insert(dealerInventoryFavouritesTable)
+      .values({ dealerId, itemId })
+      .onConflictDoNothing();
+
+    return { favourited: true };
+  }
+
+  async removeFavourite(itemId: string, dealerId: string) {
+    await this.db
+      .delete(dealerInventoryFavouritesTable)
+      .where(
+        and(
+          eq(dealerInventoryFavouritesTable.itemId, itemId),
+          eq(dealerInventoryFavouritesTable.dealerId, dealerId),
+        ),
+      );
+
+    return { favourited: false };
+  }
+
+  // The viewer's wishlist: every saved item with live owner identity, asking
+  // price and availability. Sold/reserved/hidden items stay in the list and are
+  // flagged via `available` rather than silently dropped. (A fully-deleted item
+  // cascades out — there is no longer anything to show.)
+  async findFavourites(dealerId: string) {
+    const rows = await this.db
+      .select({
+        ...itemSelect,
+        ...dealerSelect,
+        favouritedAt: dealerInventoryFavouritesTable.createdAt,
+      })
+      .from(dealerInventoryFavouritesTable)
+      .innerJoin(
+        dealerInventoryTable,
+        eq(dealerInventoryTable.id, dealerInventoryFavouritesTable.itemId),
+      )
+      .innerJoin(userTable, eq(userTable.id, dealerInventoryTable.dealerId))
+      .leftJoin(
+        dealerApplicationsTable,
+        and(
+          eq(dealerApplicationsTable.userId, dealerInventoryTable.dealerId),
+          eq(dealerApplicationsTable.status, 'approved'),
+        ),
+      )
+      .where(eq(dealerInventoryFavouritesTable.dealerId, dealerId))
+      .orderBy(desc(dealerInventoryFavouritesTable.createdAt));
+
+    return rows.map(({ favouritedAt, ...r }) => ({
+      ...this.withDealer(r),
+      favourited: true as const,
+      available: r.status === 'available',
+      favouritedAt,
+    }));
   }
 }

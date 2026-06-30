@@ -9,6 +9,7 @@ import {
   Pencil,
   Trash2,
   Store,
+  Heart,
   Loader2,
 } from 'lucide-react';
 import api from '@/lib/api';
@@ -61,6 +62,12 @@ export default function MyStockPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/dealer/inventory/wishlist"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-7 bg-white text-sm font-semibold text-neutral-3 hover:border-neutral-5 transition-colors"
+          >
+            <Heart size={15} /> Saved
+          </Link>
           <Link
             href="/dealer/inventory/browse"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-7 bg-white text-sm font-semibold text-neutral-3 hover:border-neutral-5 transition-colors"

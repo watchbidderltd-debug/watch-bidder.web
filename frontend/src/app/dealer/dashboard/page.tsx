@@ -9,10 +9,12 @@ import {
   ChevronRight,
   Package,
   Bell,
+  Heart,
   PlusCircle,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import api from "@/lib/api";
+import type { FavouriteItem } from "@/lib/inventory";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -117,6 +119,7 @@ export default function DealerDashboard() {
 
   const [auctions, setAuctions] = useState<DealerAuction[]>([]);
   const [transactions, setTransactions] = useState<DealerTransaction[]>([]);
+  const [favourites, setFavourites] = useState<FavouriteItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [now, setNow] = useState(Date.now());
@@ -125,10 +128,15 @@ export default function DealerDashboard() {
     Promise.all([
       api.get<DealerAuction[]>("/dealer/auctions"),
       api.get<DealerTransaction[]>("/dealer/transactions"),
+      // Secondary — never let a wishlist hiccup blank the dashboard.
+      api
+        .get<FavouriteItem[]>("/dealer/inventory/favourites")
+        .catch(() => ({ data: [] as FavouriteItem[] })),
     ])
-      .then(([aRes, tRes]) => {
+      .then(([aRes, tRes, fRes]) => {
         setAuctions(aRes.data);
         setTransactions(tRes.data);
+        setFavourites(fRes.data);
       })
       .catch(() => setFetchError('Failed to load dashboard data. Please refresh.'))
       .finally(() => setLoading(false));
@@ -400,6 +408,75 @@ export default function DealerDashboard() {
                     </p>
                   </div>
                   <ChevronRight className="w-5 h-5 text-neutral-5 group-hover:text-success transition-colors shrink-0" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Saved Items */}
+      <section className="mb-8">
+        <div className="flex items-center justify-between gap-2 mb-4 border-b border-neutral-8 pb-3">
+          <div className="flex items-center gap-2">
+            <Heart className="w-4 h-4 text-neutral-4" />
+            <h2 className="text-sm font-semibold text-black">Saved Items</h2>
+          </div>
+          {favourites.length > 0 && (
+            <Link
+              href="/dealer/inventory/wishlist"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              View all
+            </Link>
+          )}
+        </div>
+        {favourites.length === 0 ? (
+          <p className="text-sm text-neutral-4">
+            No saved items yet. Browse{" "}
+            <Link
+              href="/dealer/inventory/browse"
+              className="text-primary font-semibold hover:underline"
+            >
+              inventory
+            </Link>{" "}
+            and tap the heart to save watches here.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {favourites.slice(0, 6).map((f) => (
+              <Link
+                key={f.id}
+                href={`/dealer/inventory/${f.id}`}
+                className="group bg-white border border-neutral-8 rounded-lg overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all"
+              >
+                <div className="relative w-full aspect-square bg-neutral-8 flex items-center justify-center overflow-hidden">
+                  {f.photos[0] ? (
+                    <Image
+                      src={f.photos[0]}
+                      alt={`${f.brand} ${f.model}`}
+                      width={160}
+                      height={160}
+                      className={`w-full h-full object-contain ${
+                        f.available ? "" : "opacity-40"
+                      }`}
+                    />
+                  ) : (
+                    <Package className="w-8 h-8 text-neutral-6" />
+                  )}
+                  {!f.available && (
+                    <span className="absolute bottom-1 left-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/75 text-white">
+                      Unavailable
+                    </span>
+                  )}
+                </div>
+                <div className="p-2">
+                  <p className="text-xs font-bold text-black truncate">
+                    {f.brand} {f.model}
+                  </p>
+                  <p className="text-xs font-semibold text-black">
+                    {f.askingPrice != null ? fmt(f.askingPrice) : "On application"}
+                  </p>
                 </div>
               </Link>
             ))}

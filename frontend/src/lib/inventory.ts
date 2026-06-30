@@ -28,18 +28,31 @@ export interface InventoryItem {
   updatedAt: string;
 }
 
-// Public-facing item (browse / detail) carries the owning dealer's identity.
+// Public-facing item (browse / detail) carries the owning dealer's identity
+// and whether the viewer has already saved it to their wishlist.
 export interface InventoryItemWithDealer extends InventoryItem {
   dealerName: string;
   dealerCity: string | null;
   isOwner?: boolean;
+  favourited?: boolean;
+}
+
+// A wishlist entry: the saved item with live owner identity, price and
+// availability. `available` is false once the owner marks it sold/reserved/
+// hidden, so the wishlist can flag it instead of dropping it.
+export interface FavouriteItem extends InventoryItem {
+  dealerName: string;
+  dealerCity: string | null;
+  favourited: true;
+  available: boolean;
+  favouritedAt: string;
 }
 
 export interface DealerStorefront {
   dealerId: string;
   dealerName: string;
   dealerCity: string | null;
-  items: InventoryItem[];
+  items: (InventoryItem & { favourited: boolean })[];
 }
 
 // A non-owner viewing a sold/hidden item gets this marker instead of the row.
