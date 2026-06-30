@@ -47,6 +47,7 @@ export default function Step5Auction({
     customHours,
     fulfilment,
     dealerRadiusMiles,
+    expectedPrice,
     brand,
     model,
     reference,
@@ -108,6 +109,35 @@ export default function Step5Auction({
     <div className="step5-auction flex flex-col lg:flex-row gap-6 lg:gap-8">
       {/* step5-auction__form: left side controls */}
       <div className="step5-auction__form flex-1">
+        {/* step5-auction__expected-price */}
+        <div className="step5-auction__expected-price mb-8">
+          <h3 className="text-base font-semibold text-black mb-1">
+            Expected Price{" "}
+            <span className="font-normal text-neutral-5">(optional)</span>
+          </h3>
+          <p className="text-sm text-neutral-4 mb-4">
+            Share a guide price for dealers. It&apos;s non-binding — dealers can
+            still bid above or below it. Leave blank to keep it hidden.
+          </p>
+          <div className="flex items-center gap-2 bg-white border border-neutral-7 rounded-lg px-3 py-2.5 max-w-50 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+            <span className="text-sm font-bold text-neutral-4">£</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={expectedPrice ? expectedPrice.toLocaleString("en-GB") : ""}
+              placeholder="e.g. 5,000"
+              onChange={(e) => {
+                const digits = e.target.value.replace(/[^0-9]/g, "");
+                const num = parseInt(digits, 10);
+                updateForm({
+                  expectedPrice: !digits || isNaN(num) || num <= 0 ? null : num,
+                });
+              }}
+              className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-black outline-none"
+            />
+          </div>
+        </div>
+
         {/* step5-auction__duration */}
         <div className="step5-auction__duration mb-8">
           <h3 className="text-base font-semibold text-black mb-2">
@@ -406,6 +436,17 @@ export default function Step5Auction({
               </p>
               <p className="text-lg font-bold text-black">
                 £{min.toLocaleString()} — £{max.toLocaleString()}
+              </p>
+            </div>
+          )}
+
+          {expectedPrice && expectedPrice > 0 && (
+            <div className="border-t border-neutral-8 pt-3">
+              <p className="text-[11px] text-neutral-5 uppercase tracking-wider mb-1">
+                Guide Price
+              </p>
+              <p className="text-sm font-bold text-black">
+                £{expectedPrice.toLocaleString()}
               </p>
             </div>
           )}

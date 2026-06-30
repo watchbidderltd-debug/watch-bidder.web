@@ -137,6 +137,7 @@ export class AuctionsService {
           description: dto.description ?? '',
           aiValuationMin: dto.aiValuationMin,
           aiValuationMax: dto.aiValuationMax,
+          expectedPrice: dto.expectedPrice ?? null,
           duration: dto.duration,
           endsAt,
           fulfilmentShip: dto.fulfilment.ship,
@@ -412,6 +413,7 @@ export class AuctionsService {
         hasBox: auctionsTable.hasBox,
         hasPapers: auctionsTable.hasPapers,
         description: auctionsTable.description,
+        expectedPrice: auctionsTable.expectedPrice,
         endsAt: auctionsTable.endsAt,
         createdAt: auctionsTable.createdAt,
         photos: auctionsTable.photos,
@@ -495,6 +497,7 @@ export class AuctionsService {
         photos: auctionsTable.photos,
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
+        expectedPrice: auctionsTable.expectedPrice,
         // null when dealer has not bid on this auction
         myBidAmount: myBidCte.amount,
       })
@@ -669,6 +672,7 @@ export class AuctionsService {
           description: dto.description ?? '',
           aiValuationMin: dto.aiValuationMin,
           aiValuationMax: dto.aiValuationMax,
+          expectedPrice: dto.expectedPrice ?? null,
           duration: dto.duration,
           endsAt,
           fulfilmentShip: dto.fulfilment.ship,
@@ -763,6 +767,7 @@ export class AuctionsService {
         photos: auctionsTable.photos,
         fulfilmentShip: auctionsTable.fulfilmentShip,
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
+        expectedPrice: auctionsTable.expectedPrice,
         myBidAmount: myBidCte.amount,
       })
       .from(auctionsTable)

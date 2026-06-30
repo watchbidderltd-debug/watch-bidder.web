@@ -46,6 +46,7 @@ export interface ListingFormData {
   description: string;
   aiValuationMin: number;
   aiValuationMax: number;
+  expectedPrice: number | null; // optional seller guide price (null = blank)
   duration: string;
   customHours: number;
   fulfilment: { ship: boolean; meetup: boolean };
@@ -63,6 +64,7 @@ const INITIAL_FORM: ListingFormData = {
   description: "",
   aiValuationMin: 0,
   aiValuationMax: 0,
+  expectedPrice: null,
   duration: "1h",
   customHours: 2,
   fulfilment: { ship: true, meetup: false },
@@ -113,6 +115,7 @@ export default function ListingFlow() {
           description: data.description ?? "",
           aiValuationMin: data.aiValuationMin ?? 0,
           aiValuationMax: data.aiValuationMax ?? 0,
+          expectedPrice: data.expectedPrice ?? null,
           fulfilment: {
             ship: !!data.fulfilmentShip,
             meetup: !!data.fulfilmentMeetup,
@@ -180,6 +183,9 @@ export default function ListingFlow() {
         form.append("description", formData.description);
         form.append("aiValuationMin", String(formData.aiValuationMin));
         form.append("aiValuationMax", String(formData.aiValuationMax));
+        if (formData.expectedPrice && formData.expectedPrice > 0) {
+          form.append("expectedPrice", String(formData.expectedPrice));
+        }
         form.append(
           "duration",
           formData.duration === "custom"

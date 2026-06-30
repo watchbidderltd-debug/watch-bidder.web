@@ -42,6 +42,7 @@ interface AuctionDetail {
   myBidAmount: number | null;
   isOwnListing?: boolean;
   audience?: string;
+  expectedPrice?: number | null;
 }
 
 interface BidRow {
@@ -869,6 +870,23 @@ export default function DealerAuctionDetailPage() {
                   </div>
                 )}
               </div>
+
+              {/* Seller's guide price — non-binding, hidden when unset */}
+              {auction.expectedPrice != null && auction.expectedPrice > 0 && (
+                <div className="py-3 border-t border-neutral-8">
+                  <div className="flex items-center justify-between mb-0.5">
+                    <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium">
+                      Seller&apos;s Guide Price
+                    </span>
+                    <span className="text-lg font-bold text-black">
+                      {fmt(auction.expectedPrice)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-5">
+                    Guide only — you can bid above or below.
+                  </p>
+                </div>
+              )}
 
               {/* Current leader (open bidding) */}
               {isOpenBidAuction && openBids.length > 0 && (() => {

@@ -34,6 +34,7 @@ interface DealerAuction {
   fulfilmentMeetup: boolean;
   myBidAmount: number | null;
   isOwnListing?: boolean;
+  expectedPrice?: number | null;
 }
 
 type TabKey = 'seller' | 'dealer' | 'mine';
@@ -205,6 +206,17 @@ function ListRow({
             </div>
           </div>
 
+          {auction.expectedPrice != null && auction.expectedPrice > 0 && (
+            <p className="text-sm mb-4">
+              <span className="text-neutral-4 text-xs uppercase tracking-wide">
+                Guide
+              </span>{' '}
+              <span className="text-black font-bold">
+                {fmt(auction.expectedPrice)}
+              </span>
+            </p>
+          )}
+
           <CountdownBar auction={auction} now={now} />
         </div>
       </div>
@@ -252,6 +264,13 @@ function AuctionCard({
           <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium">Condition</p>
           <p className="font-semibold text-black capitalize">{auction.condition}</p>
         </div>
+
+        {auction.expectedPrice != null && auction.expectedPrice > 0 && (
+          <div className="text-sm">
+            <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium">Guide Price</p>
+            <p className="font-bold text-black">{fmt(auction.expectedPrice)}</p>
+          </div>
+        )}
 
         {/* countdown — pushed to bottom */}
         <div className="mt-auto">

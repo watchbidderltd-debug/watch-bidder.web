@@ -71,6 +71,14 @@ export class CreateAuctionDto {
   @Transform(({ value }) => Number(value))
   aiValuationMax: number;
 
+  // Optional non-binding guide price (whole GBP). Omitted when the seller
+  // leaves it blank; does not constrain bidding.
+  @IsInt()
+  @IsPositive()
+  @IsOptional()
+  @Transform(({ value }) => (value !== undefined ? Number(value) : undefined))
+  expectedPrice?: number;
+
   // Preset ("15m" | "30m" | "1h" | "6h") or custom whole hours ("{N}h", 1-24).
   @Matches(/^(?:15m|30m|(?:[1-9]|1[0-9]|2[0-4])h)$/, {
     message: 'duration must be 15m, 30m, or a whole number of hours (1-24h)',

@@ -121,6 +121,10 @@ export const auctionsTable = pgTable(
     aiValuationMin: integer('ai_valuation_min').notNull(),
     aiValuationMax: integer('ai_valuation_max').notNull(),
 
+    // Optional non-binding guide price set by the seller (whole GBP; null =
+    // not provided, hidden from dealers). Does not constrain bidding.
+    expectedPrice: integer('expected_price'),
+
     // Auction config
     duration: text('duration').notNull(), // "15m"|"30m"|"1h"|"6h" or custom "{N}h"
     // Deprecated: unused since durations moved to minutes/hours (custom is

@@ -47,6 +47,7 @@ const INITIAL_FORM: ListingFormData = {
   description: "",
   aiValuationMin: 0,
   aiValuationMax: 0,
+  expectedPrice: null,
   duration: "1h",
   customHours: 2,
   fulfilment: { ship: true, meetup: false },
@@ -145,6 +146,9 @@ export default function DealerListingFlow() {
         form.append("description", formData.description);
         form.append("aiValuationMin", String(formData.aiValuationMin));
         form.append("aiValuationMax", String(formData.aiValuationMax));
+        if (formData.expectedPrice && formData.expectedPrice > 0) {
+          form.append("expectedPrice", String(formData.expectedPrice));
+        }
         form.append(
           "duration",
           formData.duration === "custom"
