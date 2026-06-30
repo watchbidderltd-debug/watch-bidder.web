@@ -10,6 +10,7 @@ import { useSocket } from '@/context/SocketContext';
 const NAV_LINKS = [
   { href: '/dealer/dashboard', label: 'DASHBOARD' },
   { href: '/dealer/auctions', label: 'AUCTIONS' },
+  { href: '/dealer/inventory', label: 'INVENTORY' },
   { href: '/dealer/bids', label: 'MY BIDS' },
   { href: '/dealer/messages', label: 'MESSAGES' },
   { href: '/dealer/notifications', label: 'NOTIFICATIONS' },

@@ -365,6 +365,13 @@
       "when": 1782769398127,
       "tag": "0051_past_rick_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1782848864321,
+      "tag": "0052_powerful_thunderbolt",
+      "breakpoints": true
     }
   ]
 }

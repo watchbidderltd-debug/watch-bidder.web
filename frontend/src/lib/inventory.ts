@@ -1,0 +1,67 @@
+// Shared types + helpers for the dealer inventory surface.
+
+export type InventoryStatus = 'available' | 'reserved' | 'sold' | 'hidden';
+
+export const INVENTORY_STATUSES: InventoryStatus[] = [
+  'available',
+  'reserved',
+  'sold',
+  'hidden',
+];
+
+export interface InventoryItem {
+  id: string;
+  dealerId: string;
+  brand: string;
+  model: string;
+  reference: string;
+  serial: string;
+  year: string;
+  condition: string;
+  hasBox: boolean;
+  hasPapers: boolean;
+  description: string;
+  askingPrice: number | null;
+  photos: string[];
+  status: InventoryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Public-facing item (browse / detail) carries the owning dealer's identity.
+export interface InventoryItemWithDealer extends InventoryItem {
+  dealerName: string;
+  dealerCity: string | null;
+  isOwner?: boolean;
+}
+
+export interface DealerStorefront {
+  dealerId: string;
+  dealerName: string;
+  dealerCity: string | null;
+  items: InventoryItem[];
+}
+
+// A non-owner viewing a sold/hidden item gets this marker instead of the row.
+export interface UnavailableItem {
+  id: string;
+  unavailable: true;
+  status: InventoryStatus;
+}
+
+export const STATUS_META: Record<
+  InventoryStatus,
+  { label: string; badge: string }
+> = {
+  available: { label: 'Available', badge: 'bg-success/10 text-success' },
+  reserved: { label: 'Reserved', badge: 'bg-warning/10 text-warning' },
+  sold: { label: 'Sold', badge: 'bg-neutral-8 text-neutral-4' },
+  hidden: { label: 'Hidden', badge: 'bg-neutral-8 text-neutral-4' },
+};
+
+export const fmtGbp = (n: number) =>
+  new Intl.NumberFormat('en-GB', {
+    style: 'currency',
+    currency: 'GBP',
+    minimumFractionDigits: 0,
+  }).format(n);

@@ -162,6 +162,45 @@ export const auctionsTable = pgTable(
   ],
 );
 
+// Persistent per-dealer inventory of watches, distinct from time-limited
+// auctions. Items never expire; the dealer controls availability. Visible to
+// other dealers only when status = 'available'. Dealer-to-dealer surface only.
+export const dealerInventoryTable = pgTable(
+  'dealer_inventory',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dealerId: text('dealer_id')
+      .notNull()
+      .references(() => userTable.id),
+
+    // Watch identity
+    brand: text('brand').notNull(),
+    model: text('model').notNull(),
+    reference: text('reference').notNull().default(''),
+    serial: text('serial').notNull().default(''),
+    year: text('year').notNull().default(''),
+
+    // Condition
+    condition: text('condition').notNull(),
+    hasBox: boolean('has_box').notNull().default(false),
+    hasPapers: boolean('has_papers').notNull().default(false),
+    description: text('description').notNull().default(''),
+
+    // Optional asking price (whole GBP; null = price on application / hidden)
+    askingPrice: integer('asking_price'),
+
+    // Photos: array of S3 URLs
+    photos: jsonb('photos').notNull().$type<string[]>(),
+
+    // Availability — only 'available' is shown to other dealers
+    status: text('status').notNull().default('available'), // "available"|"reserved"|"sold"|"hidden"
+
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('dealer_inventory_dealer_status_idx').on(t.dealerId, t.status)],
+);
+
 export const bidsTable = pgTable(
   'bids',
   {
