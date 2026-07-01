@@ -14,3 +14,13 @@ export interface DirectoryDealer {
   // kept out of the reachable-results list.
   isSelf: boolean;
 }
+
+// Shape returned by GET /dealers/:id/profile — the public dealer "business card".
+// socialLinks is keyed by SocialPlatformKey (see @/lib/social); absent keys are
+// simply not rendered.
+export interface DealerPublicProfileData {
+  dealerId: string;
+  dealerName: string;
+  location: string | null;
+  socialLinks: Partial<Record<string, string>>;
+}

@@ -1,4 +1,10 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   and,
   eq,
@@ -19,6 +25,7 @@ import {
   dealerDocumentsTable,
 } from '../database/schema';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { canViewDealerProfile } from './dealer-profile.access';
 import { S3Service } from '../s3/s3.service';
 import { StripeService } from '../stripe/stripe.service';
 
@@ -97,6 +104,86 @@ export class UsersService {
       longitude: Number(r.longitude),
       isSelf: r.dealerId === viewerId,
     }));
+  }
+
+  // Public "business card" for a dealer. Access-gated to preserve blind bidding:
+  // dealers may view any dealer, but a seller may only view a dealer they have an
+  // initiated transaction with (i.e. after accepting that dealer's bid). The
+  // dealer must be approved and active — pending/rejected/suspended/deleted
+  // dealers 404 rather than leak that they exist.
+  async getPublicDealerProfile(viewerId: string, targetId: string) {
+    const [target] = await this.db
+      .select({
+        dealerId: userTable.id,
+        dealerName: userTable.name,
+        businessName: dealerApplicationsTable.businessName,
+        location: userTable.addressFormatted,
+        socialLinks: userTable.socialLinks,
+      })
+      .from(userTable)
+      .innerJoin(
+        dealerApplicationsTable,
+        and(
+          eq(dealerApplicationsTable.userId, userTable.id),
+          eq(dealerApplicationsTable.status, 'approved'),
+        ),
+      )
+      .where(
+        and(
+          eq(userTable.id, targetId),
+          isNull(userTable.suspendedAt),
+          isNull(userTable.deletedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!target) throw new NotFoundException('Dealer not found');
+
+    // Only sellers are gated; dealers (and admins) see any profile. The `role`
+    // column is Better-Auth-managed and not declared in schema.ts, so read it raw.
+    // The transaction lookup is skipped when the role alone grants access.
+    if (viewerId !== targetId) {
+      const roleResult = await this.db.execute(
+        sql`SELECT role FROM "user" WHERE id = ${viewerId} LIMIT 1`,
+      );
+      const role = (roleResult.rows[0] as { role: string | null } | undefined)
+        ?.role;
+
+      let hasTransaction = false;
+      if (role !== 'dealer' && role !== 'admin') {
+        const [transaction] = await this.db
+          .select({ id: transactionsTable.id })
+          .from(transactionsTable)
+          .where(
+            and(
+              eq(transactionsTable.sellerId, viewerId),
+              eq(transactionsTable.dealerId, targetId),
+            ),
+          )
+          .limit(1);
+        hasTransaction = !!transaction;
+      }
+
+      if (
+        !canViewDealerProfile({
+          viewerId,
+          targetId,
+          viewerRole: role ?? null,
+          hasTransaction,
+        })
+      ) {
+        throw new ForbiddenException(
+          'You can view this dealer once you have a transaction with them',
+        );
+      }
+    }
+
+    return {
+      dealerId: target.dealerId,
+      dealerName: target.businessName || target.dealerName,
+      location: target.location ?? null,
+      socialLinks: target.socialLinks ?? {},
+    };
   }
 
   // Irreversible GDPR-style deletion: anonymises the user (soft-delete) while

@@ -4,7 +4,15 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Search, Package, Store, MapPin, ArrowLeft, Heart } from 'lucide-react';
+import {
+  Search,
+  Package,
+  Store,
+  MapPin,
+  ArrowLeft,
+  ArrowRight,
+  Heart,
+} from 'lucide-react';
 import api from '@/lib/api';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
 import {
@@ -153,6 +161,12 @@ function BrowseInner() {
                   <MapPin size={13} /> {storefront.dealerLocation}
                 </p>
               )}
+              <Link
+                href={`/dealer/directory/${dealerId}`}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline mt-1"
+              >
+                View dealer profile <ArrowRight size={14} />
+              </Link>
             </div>
           </div>
         </div>

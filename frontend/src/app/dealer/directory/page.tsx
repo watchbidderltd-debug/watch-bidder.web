@@ -24,7 +24,7 @@ const DealerDirectoryMap = dynamic(
 function DealerCard({ dealer }: { dealer: DirectoryDealer }) {
   return (
     <Link
-      href={`/dealer/inventory/browse?dealer=${dealer.dealerId}`}
+      href={`/dealer/directory/${dealer.dealerId}`}
       className="group bg-white border border-neutral-8 rounded-xl p-4 flex items-center gap-3 hover:border-primary/40 hover:shadow-sm transition-all"
     >
       <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
