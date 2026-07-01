@@ -1,0 +1,596 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, desc, eq, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { DRIZZLE_TOKEN } from '../database/database.module';
+import type { DrizzleDB } from '../database/database.module';
+import { MessagesService } from '../messages/messages.service';
+import { MessagesGateway } from '../messages/messages.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
+import { S3Service } from '../s3/s3.service';
+import {
+  dealDisputesTable,
+  dealerInventoryTable,
+  dealsTable,
+  inventoryOffersTable,
+  userTable,
+} from '../database/schema';
+import { CreateOfferDto } from './dto/create-offer.dto';
+import { RaiseDealDisputeDto } from './dto/raise-deal-dispute.dto';
+
+@Injectable()
+export class OffersService {
+  constructor(
+    @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
+    private messages: MessagesService,
+    private gateway: MessagesGateway,
+    private notifications: NotificationsService,
+    private s3: S3Service,
+  ) {}
+
+  // ─── Offers ────────────────────────────────────────────────────────────────
+
+  // A dealer makes a direct offer on another dealer's available item. One
+  // pending offer per (sender, item) — re-offering requires withdrawing first.
+  async makeOffer(itemId: string, senderId: string, dto: CreateOfferDto) {
+    const [item] = await this.db
+      .select({
+        dealerId: dealerInventoryTable.dealerId,
+        status: dealerInventoryTable.status,
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+      })
+      .from(dealerInventoryTable)
+      .where(eq(dealerInventoryTable.id, itemId))
+      .limit(1);
+
+    if (!item) throw new NotFoundException('Inventory item not found');
+    if (item.dealerId === senderId) {
+      throw new ForbiddenException('Cannot make an offer on your own item');
+    }
+    if (item.status !== 'available') {
+      throw new BadRequestException('Item is not available');
+    }
+
+    const [existing] = await this.db
+      .select({ id: inventoryOffersTable.id })
+      .from(inventoryOffersTable)
+      .where(
+        and(
+          eq(inventoryOffersTable.itemId, itemId),
+          eq(inventoryOffersTable.senderId, senderId),
+          eq(inventoryOffersTable.status, 'pending'),
+        ),
+      )
+      .limit(1);
+
+    if (existing) {
+      throw new BadRequestException(
+        'You already have a pending offer on this item',
+      );
+    }
+
+    const [offer] = await this.db
+      .insert(inventoryOffersTable)
+      .values({
+        itemId,
+        ownerId: item.dealerId,
+        senderId,
+        amount: dto.amount,
+        message: dto.message?.trim() || null,
+      })
+      .returning({ id: inventoryOffersTable.id });
+
+    await this.notifications.createAndEmit(
+      item.dealerId,
+      'offer_received',
+      `You received a £${dto.amount.toLocaleString()} offer on your ${item.brand} ${item.model}.`,
+      { link: '/dealer/offers?tab=received', offerId: offer.id },
+    );
+
+    return { id: offer.id };
+  }
+
+  // Offers the viewer has sent, newest first.
+  async findSent(userId: string) {
+    const owner = alias(userTable, 'owner_user');
+    return this.db
+      .select({
+        id: inventoryOffersTable.id,
+        itemId: inventoryOffersTable.itemId,
+        amount: inventoryOffersTable.amount,
+        message: inventoryOffersTable.message,
+        status: inventoryOffersTable.status,
+        createdAt: inventoryOffersTable.createdAt,
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+        photos: dealerInventoryTable.photos,
+        ownerId: inventoryOffersTable.ownerId,
+        ownerName: owner.name,
+      })
+      .from(inventoryOffersTable)
+      .innerJoin(
+        dealerInventoryTable,
+        eq(dealerInventoryTable.id, inventoryOffersTable.itemId),
+      )
+      .innerJoin(owner, eq(owner.id, inventoryOffersTable.ownerId))
+      .where(eq(inventoryOffersTable.senderId, userId))
+      .orderBy(desc(inventoryOffersTable.createdAt));
+  }
+
+  // Offers received on the viewer's items, newest first.
+  async findReceived(userId: string) {
+    const sender = alias(userTable, 'sender_user');
+    return this.db
+      .select({
+        id: inventoryOffersTable.id,
+        itemId: inventoryOffersTable.itemId,
+        amount: inventoryOffersTable.amount,
+        message: inventoryOffersTable.message,
+        status: inventoryOffersTable.status,
+        createdAt: inventoryOffersTable.createdAt,
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+        photos: dealerInventoryTable.photos,
+        itemStatus: dealerInventoryTable.status,
+        senderId: inventoryOffersTable.senderId,
+        senderName: sender.name,
+      })
+      .from(inventoryOffersTable)
+      .innerJoin(
+        dealerInventoryTable,
+        eq(dealerInventoryTable.id, inventoryOffersTable.itemId),
+      )
+      .innerJoin(sender, eq(sender.id, inventoryOffersTable.senderId))
+      .where(eq(inventoryOffersTable.ownerId, userId))
+      .orderBy(desc(inventoryOffersTable.createdAt));
+  }
+
+  // Sender withdraws their own still-pending offer.
+  async withdrawOffer(offerId: string, userId: string) {
+    const result = await this.db
+      .update(inventoryOffersTable)
+      .set({ status: 'withdrawn', updatedAt: new Date() })
+      .where(
+        and(
+          eq(inventoryOffersTable.id, offerId),
+          eq(inventoryOffersTable.senderId, userId),
+          eq(inventoryOffersTable.status, 'pending'),
+        ),
+      )
+      .returning({ id: inventoryOffersTable.id });
+
+    if (result.length === 0) {
+      throw new BadRequestException('Offer cannot be withdrawn');
+    }
+    return { ok: true };
+  }
+
+  // Owner declines a pending offer.
+  async declineOffer(offerId: string, userId: string) {
+    const result = await this.db
+      .update(inventoryOffersTable)
+      .set({ status: 'declined', updatedAt: new Date() })
+      .where(
+        and(
+          eq(inventoryOffersTable.id, offerId),
+          eq(inventoryOffersTable.ownerId, userId),
+          eq(inventoryOffersTable.status, 'pending'),
+        ),
+      )
+      .returning({
+        id: inventoryOffersTable.id,
+        senderId: inventoryOffersTable.senderId,
+        itemId: inventoryOffersTable.itemId,
+      });
+
+    if (result.length === 0) {
+      throw new BadRequestException('Offer cannot be declined');
+    }
+
+    const [offer] = result;
+    const [item] = await this.db
+      .select({
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+      })
+      .from(dealerInventoryTable)
+      .where(eq(dealerInventoryTable.id, offer.itemId))
+      .limit(1);
+
+    await this.notifications.createAndEmit(
+      offer.senderId,
+      'offer_declined',
+      `Your offer on the ${item?.brand ?? ''} ${item?.model ?? ''} was declined.`,
+      { link: '/dealer/offers?tab=sent', offerId: offer.id },
+    );
+
+    return { ok: true };
+  }
+
+  // Owner accepts an offer: reserves the item, records a deal, opens a
+  // conversation, and closes every sibling pending offer (notifying senders).
+  async acceptOffer(offerId: string, userId: string) {
+    const [offer] = await this.db
+      .select({
+        id: inventoryOffersTable.id,
+        itemId: inventoryOffersTable.itemId,
+        ownerId: inventoryOffersTable.ownerId,
+        senderId: inventoryOffersTable.senderId,
+        amount: inventoryOffersTable.amount,
+        status: inventoryOffersTable.status,
+      })
+      .from(inventoryOffersTable)
+      .where(eq(inventoryOffersTable.id, offerId))
+      .limit(1);
+
+    if (!offer) throw new NotFoundException('Offer not found');
+    if (offer.ownerId !== userId) {
+      throw new ForbiddenException('Not your offer to accept');
+    }
+    if (offer.status !== 'pending') {
+      throw new BadRequestException('Offer is no longer pending');
+    }
+
+    const now = new Date();
+
+    // Reserve the item only if it is still available — this single guarded
+    // UPDATE is the atomic gate that makes acceptance safe under the
+    // two-backend setup: at most one accept can flip an item from available.
+    const reserved = await this.db
+      .update(dealerInventoryTable)
+      .set({ status: 'reserved', updatedAt: now })
+      .where(
+        and(
+          eq(dealerInventoryTable.id, offer.itemId),
+          eq(dealerInventoryTable.dealerId, userId),
+          eq(dealerInventoryTable.status, 'available'),
+        ),
+      )
+      .returning({
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+        reference: dealerInventoryTable.reference,
+      });
+
+    if (reserved.length === 0) {
+      throw new BadRequestException('Item is no longer available');
+    }
+    const item = reserved[0];
+
+    // Flip this offer to accepted. If the guard misses (already handled) undo
+    // the reservation so the item is not stranded.
+    const accepted = await this.db
+      .update(inventoryOffersTable)
+      .set({ status: 'accepted', updatedAt: now })
+      .where(
+        and(
+          eq(inventoryOffersTable.id, offerId),
+          eq(inventoryOffersTable.status, 'pending'),
+        ),
+      )
+      .returning({ id: inventoryOffersTable.id });
+
+    if (accepted.length === 0) {
+      await this.db
+        .update(dealerInventoryTable)
+        .set({ status: 'available', updatedAt: new Date() })
+        .where(eq(dealerInventoryTable.id, offer.itemId));
+      throw new BadRequestException('Offer is no longer pending');
+    }
+
+    const conversation = await this.messages.ensureConversation(
+      offer.ownerId,
+      offer.senderId,
+    );
+
+    const [deal] = await this.db
+      .insert(dealsTable)
+      .values({
+        offerId: offer.id,
+        itemId: offer.itemId,
+        ownerId: offer.ownerId,
+        buyerId: offer.senderId,
+        agreedPrice: offer.amount,
+        brand: item.brand,
+        model: item.model,
+        reference: item.reference,
+        conversationId: conversation.id,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: dealsTable.id });
+
+    // Close sibling pending offers on the same item and tell their senders.
+    const closed = await this.db
+      .update(inventoryOffersTable)
+      .set({ status: 'declined', updatedAt: now })
+      .where(
+        and(
+          eq(inventoryOffersTable.itemId, offer.itemId),
+          eq(inventoryOffersTable.status, 'pending'),
+          ne(inventoryOffersTable.id, offerId),
+        ),
+      )
+      .returning({
+        id: inventoryOffersTable.id,
+        senderId: inventoryOffersTable.senderId,
+      });
+
+    for (const sibling of closed) {
+      await this.notifications.createAndEmit(
+        sibling.senderId,
+        'offer_closed',
+        `The ${item.brand} ${item.model} you offered on has been reserved for another dealer.`,
+        { link: '/dealer/offers?tab=sent', offerId: sibling.id },
+      );
+    }
+
+    // Post an in-conversation note recording the agreed price and that
+    // completion happens off-platform, then push it over the socket.
+    const systemText =
+      `Offer accepted — agreed price £${offer.amount.toLocaleString()} for the ${item.brand} ${item.model}. ` +
+      `Completion happens directly between the two dealers, off-platform.`;
+    const message = await this.messages.sendMessage(offer.ownerId, {
+      conversationId: conversation.id,
+      text: systemText,
+      type: 'deal_accepted',
+      metadata: { dealId: deal.id, agreedPrice: offer.amount },
+    });
+    this.gateway.emitMessageCreated([message.senderId, message.receiverId], {
+      message,
+    });
+
+    await this.notifications.createAndEmit(
+      offer.senderId,
+      'offer_accepted',
+      `Your £${offer.amount.toLocaleString()} offer on the ${item.brand} ${item.model} was accepted.`,
+      { link: `/dealer/deals/${deal.id}`, dealId: deal.id },
+    );
+
+    return { dealId: deal.id, conversationId: conversation.id };
+  }
+
+  // ─── Deals ───────────────────────────────────────────────────────────────
+
+  // Every deal the viewer is party to (as owner or buyer), newest first.
+  async findDeals(userId: string) {
+    const counterparty = alias(userTable, 'counterparty_user');
+    const rows = await this.db
+      .select({
+        id: dealsTable.id,
+        agreedPrice: dealsTable.agreedPrice,
+        brand: dealsTable.brand,
+        model: dealsTable.model,
+        reference: dealsTable.reference,
+        status: dealsTable.status,
+        conversationId: dealsTable.conversationId,
+        ownerId: dealsTable.ownerId,
+        buyerId: dealsTable.buyerId,
+        createdAt: dealsTable.createdAt,
+        photos: dealerInventoryTable.photos,
+        counterpartyName: counterparty.name,
+      })
+      .from(dealsTable)
+      .leftJoin(
+        dealerInventoryTable,
+        eq(dealerInventoryTable.id, dealsTable.itemId),
+      )
+      .innerJoin(
+        counterparty,
+        eq(
+          counterparty.id,
+          sql`CASE WHEN ${dealsTable.ownerId} = ${userId} THEN ${dealsTable.buyerId} ELSE ${dealsTable.ownerId} END`,
+        ),
+      )
+      .where(or(eq(dealsTable.ownerId, userId), eq(dealsTable.buyerId, userId)))
+      .orderBy(desc(dealsTable.createdAt));
+
+    return rows.map(({ ownerId, ...r }) => ({
+      ...r,
+      role: ownerId === userId ? ('owner' as const) : ('buyer' as const),
+    }));
+  }
+
+  // One deal with counterparty identity, conversation link and any open dispute.
+  async findDeal(dealId: string, userId: string) {
+    const [deal] = await this.findDealRows(dealId);
+    if (!deal) throw new NotFoundException('Deal not found');
+    if (deal.ownerId !== userId && deal.buyerId !== userId) {
+      throw new ForbiddenException('Not your deal');
+    }
+
+    const [counterparty] = await this.db
+      .select({ name: userTable.name })
+      .from(userTable)
+      .where(
+        eq(userTable.id, deal.ownerId === userId ? deal.buyerId : deal.ownerId),
+      )
+      .limit(1);
+
+    const [dispute] = await this.db
+      .select({
+        id: dealDisputesTable.id,
+        status: dealDisputesTable.status,
+        createdAt: dealDisputesTable.createdAt,
+      })
+      .from(dealDisputesTable)
+      .where(eq(dealDisputesTable.dealId, dealId))
+      .orderBy(desc(dealDisputesTable.createdAt))
+      .limit(1);
+
+    return {
+      ...deal,
+      role: deal.ownerId === userId ? ('owner' as const) : ('buyer' as const),
+      counterpartyName: counterparty?.name ?? 'Unknown',
+      dispute: dispute ?? null,
+    };
+  }
+
+  private findDealRows(dealId: string) {
+    return this.db
+      .select({
+        id: dealsTable.id,
+        agreedPrice: dealsTable.agreedPrice,
+        brand: dealsTable.brand,
+        model: dealsTable.model,
+        reference: dealsTable.reference,
+        status: dealsTable.status,
+        conversationId: dealsTable.conversationId,
+        ownerId: dealsTable.ownerId,
+        buyerId: dealsTable.buyerId,
+        itemId: dealsTable.itemId,
+        createdAt: dealsTable.createdAt,
+      })
+      .from(dealsTable)
+      .where(eq(dealsTable.id, dealId))
+      .limit(1);
+  }
+
+  // Owner marks an accepted deal complete (item sold). Off-platform handshake.
+  async completeDeal(dealId: string, userId: string) {
+    return this.resolveDeal(dealId, userId, 'completed');
+  }
+
+  // Owner cancels an accepted deal — the item returns to available.
+  async cancelDeal(dealId: string, userId: string) {
+    return this.resolveDeal(dealId, userId, 'cancelled');
+  }
+
+  private async resolveDeal(
+    dealId: string,
+    userId: string,
+    target: 'completed' | 'cancelled',
+  ) {
+    const [deal] = await this.findDealRows(dealId);
+    if (!deal) throw new NotFoundException('Deal not found');
+    if (deal.ownerId !== userId) {
+      throw new ForbiddenException('Only the item owner can do this');
+    }
+    if (deal.status !== 'accepted') {
+      throw new BadRequestException('Deal is no longer open');
+    }
+
+    const now = new Date();
+    const result = await this.db
+      .update(dealsTable)
+      .set({ status: target, updatedAt: now })
+      .where(and(eq(dealsTable.id, dealId), eq(dealsTable.status, 'accepted')))
+      .returning({ id: dealsTable.id });
+
+    if (result.length === 0) {
+      throw new BadRequestException('Deal is no longer open');
+    }
+
+    // Move the underlying item: sold on completion, back to available on
+    // cancel. Guarded on 'reserved' so a manual edit in between is respected.
+    if (deal.itemId) {
+      await this.db
+        .update(dealerInventoryTable)
+        .set({
+          status: target === 'completed' ? 'sold' : 'available',
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(dealerInventoryTable.id, deal.itemId),
+            eq(dealerInventoryTable.status, 'reserved'),
+          ),
+        );
+    }
+
+    await this.notifications.createAndEmit(
+      deal.buyerId,
+      target === 'completed' ? 'deal_completed' : 'deal_cancelled',
+      target === 'completed'
+        ? `The deal on the ${deal.brand} ${deal.model} was marked complete.`
+        : `The deal on the ${deal.brand} ${deal.model} was cancelled.`,
+      { link: `/dealer/deals/${deal.id}`, dealId: deal.id },
+    );
+
+    return { ok: true, status: target };
+  }
+
+  // ─── Deal disputes ─────────────────────────────────────────────────────────
+
+  // Either party raises a dispute on a non-cancelled deal. Files become S3
+  // evidence URLs. One open dispute at a time.
+  async raiseDealDispute(
+    dealId: string,
+    userId: string,
+    dto: RaiseDealDisputeDto,
+    files: Express.Multer.File[] = [],
+  ) {
+    const [deal] = await this.findDealRows(dealId);
+    if (!deal) throw new NotFoundException('Deal not found');
+    if (deal.ownerId !== userId && deal.buyerId !== userId) {
+      throw new ForbiddenException('Not your deal');
+    }
+    if (deal.status === 'cancelled') {
+      throw new BadRequestException(
+        'Cannot raise a dispute on a cancelled deal',
+      );
+    }
+
+    const [openDispute] = await this.db
+      .select({ id: dealDisputesTable.id })
+      .from(dealDisputesTable)
+      .where(
+        and(
+          eq(dealDisputesTable.dealId, dealId),
+          eq(dealDisputesTable.status, 'open'),
+        ),
+      )
+      .limit(1);
+
+    if (openDispute) {
+      throw new BadRequestException('This deal is already under dispute');
+    }
+
+    if (
+      !dto.issueCategory?.trim() ||
+      !dto.description?.trim() ||
+      !dto.preferredOutcome?.trim()
+    ) {
+      throw new BadRequestException(
+        'issueCategory, description, and preferredOutcome are required',
+      );
+    }
+
+    let evidenceUrls: string[] = [];
+    if (files.length > 0) {
+      evidenceUrls = await Promise.all(
+        files.map((f) => this.s3.upload(f, 'disputes')),
+      );
+    }
+
+    const now = new Date();
+    await this.db.insert(dealDisputesTable).values({
+      dealId,
+      submitterId: userId,
+      issueCategory: dto.issueCategory.trim(),
+      description: dto.description.trim(),
+      preferredOutcome: dto.preferredOutcome.trim(),
+      evidenceUrls,
+      additionalNotes: dto.additionalNotes?.trim() || null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const counterpartyId =
+      deal.ownerId === userId ? deal.buyerId : deal.ownerId;
+    await this.notifications.createAndEmit(
+      counterpartyId,
+      'deal_dispute_raised',
+      `A dispute was raised on the ${deal.brand} ${deal.model} deal.`,
+      { link: `/dealer/deals/${deal.id}`, dealId: deal.id },
+    );
+
+    return { ok: true };
+  }
+}

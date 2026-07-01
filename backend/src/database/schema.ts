@@ -226,6 +226,112 @@ export const dealerInventoryFavouritesTable = pgTable(
   ],
 );
 
+// Direct (non-auction) offers a dealer makes on another dealer's inventory
+// item. Completion happens off-platform; an accepted offer spawns a `deals` row.
+// `ownerId` is denormalised from the item so "offers I've received" is a cheap
+// indexed lookup that survives the item being hard-deleted (offers cascade out).
+export const inventoryOffersTable = pgTable(
+  'inventory_offers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => dealerInventoryTable.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => userTable.id),
+    senderId: text('sender_id')
+      .notNull()
+      .references(() => userTable.id),
+    amount: integer('amount').notNull(), // offered price, whole GBP
+    message: text('message'),
+    // "pending"|"accepted"|"declined"|"withdrawn". Only one offer per item can
+    // reach 'accepted'; siblings are auto-declined on acceptance.
+    status: text('status').notNull().default('pending'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('inventory_offers_owner_status_idx').on(t.ownerId, t.status),
+    index('inventory_offers_sender_status_idx').on(t.senderId, t.status),
+    index('inventory_offers_item_status_idx').on(t.itemId, t.status),
+  ],
+);
+
+// A lightweight record of an agreed deal, created when an offer is accepted.
+// The platform does NOT handle payment/shipping — completion is off-platform.
+// Messaging and deal disputes attach here. Watch identity is snapshotted so the
+// deal (and its dispute history) survives the underlying item being deleted.
+export const dealsTable = pgTable(
+  'deals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    offerId: uuid('offer_id').references(() => inventoryOffersTable.id, {
+      onDelete: 'set null',
+    }),
+    itemId: uuid('item_id').references(() => dealerInventoryTable.id, {
+      onDelete: 'set null',
+    }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => userTable.id),
+    buyerId: text('buyer_id')
+      .notNull()
+      .references(() => userTable.id),
+    agreedPrice: integer('agreed_price').notNull(), // whole GBP
+    // Snapshot of the item at acceptance time, for display after deletion.
+    brand: text('brand').notNull(),
+    model: text('model').notNull(),
+    reference: text('reference').notNull().default(''),
+    conversationId: uuid('conversation_id').references(
+      () => conversationsTable.id,
+      { onDelete: 'set null' },
+    ),
+    // "accepted"|"completed"|"cancelled" — owner-driven, both off-platform.
+    status: text('status').notNull().default('accepted'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('deals_owner_idx').on(t.ownerId),
+    index('deals_buyer_idx').on(t.buyerId),
+  ],
+);
+
+// Disputes raised against an accepted deal. Kept separate from the
+// auction-transaction `disputes` table: deals have no fees/fulfilment, so
+// admin resolution is purely informational (mark resolved + note). Either
+// dealer can file; admin reviews with the full conversation history.
+export const dealDisputesTable = pgTable('deal_disputes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  dealId: uuid('deal_id')
+    .notNull()
+    .references(() => dealsTable.id, { onDelete: 'cascade' }),
+  submitterId: text('submitter_id')
+    .notNull()
+    .references(() => userTable.id),
+  issueCategory: text('issue_category').notNull(),
+  description: text('description').notNull(),
+  preferredOutcome: text('preferred_outcome').notNull(),
+  evidenceUrls: jsonb('evidence_urls').$type<string[]>().notNull().default([]),
+  additionalNotes: text('additional_notes'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  // Admin workflow — mirrors disputesTable so the admin UI feels identical.
+  status: text('status').notNull().default('open'), // 'open'|'resolved'
+  claimedBy: text('claimed_by'), // admin user id
+  claimedAt: timestamp('claimed_at'),
+  internalNotes: jsonb('internal_notes')
+    .$type<
+      { text: string; adminId: string; adminName: string; createdAt: string }[]
+    >()
+    .notNull()
+    .default([]),
+  resolvedAt: timestamp('resolved_at'),
+  resolutionNote: text('resolution_note'),
+  resolvedBy: text('resolved_by'), // admin name
+});
+
 export const bidsTable = pgTable(
   'bids',
   {

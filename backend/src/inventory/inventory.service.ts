@@ -341,6 +341,7 @@ export class InventoryService {
     const [item] = await this.db
       .select({
         dealerId: dealerInventoryTable.dealerId,
+        status: dealerInventoryTable.status,
         photos: dealerInventoryTable.photos,
       })
       .from(dealerInventoryTable)
@@ -350,6 +351,13 @@ export class InventoryService {
     if (!item) throw new NotFoundException('Inventory item not found');
     if (item.dealerId !== dealerId) {
       throw new ForbiddenException('Not your inventory item');
+    }
+    // A reserved item has an accepted deal in flight — deleting it would strip
+    // the deal/dispute of its linked item. Resolve the deal first.
+    if (item.status === 'reserved') {
+      throw new BadRequestException(
+        'Cannot delete a reserved item — resolve its deal first',
+      );
     }
 
     await this.db

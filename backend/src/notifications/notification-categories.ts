@@ -49,6 +49,16 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   transaction_frozen: 'transactions',
   transaction_cancelled: 'transactions',
 
+  // Direct dealer offers / deals
+  offer_received: 'transactions',
+  offer_accepted: 'transactions',
+  offer_declined: 'transactions',
+  offer_closed: 'transactions',
+  deal_completed: 'transactions',
+  deal_cancelled: 'transactions',
+  deal_dispute_raised: 'transactions',
+  deal_dispute_resolved: 'transactions',
+
   // Promotions
   promo_discount: 'promotions',
 
@@ -67,6 +77,7 @@ export function typeToCategory(type: string): NotificationCategory {
 // sync with the locked rows shown on the frontend preferences screen.
 export const CRITICAL_TYPES: ReadonlySet<string> = new Set([
   'dispute_resolved',
+  'deal_dispute_resolved',
   'account_suspended',
   'activity_cancelled',
   'activity_resumed',

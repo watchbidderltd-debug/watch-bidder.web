@@ -38,6 +38,16 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   transaction_frozen: "transactions",
   transaction_cancelled: "transactions",
 
+  // Direct dealer offers / deals
+  offer_received: "transactions",
+  offer_accepted: "transactions",
+  offer_declined: "transactions",
+  offer_closed: "transactions",
+  deal_completed: "transactions",
+  deal_cancelled: "transactions",
+  deal_dispute_raised: "transactions",
+  deal_dispute_resolved: "transactions",
+
   // Promotions
   promo_discount: "promotions",
 

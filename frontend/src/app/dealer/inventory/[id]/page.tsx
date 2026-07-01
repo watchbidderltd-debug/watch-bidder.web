@@ -12,9 +12,11 @@ import {
   Check,
   MapPin,
   PackageX,
+  Tag,
 } from 'lucide-react';
 import api from '@/lib/api';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
+import MakeOfferModal from '@/components/inventory/MakeOfferModal';
 import {
   fmtGbp,
   STATUS_META,
@@ -35,6 +37,7 @@ export default function InventoryItemDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(0);
+  const [offerOpen, setOfferOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -246,14 +249,35 @@ export default function InventoryItemDetailPage() {
               <Pencil size={15} /> Edit item
             </Link>
           ) : (
-            <FavouriteButton
-              itemId={item.id}
-              initialFavourited={item.favourited ?? false}
-              variant="inline"
-            />
+            <div className="flex flex-wrap items-center gap-3">
+              {item.status === 'available' && (
+                <button
+                  onClick={() => setOfferOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors"
+                >
+                  <Tag size={15} /> Make an offer
+                </button>
+              )}
+              <FavouriteButton
+                itemId={item.id}
+                initialFavourited={item.favourited ?? false}
+                variant="inline"
+              />
+            </div>
           )}
         </div>
       </div>
+
+      {!item.isOwner && (
+        <MakeOfferModal
+          open={offerOpen}
+          onClose={() => setOfferOpen(false)}
+          itemId={item.id}
+          brand={item.brand}
+          model={item.model}
+          askingPrice={item.askingPrice}
+        />
+      )}
     </div>
   );
 }

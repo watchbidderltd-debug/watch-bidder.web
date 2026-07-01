@@ -6,6 +6,7 @@ import { AdminUsersService } from './admin-users.service';
 import { AdminSuspensionService } from './admin-suspension.service';
 import { AdminTransactionsService } from './admin-transactions.service';
 import { AdminDisputesService } from './admin-disputes.service';
+import { AdminDealDisputesService } from './admin-deal-disputes.service';
 import { AdminSettingsService } from './admin-settings.service';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminBidsService } from './admin-bids.service';
@@ -25,6 +26,7 @@ import { StripeModule } from '../stripe/stripe.module';
     AdminUsersService,
     AdminTransactionsService,
     AdminDisputesService,
+    AdminDealDisputesService,
     AdminSettingsService,
     AdminDashboardService,
     AdminBidsService,

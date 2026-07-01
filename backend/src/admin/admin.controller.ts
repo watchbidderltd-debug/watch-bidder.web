@@ -14,6 +14,7 @@ import { AdminGuard } from './admin.guard';
 import { AdminUsersService } from './admin-users.service';
 import { AdminTransactionsService } from './admin-transactions.service';
 import { AdminDisputesService } from './admin-disputes.service';
+import { AdminDealDisputesService } from './admin-deal-disputes.service';
 import { AdminSettingsService } from './admin-settings.service';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminBidsService } from './admin-bids.service';
@@ -28,6 +29,7 @@ export class AdminController {
     private readonly users: AdminUsersService,
     private readonly transactions: AdminTransactionsService,
     private readonly disputes: AdminDisputesService,
+    private readonly dealDisputes: AdminDealDisputesService,
     private readonly settings: AdminSettingsService,
     private readonly dashboard: AdminDashboardService,
     private readonly bids: AdminBidsService,
@@ -240,6 +242,60 @@ export class AdminController {
       id,
       req.user.id,
       body.outcome,
+      body.note?.trim() || undefined,
+    );
+  }
+
+  // ─── Deal disputes (direct dealer offers) ──────────────────────────────────
+
+  @Get('deal-disputes')
+  listDealDisputes(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+    @Query('claimedBy') claimedBy?: string,
+  ) {
+    const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
+    const rawLimit = parseInt(limit ?? '20', 10);
+    const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
+    return this.dealDisputes.listDisputes(p, l, { status, claimedBy });
+  }
+
+  @Get('deal-disputes/:id')
+  getDealDispute(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.dealDisputes.getDispute(id, req.user.id);
+  }
+
+  @Post('deal-disputes/:id/claim')
+  claimDealDispute(
+    @Param('id') id: string,
+    @Body() body: { force?: boolean },
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.dealDisputes.claimDispute(id, req.user.id, body.force ?? false);
+  }
+
+  @Post('deal-disputes/:id/notes')
+  addDealDisputeNote(
+    @Param('id') id: string,
+    @Body() body: { text: string },
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.dealDisputes.addDisputeNote(id, req.user.id, body.text);
+  }
+
+  @Post('deal-disputes/:id/resolve')
+  resolveDealDispute(
+    @Param('id') id: string,
+    @Body() body: { note?: string },
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.dealDisputes.resolveDispute(
+      id,
+      req.user.id,
       body.note?.trim() || undefined,
     );
   }
