@@ -13,7 +13,6 @@ interface DealerApplication {
   id: string;
   userId: string;
   businessName: string;
-  businessCity: string;
   addressFormatted: string;
   status: 'pending' | 'approved' | 'rejected';
   submittedAt: string;
@@ -306,7 +305,6 @@ export default function DealerDetailPage() {
             <div className="space-y-3">
               <Row icon={<Building2 size={15} />} label="Business name" value={dealer.businessName} />
               <Row icon={<MapPin size={15} />} label="Address" value={dealer.addressFormatted} />
-              <Row icon={<MapPin size={15} />} label="City" value={dealer.businessCity} />
             </div>
           </div>
         </div>

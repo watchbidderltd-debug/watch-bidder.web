@@ -23,7 +23,6 @@ export type DealerRow = {
   id: string;
   userId: string;
   businessName: string;
-  businessCity: string;
   addressFormatted: string;
   addressPlaceId: string;
   status: string;
@@ -59,8 +58,7 @@ export class AdminUsersService {
             da.id,
             da.user_id         AS "userId",
             da.business_name   AS "businessName",
-            da.business_city   AS "businessCity",
-            da.address_formatted AS "addressFormatted",
+            u.address_formatted AS "addressFormatted",
             da.address_place_id  AS "addressPlaceId",
             da.status,
             da.submitted_at    AS "submittedAt",
@@ -89,8 +87,7 @@ export class AdminUsersService {
             da.id,
             da.user_id         AS "userId",
             da.business_name   AS "businessName",
-            da.business_city   AS "businessCity",
-            da.address_formatted AS "addressFormatted",
+            u.address_formatted AS "addressFormatted",
             da.address_place_id  AS "addressPlaceId",
             da.status,
             da.submitted_at    AS "submittedAt",

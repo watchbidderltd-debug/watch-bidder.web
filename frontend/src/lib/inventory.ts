@@ -32,9 +32,12 @@ export interface InventoryItem {
 // and whether the viewer has already saved it to their wishlist.
 export interface InventoryItemWithDealer extends InventoryItem {
   dealerName: string;
-  dealerCity: string | null;
+  dealerLocation: string | null;
   isOwner?: boolean;
   favourited?: boolean;
+  // True when the item is sold via a completed deal — status is frozen and the
+  // edit UI disables the availability controls.
+  statusLocked?: boolean;
 }
 
 // A wishlist entry: the saved item with live owner identity, price and
@@ -42,7 +45,7 @@ export interface InventoryItemWithDealer extends InventoryItem {
 // hidden, so the wishlist can flag it instead of dropping it.
 export interface FavouriteItem extends InventoryItem {
   dealerName: string;
-  dealerCity: string | null;
+  dealerLocation: string | null;
   favourited: true;
   available: boolean;
   favouritedAt: string;
@@ -51,7 +54,7 @@ export interface FavouriteItem extends InventoryItem {
 export interface DealerStorefront {
   dealerId: string;
   dealerName: string;
-  dealerCity: string | null;
+  dealerLocation: string | null;
   items: (InventoryItem & { favourited: boolean })[];
 }
 

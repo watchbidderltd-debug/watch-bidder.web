@@ -27,7 +27,7 @@ import ConfirmModal from '@/components/admin/ConfirmModal';
 interface DealerApplication {
   id: string;
   businessName: string;
-  businessCity: string;
+  addressFormatted: string;
   status: 'pending' | 'approved' | 'rejected';
   submittedAt: string;
   userName: string;
@@ -236,7 +236,7 @@ export default function AdminDashboardPage() {
               >
                 <div>
                   <p className="text-[13px] font-semibold text-black">{dealer.businessName}</p>
-                  <p className="text-[12px] text-neutral-4">{dealer.businessCity || 'Unknown'}</p>
+                  <p className="text-[12px] text-neutral-4">{dealer.addressFormatted || '—'}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button

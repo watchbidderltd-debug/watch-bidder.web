@@ -11,6 +11,7 @@ import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { S3Service } from '../s3/s3.service';
 import {
+  dealsTable,
   dealerApplicationsTable,
   dealerInventoryFavouritesTable,
   dealerInventoryTable,
@@ -23,7 +24,7 @@ import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
 const dealerSelect = {
   dealerName: userTable.name,
   businessName: dealerApplicationsTable.businessName,
-  businessCity: dealerApplicationsTable.businessCity,
+  location: userTable.addressFormatted,
 };
 
 const itemSelect = {
@@ -52,21 +53,36 @@ export class InventoryService {
     private s3: S3Service,
   ) {}
 
-  // Resolve a dealer's public display name + city from their approved
-  // application, falling back to the account name.
+  // Resolve a dealer's public display name (business name, falling back to the
+  // account name) and location. Location comes from the user's registered
+  // address (the Google Places pick), not the application's stale business_city.
   private withDealer<
     T extends {
       dealerName: string;
       businessName: string | null;
-      businessCity: string | null;
+      location: string | null;
     },
   >(row: T) {
-    const { dealerName, businessName, businessCity, ...rest } = row;
+    const { dealerName, businessName, location, ...rest } = row;
     return {
       ...rest,
       dealerName: businessName || dealerName,
-      dealerCity: businessCity ?? null,
+      dealerLocation: location ?? null,
     };
+  }
+
+  // A completed deal is a finalised sale — the item is sold for good, so its
+  // status is locked (enforced in update(), surfaced as statusLocked in
+  // findOne()). A manually-marked 'sold' with no deal stays editable.
+  private async hasCompletedDeal(itemId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: dealsTable.id })
+      .from(dealsTable)
+      .where(
+        and(eq(dealsTable.itemId, itemId), eq(dealsTable.status, 'completed')),
+      )
+      .limit(1);
+    return row != null;
   }
 
   async create(
@@ -167,7 +183,7 @@ export class InventoryService {
       .select({
         dealerName: userTable.name,
         businessName: dealerApplicationsTable.businessName,
-        businessCity: dealerApplicationsTable.businessCity,
+        location: userTable.addressFormatted,
       })
       .from(userTable)
       .leftJoin(
@@ -211,7 +227,7 @@ export class InventoryService {
     return {
       dealerId,
       dealerName: dealer.businessName || dealer.dealerName,
-      dealerCity: dealer.businessCity ?? null,
+      dealerLocation: dealer.location ?? null,
       items,
     };
   }
@@ -252,10 +268,18 @@ export class InventoryService {
       return { id: item.id, unavailable: true as const, status: item.status };
     }
 
+    // Tell the owner's edit UI when status is frozen by a completed deal, so it
+    // can disable the status controls instead of failing on save.
+    const statusLocked =
+      isOwner && item.status === 'sold'
+        ? await this.hasCompletedDeal(item.id)
+        : false;
+
     return {
       ...this.withDealer(item),
       isOwner,
       favourited: favouritedAt != null,
+      statusLocked,
     };
   }
 
@@ -277,6 +301,19 @@ export class InventoryService {
     if (!item) throw new NotFoundException('Inventory item not found');
     if (item.dealerId !== dealerId) {
       throw new ForbiddenException('Not your inventory item');
+    }
+
+    // Once an item is sold through a completed deal the sale is final — its
+    // status is frozen at 'sold'. Other fields stay editable, and a manually
+    // marked 'sold' (no deal) can still be reverted.
+    if (
+      dto.status !== undefined &&
+      dto.status !== 'sold' &&
+      (await this.hasCompletedDeal(id))
+    ) {
+      throw new ForbiddenException(
+        'This item was sold through a completed deal and its status can no longer change.',
+      );
     }
 
     // Resolve the new photo set when photos are being edited. A request that

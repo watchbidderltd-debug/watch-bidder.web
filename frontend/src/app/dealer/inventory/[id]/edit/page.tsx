@@ -48,6 +48,7 @@ export default function EditInventoryItemPage() {
   const [description, setDescription] = useState('');
   const [askingPrice, setAskingPrice] = useState<number | null>(null);
   const [status, setStatus] = useState<InventoryStatus>('available');
+  const [statusLocked, setStatusLocked] = useState(false);
   const [photos, setPhotos] = useState<PhotoSlot[]>([]);
 
   useEffect(() => {
@@ -69,6 +70,7 @@ export default function EditInventoryItemPage() {
         setDescription(data.description);
         setAskingPrice(data.askingPrice);
         setStatus(data.status);
+        setStatusLocked(data.statusLocked ?? false);
         setPhotos(data.photos.map((url) => ({ url })));
       })
       .catch(() => setLoadError('This item could not be loaded.'))
@@ -401,17 +403,24 @@ export default function EditInventoryItemPage() {
             <button
               key={s}
               type="button"
+              disabled={statusLocked}
               onClick={() => setStatus(s)}
               className={`border rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
                 status === s
                   ? 'border-primary bg-primary text-white'
                   : 'border-neutral-7 bg-white text-black hover:border-neutral-5'
-              }`}
+              } disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-neutral-7`}
             >
               {STATUS_META[s].label}
             </button>
           ))}
         </div>
+        {statusLocked && (
+          <p className="mt-2 text-xs text-neutral-5">
+            This item was sold through a completed deal, so its availability is
+            locked.
+          </p>
+        )}
       </section>
 
       {/* actions */}

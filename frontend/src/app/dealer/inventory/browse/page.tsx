@@ -16,7 +16,7 @@ import {
 
 type Card = InventoryItem & {
   dealerName?: string;
-  dealerCity?: string | null;
+  dealerLocation?: string | null;
   favourited?: boolean;
 };
 
@@ -148,9 +148,9 @@ function BrowseInner() {
               <h1 className="text-2xl font-bold text-black">
                 {storefront.dealerName}
               </h1>
-              {storefront.dealerCity && (
+              {storefront.dealerLocation && (
                 <p className="text-sm text-neutral-4 flex items-center gap-1">
-                  <MapPin size={13} /> {storefront.dealerCity}
+                  <MapPin size={13} /> {storefront.dealerLocation}
                 </p>
               )}
             </div>

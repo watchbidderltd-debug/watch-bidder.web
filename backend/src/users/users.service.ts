@@ -1,5 +1,14 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import {
@@ -41,6 +50,52 @@ export class UsersService {
       .returning();
 
     return updated;
+  }
+
+  // Every approved, active dealer with a plottable location, for the Dealer
+  // Directory map. Mirrors the approved-dealer join used across the cross-dealer
+  // surfaces (inventory.service browse/storefront). Excludes pending/rejected
+  // applications, suspended and deleted accounts, and dealers without
+  // coordinates. The viewer's own row IS included, flagged `isSelf`, so the map
+  // can render a distinct "you are here" pin.
+  async listDealerDirectory(viewerId: string) {
+    const rows = await this.db
+      .select({
+        dealerId: userTable.id,
+        dealerName: userTable.name,
+        businessName: dealerApplicationsTable.businessName,
+        location: userTable.addressFormatted,
+        latitude: userTable.addressLatitude,
+        longitude: userTable.addressLongitude,
+      })
+      .from(userTable)
+      .innerJoin(
+        dealerApplicationsTable,
+        and(
+          eq(dealerApplicationsTable.userId, userTable.id),
+          eq(dealerApplicationsTable.status, 'approved'),
+        ),
+      )
+      .where(
+        and(
+          isNull(userTable.suspendedAt),
+          isNull(userTable.deletedAt),
+          isNotNull(userTable.addressLatitude),
+          isNotNull(userTable.addressLongitude),
+        ),
+      );
+
+    return rows.map((r) => ({
+      dealerId: r.dealerId,
+      dealerName: r.businessName || r.dealerName,
+      // Label from the user's registered address — the same Google Places pick
+      // the coordinates come from — so the label matches the pin. (The
+      // application's business_city is a stale/placeholder copy for legacy rows.)
+      dealerLocation: r.location ?? null,
+      latitude: Number(r.latitude),
+      longitude: Number(r.longitude),
+      isSelf: r.dealerId === viewerId,
+    }));
   }
 
   // Irreversible GDPR-style deletion: anonymises the user (soft-delete) while

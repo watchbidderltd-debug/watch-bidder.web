@@ -77,10 +77,10 @@ function WishlistCard({
         </p>
         <p className="text-xs text-neutral-4 flex items-center gap-1 truncate mt-auto">
           <Store size={11} className="shrink-0" /> {item.dealerName}
-          {item.dealerCity && (
+          {item.dealerLocation && (
             <>
               <span className="text-neutral-6">·</span>
-              <MapPin size={10} className="shrink-0" /> {item.dealerCity}
+              <MapPin size={10} className="shrink-0" /> {item.dealerLocation}
             </>
           )}
         </p>

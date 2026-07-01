@@ -183,9 +183,9 @@ export default function InventoryItemDetailPage() {
               <p className="text-sm font-semibold text-black truncate">
                 {item.dealerName}
               </p>
-              {item.dealerCity && (
+              {item.dealerLocation && (
                 <p className="text-xs text-neutral-4 flex items-center gap-1">
-                  <MapPin size={11} /> {item.dealerCity}
+                  <MapPin size={11} /> {item.dealerLocation}
                 </p>
               )}
             </div>

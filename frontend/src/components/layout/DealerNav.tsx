@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { href: '/dealer/dashboard', label: 'DASHBOARD' },
   { href: '/dealer/auctions', label: 'AUCTIONS' },
   { href: '/dealer/inventory', label: 'INVENTORY' },
+  { href: '/dealer/directory', label: 'DIRECTORY' },
   { href: '/dealer/offers', label: 'OFFERS' },
   { href: '/dealer/bids', label: 'MY BIDS' },
   { href: '/dealer/messages', label: 'MESSAGES' },

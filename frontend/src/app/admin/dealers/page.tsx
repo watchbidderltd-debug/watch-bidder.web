@@ -9,7 +9,7 @@ import StatusBadge from '@/components/admin/StatusBadge';
 interface DealerApplication {
   id: string;
   businessName: string;
-  businessCity: string;
+  addressFormatted: string;
   status: 'pending' | 'approved' | 'rejected';
   submittedAt: string;
   userName: string;
@@ -100,7 +100,7 @@ export default function AdminDealersPage() {
         <table className="w-full">
           <thead>
             <tr className="border-b border-neutral-8">
-              {['Dealer', 'City', 'Status', 'Submitted', ''].map((h) => (
+              {['Dealer', 'Location', 'Status', 'Submitted', ''].map((h) => (
                 <th key={h} className="px-5 py-3 text-left text-[11px] font-semibold text-neutral-4 uppercase tracking-wider">
                   {h}
                 </th>
@@ -135,7 +135,7 @@ export default function AdminDealersPage() {
                     </div>
                   </div>
                 </td>
-                <td className="px-5 py-3.5 text-[13px] text-black">{dealer.businessCity || '—'}</td>
+                <td className="px-5 py-3.5 text-[13px] text-black">{dealer.addressFormatted || '—'}</td>
                 <td className="px-5 py-3.5">
                   <div className="flex items-center gap-2">
                     <StatusBadge status={dealer.status} />
@@ -211,8 +211,8 @@ export default function AdminDealersPage() {
             </div>
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div>
-                <span className="text-xs text-neutral-5">City</span>
-                <div className="text-black">{dealer.businessCity || '—'}</div>
+                <span className="text-xs text-neutral-5">Location</span>
+                <div className="text-black">{dealer.addressFormatted || '—'}</div>
               </div>
               <div>
                 <span className="text-xs text-neutral-5">Submitted</span>
