@@ -45,6 +45,7 @@ export class UsersService {
         addressPlaceId: dto.addressPlaceId ?? null,
         addressLatitude: Number.isFinite(lat as number) ? String(lat) : null,
         addressLongitude: Number.isFinite(lng as number) ? String(lng) : null,
+        socialLinks: (dto.socialLinks as Record<string, string>) ?? null,
       })
       .where(eq(userTable.id, userId))
       .returning();

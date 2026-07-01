@@ -15,6 +15,7 @@ import DealerAddressStep, {
 } from './steps/DealerAddressStep';
 import DealerReviewStep from './steps/DealerReviewStep';
 import type { AboutYouValues, PasswordValues } from '@/lib/validations/register';
+import type { SocialLinks } from '@/lib/social';
 import {
   initOnboarding,
   completeSellerStep4,
@@ -52,6 +53,7 @@ interface FormState {
   addressLatitude: string;
   addressLongitude: string;
   city: string;
+  socialLinks: SocialLinks;
 }
 
 interface RegisterFlowProps {
@@ -77,6 +79,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     addressLatitude: '',
     addressLongitude: '',
     city: '',
+    socialLinks: {},
   });
 
   // processing overlay shown during async operations (account creation, DB saves)
@@ -227,6 +230,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
       addressPlaceId: values.addressPlaceId,
       addressLatitude: Number(values.addressLatitude),
       addressLongitude: Number(values.addressLongitude),
+      socialLinks: values.socialLinks,
     });
 
     setProcessing(false);
@@ -416,6 +420,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
                   addressLatitude: form.addressLatitude,
                   addressLongitude: form.addressLongitude,
                   city: form.city,
+                  socialLinks: form.socialLinks,
                 }}
                 onComplete={handleDealerAddressComplete}
               />

@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Building2,
   Check,
+  ChevronDown,
   FileText,
   Loader2,
   MapPin,
@@ -14,6 +15,13 @@ import {
   X,
 } from 'lucide-react';
 import { dealerAddressSchema } from '@/lib/validations/register';
+import {
+  SOCIAL_PLATFORMS,
+  emptySocialLinks,
+  parseSocialLinks,
+  type SocialLinks,
+  type SocialPlatformKey,
+} from '@/lib/social';
 import api from '@/lib/api';
 import { ensureDealerApplicationDraft } from '../actions';
 
@@ -83,6 +91,7 @@ export interface DealerAddressValues {
   addressLatitude: string;
   addressLongitude: string;
   city: string;
+  socialLinks: SocialLinks;
 }
 
 interface Props {
@@ -248,6 +257,20 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
   });
   const [docsLoaded, setDocsLoaded] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  // Optional website + social links — kept outside react-hook-form (like docs),
+  // validated on submit.
+  const [social, setSocial] = useState<Record<SocialPlatformKey, string>>({
+    ...emptySocialLinks(),
+    ...defaultValues.socialLinks,
+  });
+  const [socialErrors, setSocialErrors] = useState<
+    Partial<Record<SocialPlatformKey, string>>
+  >({});
+  // Collapsed by default; opened if the dealer already has links (resume).
+  const [socialsOpen, setSocialsOpen] = useState(
+    Object.keys(defaultValues.socialLinks ?? {}).length > 0,
+  );
 
   const wrapperRef = useRef<HTMLFormElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -477,6 +500,14 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
   const onSubmit = (values: DealerAddressFormValues) => {
     setSubmitAttempted(true);
     if (!allDocsPresent) return;
+
+    const parsedSocial = parseSocialLinks(social);
+    if (!parsedSocial.success) {
+      setSocialErrors(parsedSocial.errors);
+      setSocialsOpen(true);
+      return;
+    }
+
     if (devMode) {
       onComplete({
         ...values,
@@ -484,10 +515,11 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
         addressLatitude: '51.5074',
         addressLongitude: '-0.1278',
         city: values.city || 'London',
+        socialLinks: parsedSocial.data,
       });
       return;
     }
-    onComplete(values);
+    onComplete({ ...values, socialLinks: parsedSocial.data });
   };
 
   return (
@@ -599,6 +631,76 @@ export default function DealerAddressStep({ defaultValues, onComplete }: Props) 
             All three documents are required.
           </p>
         )}
+      </div>
+
+      {/* Website & social links — optional, collapsible accordion */}
+      <div className="rounded-xl border border-neutral-7 bg-neutral-9/30">
+        <button
+          type="button"
+          onClick={() => setSocialsOpen((o) => !o)}
+          aria-expanded={socialsOpen}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
+        >
+          <div>
+            <p className="text-sm font-medium text-black">
+              Website & Social Links{' '}
+              <span className="font-normal text-neutral-5">(optional)</span>
+            </p>
+            <p className="mt-0.5 text-xs text-neutral-5">
+              Shown on your public dealer profile. Add any you have.
+            </p>
+          </div>
+          <ChevronDown
+            className={`h-5 w-5 shrink-0 text-neutral-5 transition-transform ${
+              socialsOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        <div
+          className={`grid transition-all duration-300 ease-in-out ${
+            socialsOpen
+              ? 'grid-rows-[1fr] opacity-100'
+              : 'grid-rows-[0fr] opacity-0'
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="space-y-2.5 border-t border-neutral-7 px-4 py-4">
+              {SOCIAL_PLATFORMS.map((p) => {
+                const Icon = p.icon;
+                return (
+                  <div key={p.key}>
+                    <div className="relative">
+                      <Icon
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-5"
+                        size={18}
+                      />
+                      <input
+                        type="url"
+                        aria-label={p.label}
+                        placeholder={p.placeholder}
+                        className={inputCls(!!socialErrors[p.key])}
+                        value={social[p.key]}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setSocial((s) => ({ ...s, [p.key]: value }));
+                          if (socialErrors[p.key]) {
+                            setSocialErrors((er) => ({ ...er, [p.key]: '' }));
+                          }
+                        }}
+                      />
+                    </div>
+                    {socialErrors[p.key] && (
+                      <p className="mt-1 text-xs text-error">
+                        {socialErrors[p.key]}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Info box */}

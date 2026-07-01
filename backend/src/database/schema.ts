@@ -26,6 +26,9 @@ export const userTable = pgTable('user', {
   addressPlaceId: varchar('address_place_id', { length: 255 }),
   addressLatitude: numeric('address_latitude', { precision: 9, scale: 6 }),
   addressLongitude: numeric('address_longitude', { precision: 9, scale: 6 }),
+  // Dealer website + social links for the public dealer profile. Optional; keyed
+  // by platform (website|trustpilot|instagram|facebook|x|youtube). Null until set.
+  socialLinks: jsonb('social_links').$type<Record<string, string>>(),
   // Stripe payment (sellers): set at first bid acceptance, reused thereafter
   stripeCustomerId: text('stripe_customer_id'),
   stripePaymentMethodId: text('stripe_payment_method_id'),

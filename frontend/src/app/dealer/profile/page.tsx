@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import pool from "@/lib/db";
+import type { SocialLinks } from "@/lib/social";
 import ProfileTabs from "./ProfileTabs";
 
 export default async function DealerProfilePage() {
@@ -16,6 +17,7 @@ export default async function DealerProfilePage() {
     addressPlaceId: string | null;
     addressLatitude: string | null;
     addressLongitude: string | null;
+    socialLinks: SocialLinks | null;
   }>(
     `SELECT
        phone,
@@ -24,7 +26,8 @@ export default async function DealerProfilePage() {
        address_formatted AS "addressFormatted",
        address_place_id AS "addressPlaceId",
        address_latitude::text AS "addressLatitude",
-       address_longitude::text AS "addressLongitude"
+       address_longitude::text AS "addressLongitude",
+       social_links AS "socialLinks"
      FROM "user"
      WHERE id = $1
      LIMIT 1`,
@@ -41,6 +44,7 @@ export default async function DealerProfilePage() {
     addressPlaceId: dbUser?.addressPlaceId ?? null,
     addressLatitude: dbUser?.addressLatitude ?? null,
     addressLongitude: dbUser?.addressLongitude ?? null,
+    socialLinks: dbUser?.socialLinks ?? null,
   };
 
   return (

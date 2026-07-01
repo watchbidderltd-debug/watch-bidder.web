@@ -91,6 +91,8 @@ export async function completeDealerStep4(values: {
   addressPlaceId: string;
   addressLatitude: number;
   addressLongitude: number;
+  // Optional website + social links, already validated + normalized client-side.
+  socialLinks: Record<string, string>;
 }): Promise<{ success: boolean; error?: string }> {
   const userId = await getSessionUserId();
   if (!userId) return { success: false, error: 'Not authenticated' };
@@ -141,14 +143,16 @@ export async function completeDealerStep4(values: {
            "postalArea" = $3,
            "address_latitude" = $4,
            "address_longitude" = $5,
+           social_links = $6,
            "registrationStep" = 'dealer_5'
-       WHERE id = $6`,
+       WHERE id = $7`,
       [
         values.addressFormatted,
         values.addressPlaceId,
         values.city,
         values.addressLatitude,
         values.addressLongitude,
+        JSON.stringify(values.socialLinks ?? {}),
         userId,
       ],
     );

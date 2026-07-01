@@ -386,6 +386,13 @@
       "when": 1782857233547,
       "tag": "0054_high_blur",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1782934848934,
+      "tag": "0055_petite_pride",
+      "breakpoints": true
     }
   ]
 }

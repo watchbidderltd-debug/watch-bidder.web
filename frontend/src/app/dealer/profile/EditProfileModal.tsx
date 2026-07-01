@@ -5,6 +5,13 @@ import { X, User, Phone, Mail, Search, MapPin } from "lucide-react";
 import { AsYouType, parsePhoneNumberFromString } from "libphonenumber-js";
 import { isValidPhoneNumber } from "react-phone-number-input";
 import api from "@/lib/api";
+import {
+  SOCIAL_PLATFORMS,
+  emptySocialLinks,
+  parseSocialLinks,
+  type SocialLinks,
+  type SocialPlatformKey,
+} from "@/lib/social";
 
 type Prediction = {
   description: string;
@@ -37,6 +44,7 @@ interface Props {
   initialAddressLongitude: string;
   initialPostalCode: string;
   initialCity: string;
+  initialSocialLinks: SocialLinks;
   onSave: (data: {
     firstName: string;
     lastName: string;
@@ -47,6 +55,7 @@ interface Props {
     addressLongitude: string;
     postalCode: string;
     city: string;
+    socialLinks: SocialLinks;
   }) => void;
   onClose: () => void;
 }
@@ -152,6 +161,7 @@ export default function EditProfileModal({
   initialAddressLongitude,
   initialPostalCode,
   initialCity,
+  initialSocialLinks,
   onSave,
   onClose,
 }: Props) {
@@ -166,6 +176,13 @@ export default function EditProfileModal({
   const [addressLongitude, setAddressLongitude] = useState(initialAddressLongitude);
   const [postalCode, setPostalCode] = useState(initialPostalCode);
   const [city, setCity] = useState(initialCity);
+  const [social, setSocial] = useState<Record<SocialPlatformKey, string>>({
+    ...emptySocialLinks(),
+    ...initialSocialLinks,
+  });
+  const [socialErrors, setSocialErrors] = useState<
+    Partial<Record<SocialPlatformKey, string>>
+  >({});
 
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -333,6 +350,7 @@ export default function EditProfileModal({
     setFirstNameError("");
     setPhoneError("");
     setAddressError("");
+    setSocialErrors({});
     setSaveError("");
 
     const normalizedFirstName = firstName.trim();
@@ -359,6 +377,12 @@ export default function EditProfileModal({
       return;
     }
 
+    const parsedSocial = parseSocialLinks(social);
+    if (!parsedSocial.success) {
+      setSocialErrors(parsedSocial.errors);
+      return;
+    }
+
     setSaving(true);
     try {
       await api.patch("/users/me", {
@@ -370,6 +394,7 @@ export default function EditProfileModal({
         addressPlaceId,
         addressLatitude,
         addressLongitude,
+        socialLinks: parsedSocial.data,
       });
 
       onSave({
@@ -382,6 +407,7 @@ export default function EditProfileModal({
         addressLongitude,
         postalCode,
         city,
+        socialLinks: parsedSocial.data,
       });
       onClose();
     } catch {
@@ -522,6 +548,34 @@ export default function EditProfileModal({
                 Select from dropdown only. Free-text address is not accepted.
               </p>
             )}
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <span className="text-[11px] font-medium text-neutral-4 opacity-80">
+              Website & Social Links
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {SOCIAL_PLATFORMS.map((p) => {
+                const Icon = p.icon;
+                return (
+                  <Field
+                    key={p.key}
+                    label={p.label}
+                    icon={<Icon className="w-5 h-5" />}
+                    value={social[p.key]}
+                    onChange={(value) => {
+                      setSocial((s) => ({ ...s, [p.key]: value }));
+                      if (socialErrors[p.key]) {
+                        setSocialErrors((er) => ({ ...er, [p.key]: "" }));
+                      }
+                    }}
+                    placeholder={p.placeholder}
+                    error={socialErrors[p.key]}
+                    type="url"
+                  />
+                );
+              })}
+            </div>
           </div>
         </div>
 

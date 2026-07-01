@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Phone, Mail, MapPin, Pencil, CreditCard } from "lucide-react";
+import { Phone, Mail, MapPin, Pencil, CreditCard, ExternalLink } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
 import api from "@/lib/api";
+import { SOCIAL_PLATFORMS, type SocialLinks } from "@/lib/social";
 import EditProfileModal from "./EditProfileModal";
 import ChangePasswordModal from "../../seller/profile/ChangePasswordModal";
 import DeleteAccountModal, { deleteAccountErrorMessage } from "../../seller/profile/DeleteAccountModal";
@@ -20,6 +21,7 @@ interface User {
   addressPlaceId?: string | null;
   addressLatitude?: string | null;
   addressLongitude?: string | null;
+  socialLinks?: SocialLinks | null;
 }
 
 interface Props {
@@ -49,9 +51,13 @@ export default function ProfileTabs({ user }: Props) {
   const [addressLongitude, setAddressLongitude] = useState(
     user.addressLongitude ?? "",
   );
+  const [socialLinks, setSocialLinks] = useState<SocialLinks>(
+    user.socialLinks ?? {},
+  );
 
   const fullName = [firstName, lastName].filter(Boolean).join(" ");
   const displayLocation = addressFormatted || postalArea || postalCode;
+  const savedSocials = SOCIAL_PLATFORMS.filter((p) => socialLinks[p.key]);
 
   return (
     <div className="dealer-profile__tabs flex flex-col gap-8">
@@ -114,6 +120,32 @@ export default function ProfileTabs({ user }: Props) {
                 Edit
               </button>
             </div>
+
+            {savedSocials.length > 0 && (
+              <div className="flex flex-col gap-2 border-t border-neutral-8 pt-4">
+                <span className="text-[11px] font-medium text-neutral-4 opacity-80">
+                  Website & Social Links
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {savedSocials.map((p) => {
+                    const Icon = p.icon;
+                    return (
+                      <a
+                        key={p.key}
+                        href={socialLinks[p.key]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-neutral-8 px-3 py-1.5 text-[13px] text-neutral-2 hover:border-primary hover:text-primary transition-colors"
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        {p.label}
+                        <ExternalLink className="w-3 h-3 opacity-60" />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {modalOpen && (
@@ -128,6 +160,7 @@ export default function ProfileTabs({ user }: Props) {
               initialAddressLongitude={addressLongitude}
               initialPostalCode={postalCode}
               initialCity={postalArea}
+              initialSocialLinks={socialLinks}
               onSave={(data) => {
                 setFirstName(data.firstName);
                 setLastName(data.lastName);
@@ -138,6 +171,7 @@ export default function ProfileTabs({ user }: Props) {
                 setAddressPlaceId(data.addressPlaceId);
                 setAddressLatitude(data.addressLatitude);
                 setAddressLongitude(data.addressLongitude);
+                setSocialLinks(data.socialLinks);
               }}
               onClose={() => setModalOpen(false)}
             />
