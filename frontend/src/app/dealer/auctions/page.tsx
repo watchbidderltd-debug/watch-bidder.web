@@ -420,7 +420,7 @@ export default function DealerAuctionsPage() {
             tab === 'seller' ? 'bg-white text-black shadow-sm' : 'text-neutral-4 hover:text-black'
           }`}
         >
-          Seller Auctions
+          Public Auctions
         </button>
         <button
           onClick={() => setTab('dealer')}
@@ -446,7 +446,7 @@ export default function DealerAuctionsPage() {
         <div className="flex items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-black">
-              {tab === 'seller' ? 'Seller Auctions' : tab === 'dealer' ? 'Dealer Auctions' : 'My Listings'}
+              {tab === 'seller' ? 'Public Auctions' : tab === 'dealer' ? 'Dealer Auctions' : 'My Listings'}
             </h1>
             <p className="text-sm text-neutral-4 mt-1">
               {tab === 'mine'
