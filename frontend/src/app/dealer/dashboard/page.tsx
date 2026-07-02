@@ -14,6 +14,7 @@ import {
   Clock,
   Sparkles,
   ArrowRight,
+  History,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import api from "@/lib/api";
@@ -53,6 +54,21 @@ interface DealerTransaction {
   audience: string;
   sellerName: string;
   dealerName: string;
+}
+
+// A single "Recently viewed" entry — an auction or inventory item the dealer
+// opened. `status`/`endsAt` are the live values so the card reflects reality.
+interface RecentView {
+  kind: "auction" | "inventory";
+  id: string;
+  brand: string;
+  model: string;
+  reference: string;
+  photos: string[];
+  status: string;
+  endsAt: string | null;
+  askingPrice: number | null;
+  viewedAt: string;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -181,6 +197,88 @@ function DiscoverCard({
   );
 }
 
+// ── Recently viewed card ───────────────────────────────────────────────────────
+
+// Derive the live-status treatment for a recently-viewed item: a badge label
+// (and dimmed image) once it's no longer actionable, or a live countdown pill
+// for a still-running auction.
+function recentStatus(item: RecentView, now: number) {
+  if (item.kind === "auction") {
+    if (item.status === "sold") return { badge: "Sold", dim: true };
+    const ended =
+      item.status !== "active" ||
+      (item.endsAt != null && new Date(item.endsAt).getTime() <= now);
+    if (ended) return { badge: "Ended", dim: true };
+    return { badge: null, dim: false };
+  }
+  if (item.status === "sold") return { badge: "Sold", dim: true };
+  if (item.status === "reserved") return { badge: "Reserved", dim: true };
+  if (item.status === "hidden") return { badge: "Unavailable", dim: true };
+  return { badge: null, dim: false };
+}
+
+function RecentlyViewedCard({
+  item,
+  now,
+}: {
+  item: RecentView;
+  now: number;
+}) {
+  const href =
+    item.kind === "auction"
+      ? `/dealer/auctions/${item.id}`
+      : `/dealer/inventory/${item.id}`;
+  const { badge, dim } = recentStatus(item, now);
+  const isLiveAuction = item.kind === "auction" && badge === null;
+
+  return (
+    <Link
+      href={href}
+      className="group w-44 shrink-0 snap-start bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
+    >
+      <div className="relative w-full aspect-square bg-neutral-8 flex items-center justify-center overflow-hidden">
+        {item.photos[0] ? (
+          <Image
+            src={item.photos[0]}
+            alt={`${item.brand} ${item.model}`}
+            width={176}
+            height={176}
+            className={`w-full h-full object-contain ${dim ? "opacity-40" : ""}`}
+          />
+        ) : (
+          <Package className="w-9 h-9 text-neutral-6" />
+        )}
+        {isLiveAuction && item.endsAt && (
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 bg-black/75 text-white text-[11px] font-semibold px-2 py-1 rounded-full tabular-nums">
+            <Clock className="w-3 h-3" />
+            {getTimeRemaining(item.endsAt, now)}
+          </span>
+        )}
+        {badge && (
+          <span className="absolute top-2 left-2 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/75 text-white">
+            {badge}
+          </span>
+        )}
+      </div>
+      <div className="p-3 flex flex-col gap-1 flex-1">
+        <h3 className="text-sm font-bold text-black leading-tight truncate">
+          {item.brand} {item.model}
+        </h3>
+        {item.reference && (
+          <p className="text-xs text-neutral-5 truncate">{item.reference}</p>
+        )}
+        <p className="mt-auto text-xs font-semibold text-black">
+          {item.kind === "auction"
+            ? "Auction"
+            : item.askingPrice != null
+              ? fmt(item.askingPrice)
+              : "On application"}
+        </p>
+      </div>
+    </Link>
+  );
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function DealerDashboard() {
@@ -190,6 +288,7 @@ export default function DealerDashboard() {
   const [auctions, setAuctions] = useState<DealerAuction[]>([]);
   const [transactions, setTransactions] = useState<DealerTransaction[]>([]);
   const [favourites, setFavourites] = useState<FavouriteItem[]>([]);
+  const [recentlyViewed, setRecentlyViewed] = useState<RecentView[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [now, setNow] = useState(Date.now());
@@ -202,11 +301,16 @@ export default function DealerDashboard() {
       api
         .get<FavouriteItem[]>("/dealer/inventory/favourites")
         .catch(() => ({ data: [] as FavouriteItem[] })),
+      // Secondary — history is nice-to-have, must not blank the dashboard.
+      api
+        .get<RecentView[]>("/dealer/recent-views")
+        .catch(() => ({ data: [] as RecentView[] })),
     ])
-      .then(([aRes, tRes, fRes]) => {
+      .then(([aRes, tRes, fRes, rRes]) => {
         setAuctions(aRes.data);
         setTransactions(tRes.data);
         setFavourites(fRes.data);
+        setRecentlyViewed(rRes.data);
       })
       .catch(() => setFetchError('Failed to load dashboard data. Please refresh.'))
       .finally(() => setLoading(false));
@@ -218,7 +322,10 @@ export default function DealerDashboard() {
   }, []);
 
   const activeTransactions = transactions.filter(
-    (tx) => tx.status !== "complete" && tx.status !== "completed",
+    (tx) =>
+      tx.status !== "complete" &&
+      tx.status !== "completed" &&
+      tx.status !== "cancelled",
   );
   const completedTransactions = transactions.filter(
     (tx) => tx.status === "complete" || tx.status === "completed",
@@ -290,6 +397,43 @@ export default function DealerDashboard() {
       <div className="mb-8">
         <DealerSearchBar />
       </div>
+
+      {/* Recently viewed — quick return to items the dealer opened */}
+      <section className="mb-8">
+        <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+          <History className="w-4 h-4 text-neutral-4" />
+          <h2 className="text-sm font-semibold text-black">Recently Viewed</h2>
+        </div>
+        {recentlyViewed.length === 0 ? (
+          <p className="text-sm text-neutral-4">
+            Nothing here yet. Watches you open from{" "}
+            <Link
+              href="/dealer/auctions"
+              className="text-primary font-semibold hover:underline"
+            >
+              auctions
+            </Link>{" "}
+            or{" "}
+            <Link
+              href="/dealer/inventory/browse"
+              className="text-primary font-semibold hover:underline"
+            >
+              inventory
+            </Link>{" "}
+            appear here for quick access.
+          </p>
+        ) : (
+          <div className="flex gap-4 overflow-x-auto pb-2 snap-x -mx-4 px-4 md:mx-0 md:px-0">
+            {recentlyViewed.map((item) => (
+              <RecentlyViewedCard
+                key={`${item.kind}-${item.id}`}
+                item={item}
+                now={now}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Discover — platform-wide auctions, actionable for any dealer */}
       {discoverPool.length === 0 ? (

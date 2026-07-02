@@ -229,6 +229,32 @@ export const dealerInventoryFavouritesTable = pgTable(
   ],
 );
 
+// Lightweight per-dealer history of item detail pages the dealer opened, used
+// for the "Recently viewed" dashboard row. Polymorphic across auctions and
+// inventory: `itemId` has no FK (it points at either table depending on
+// `itemType`), so a hard-deleted item just falls out of the hydration join.
+// The unique key lets a re-view upsert `viewedAt` instead of inserting a dup.
+export const dealerRecentViewsTable = pgTable(
+  'dealer_recent_views',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dealerId: text('dealer_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    itemType: text('item_type').notNull(), // "auction"|"inventory"
+    itemId: uuid('item_id').notNull(),
+    viewedAt: timestamp('viewed_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('dealer_recent_views_dealer_item_uniq').on(
+      t.dealerId,
+      t.itemType,
+      t.itemId,
+    ),
+    index('dealer_recent_views_dealer_viewed_idx').on(t.dealerId, t.viewedAt),
+  ],
+);
+
 // Direct (non-auction) offers a dealer makes on another dealer's inventory
 // item. Completion happens off-platform; an accepted offer spawns a `deals` row.
 // `ownerId` is denormalised from the item so "offers I've received" is a cheap

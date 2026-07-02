@@ -42,7 +42,20 @@ export default function InventoryItemDetailPage() {
   useEffect(() => {
     api
       .get<Response>(`/dealer/inventory/${id}`)
-      .then(({ data }) => setData(data))
+      .then(({ data }) => {
+        setData(data);
+        // Track the view for the dashboard "Recently viewed" row. Skip the
+        // dealer's own items; fire-and-forget so it never affects the page.
+        const isOwn = !isUnavailable(data) && data.isOwner === true;
+        if (!isOwn) {
+          api
+            .post('/dealer/recent-views', {
+              itemType: 'inventory',
+              itemId: id,
+            })
+            .catch(() => {});
+        }
+      })
       .catch(() => setError('This item could not be found.'))
       .finally(() => setLoading(false));
   }, [id]);

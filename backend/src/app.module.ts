@@ -18,6 +18,7 @@ import { TrackingModule } from './tracking/tracking.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { OffersModule } from './offers/offers.module';
 import { SearchModule } from './search/search.module';
+import { RecentViewsModule } from './recent-views/recent-views.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { SearchModule } from './search/search.module';
     InventoryModule,
     OffersModule,
     SearchModule,
+    RecentViewsModule,
   ],
 })
 export class AppModule {}

@@ -360,6 +360,13 @@ export default function DealerAuctionDetailPage() {
       .get<AuctionDetail>(`/dealer/auctions/${id}`)
       .then(({ data }) => {
         setAuction(data);
+        // Track the view for the dashboard "Recently viewed" row. Others'
+        // listings only, fire-and-forget — never let it affect the page.
+        if (!data.isOwnListing) {
+          api
+            .post('/dealer/recent-views', { itemType: 'auction', itemId: id })
+            .catch(() => {});
+        }
         if (data.isOwnListing) {
           api
             .get<BidRow[]>(`/auctions/${id}/bids`)
