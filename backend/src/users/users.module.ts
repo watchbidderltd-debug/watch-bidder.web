@@ -15,5 +15,6 @@ import { StripeModule } from '../stripe/stripe.module';
     DealerProfileController,
   ],
   providers: [UsersService],
+  exports: [UsersService],
 })
 export class UsersModule {}

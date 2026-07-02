@@ -34,5 +34,6 @@ import { AuctionSweepService } from './auction-sweep.service';
     AuctionSweepService,
     AuthGuard,
   ],
+  exports: [AuctionsService],
 })
 export class AuctionsModule {}

@@ -8,9 +8,11 @@ import {
 import {
   and,
   eq,
+  ilike,
   inArray,
   isNotNull,
   isNull,
+  ne,
   notInArray,
   or,
   sql,
@@ -103,6 +105,47 @@ export class UsersService {
       latitude: Number(r.latitude),
       longitude: Number(r.longitude),
       isSelf: r.dealerId === viewerId,
+    }));
+  }
+
+  // Free-text dealer lookup for the dashboard global search. Matches approved,
+  // active dealers by account name or business name; excludes the viewer's own
+  // account. Unlike the directory this ignores coordinates so name matches
+  // surface even for dealers who haven't set a location yet.
+  async searchDealers(viewerId: string, q: string) {
+    const term = `%${q}%`;
+    const rows = await this.db
+      .select({
+        dealerId: userTable.id,
+        dealerName: userTable.name,
+        businessName: dealerApplicationsTable.businessName,
+        location: userTable.addressFormatted,
+      })
+      .from(userTable)
+      .innerJoin(
+        dealerApplicationsTable,
+        and(
+          eq(dealerApplicationsTable.userId, userTable.id),
+          eq(dealerApplicationsTable.status, 'approved'),
+        ),
+      )
+      .where(
+        and(
+          ne(userTable.id, viewerId),
+          isNull(userTable.suspendedAt),
+          isNull(userTable.deletedAt),
+          or(
+            ilike(userTable.name, term),
+            ilike(dealerApplicationsTable.businessName, term),
+          ),
+        ),
+      )
+      .limit(8);
+
+    return rows.map((r) => ({
+      dealerId: r.dealerId,
+      dealerName: r.businessName || r.dealerName,
+      dealerLocation: r.location ?? null,
     }));
   }
 

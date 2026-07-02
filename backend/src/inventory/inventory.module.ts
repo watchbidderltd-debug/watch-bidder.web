@@ -7,5 +7,6 @@ import { InventoryService } from './inventory.service';
   imports: [S3Module],
   controllers: [InventoryController],
   providers: [InventoryService],
+  exports: [InventoryService],
 })
 export class InventoryModule {}
