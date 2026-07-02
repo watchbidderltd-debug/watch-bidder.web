@@ -11,6 +11,9 @@ import {
   Bell,
   Heart,
   PlusCircle,
+  Clock,
+  Sparkles,
+  ArrowRight,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import api from "@/lib/api";
@@ -29,6 +32,7 @@ interface DealerAuction {
   createdAt: string;
   photos: string[];
   myBidAmount: number | null;
+  expectedPrice?: number | null;
 }
 
 interface DealerTransaction {
@@ -111,6 +115,71 @@ function getTxBadge(tx: DealerTransaction) {
   };
 }
 
+// ── Discover card (horizontal scroll rows) ─────────────────────────────────────
+
+function DiscoverCard({
+  auction,
+  now,
+}: {
+  auction: DealerAuction;
+  now: number;
+}) {
+  return (
+    <Link
+      href={`/dealer/auctions/${auction.id}`}
+      className="group w-56 shrink-0 snap-start bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
+    >
+      <div className="relative w-full aspect-4/3 bg-neutral-8 flex items-center justify-center overflow-hidden">
+        {auction.photos[0] ? (
+          <Image
+            src={auction.photos[0]}
+            alt={`${auction.brand} ${auction.model}`}
+            width={224}
+            height={168}
+            className="w-full h-full object-contain"
+          />
+        ) : (
+          <Package className="w-10 h-10 text-neutral-6" />
+        )}
+        <span className="absolute top-2 left-2 inline-flex items-center gap-1 bg-black/75 text-white text-[11px] font-semibold px-2 py-1 rounded-full tabular-nums">
+          <Clock className="w-3 h-3" />
+          {getTimeRemaining(auction.endsAt, now)}
+        </span>
+      </div>
+      <div className="p-3 flex flex-col gap-2 flex-1">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-black leading-tight truncate">
+            {auction.brand} {auction.model}
+          </h3>
+          {auction.reference && (
+            <p className="text-xs text-neutral-5 truncate mt-0.5">
+              {auction.reference}
+            </p>
+          )}
+        </div>
+        <p className="text-xs text-neutral-5">
+          <span className="uppercase tracking-wide">Condition</span> ·{" "}
+          <span className="text-black font-semibold capitalize">
+            {auction.condition}
+          </span>
+        </p>
+        {auction.expectedPrice != null && auction.expectedPrice > 0 && (
+          <p className="text-xs text-neutral-5">
+            <span className="uppercase tracking-wide">Guide</span> ·{" "}
+            <span className="text-black font-bold">
+              {fmt(auction.expectedPrice)}
+            </span>
+          </p>
+        )}
+        <span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-primary">
+          Place bid
+          <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function DealerDashboard() {
@@ -160,6 +229,25 @@ export default function DealerDashboard() {
       new Date(a.endsAt).getTime() - new Date(b.endsAt).getTime(),
     );
 
+  // Platform-wide auctions the dealer can act on but hasn't bid on yet.
+  // These power the discovery rows so a brand-new dealer lands on content.
+  const discoverPool = auctions.filter(
+    (a) => a.myBidAmount == null && new Date(a.endsAt).getTime() > now,
+  );
+  const closingSoon = [...discoverPool]
+    .sort((a, b) => new Date(a.endsAt).getTime() - new Date(b.endsAt).getTime())
+    .slice(0, 12);
+  const closingSoonIds = new Set(closingSoon.map((a) => a.id));
+  // Newest excludes what's already in Closing Soon so the two rows never dupe;
+  // it only appears once there's surplus inventory beyond the closing batch.
+  const newest = discoverPool
+    .filter((a) => !closingSoonIds.has(a.id))
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    )
+    .slice(0, 12);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-32">
@@ -196,6 +284,75 @@ export default function DealerDashboard() {
           List for dealers
         </Link>
       </div>
+
+      {/* Discover — platform-wide auctions, actionable for any dealer */}
+      {discoverPool.length === 0 ? (
+        <section className="mb-8">
+          <div className="flex items-center gap-2 mb-4 border-b border-neutral-8 pb-3">
+            <Gavel className="w-4 h-4 text-neutral-4" />
+            <h2 className="text-sm font-semibold text-black">Live Auctions</h2>
+          </div>
+          <div className="bg-white border border-neutral-8 rounded-xl px-5 py-10 text-center">
+            <Gavel className="w-8 h-8 text-neutral-6 mx-auto mb-3" />
+            <p className="text-sm font-medium text-neutral-4">
+              No live auctions right now
+            </p>
+            <p className="text-xs text-neutral-5 mt-1">
+              New watches are listed daily — check back soon.
+            </p>
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* Closing Soon */}
+          <section className="mb-8">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-8 pb-3">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-neutral-4" />
+                <h2 className="text-sm font-semibold text-black">
+                  Closing Soon
+                </h2>
+              </div>
+              <Link
+                href="/dealer/auctions"
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                View all
+              </Link>
+            </div>
+            <div className="flex gap-4 overflow-x-auto pb-2 snap-x -mx-4 px-4 md:mx-0 md:px-0">
+              {closingSoon.map((a) => (
+                <DiscoverCard key={a.id} auction={a} now={now} />
+              ))}
+            </div>
+          </section>
+
+          {/* Newest Listings — only when there's inventory beyond Closing Soon */}
+          {newest.length > 0 && (
+            <section className="mb-8">
+              <div className="flex items-center justify-between mb-4 border-b border-neutral-8 pb-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-neutral-4" />
+                  <h2 className="text-sm font-semibold text-black">
+                    Newest Listings
+                  </h2>
+                </div>
+                <Link
+                  href="/dealer/auctions"
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  View all
+                </Link>
+              </div>
+              <div className="flex gap-4 overflow-x-auto pb-2 snap-x -mx-4 px-4 md:mx-0 md:px-0">
+                {newest.map((a) => (
+                  <DiscoverCard key={a.id} auction={a} now={now} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
 
       {/* Active Auctions */}
       <section className="mb-8">
