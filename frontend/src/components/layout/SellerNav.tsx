@@ -3,9 +3,10 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Watch, ChevronDown, LogOut, User, Menu, X } from "lucide-react";
+import { Watch, ChevronDown, LogOut, User, Menu, X, LifeBuoy } from "lucide-react";
 import { useSession, signOut } from "@/lib/auth-client";
 import { useSocket } from "@/context/SocketContext";
+import ContactSupportModal from "@/components/ContactSupportModal";
 
 const NAV_LINKS = [
   { href: "/seller/dashboard", label: "DASHBOARD" },
@@ -19,6 +20,7 @@ export default function SellerNav() {
   const { data: session } = useSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const { unreadMessages, unreadNotifications } = useSocket();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -109,6 +111,15 @@ export default function SellerNav() {
               >
                 <User className="w-4 h-4" /> Profile
               </Link>
+              <button
+                onClick={() => {
+                  setDropdownOpen(false);
+                  setSupportOpen(true);
+                }}
+                className="flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-3 hover:bg-neutral-9 transition-colors w-full text-left"
+              >
+                <LifeBuoy className="w-4 h-4" /> Contact Support
+              </button>
               {/* <Link
                 href="/seller/settings"
                 onClick={() => setDropdownOpen(false)}
@@ -174,6 +185,12 @@ export default function SellerNav() {
             ))}
             <div className="border-t border-neutral-8 mt-4 pt-4">
               <button
+                onClick={() => { setMobileMenuOpen(false); setSupportOpen(true); }}
+                className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold text-neutral-3 hover:bg-neutral-9 w-full"
+              >
+                <LifeBuoy className="w-5 h-5" /> Contact Support
+              </button>
+              <button
                 onClick={() => { setMobileMenuOpen(false); handleSignOut(); }}
                 className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold text-error hover:bg-error/5 w-full"
               >
@@ -182,6 +199,10 @@ export default function SellerNav() {
             </div>
           </div>
         </div>
+      )}
+
+      {supportOpen && (
+        <ContactSupportModal onClose={() => setSupportOpen(false)} />
       )}
     </nav>
   );
