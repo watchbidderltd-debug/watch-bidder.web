@@ -45,6 +45,8 @@ export const userTable = pgTable('user', {
   suspensionDeadlineAt: timestamp('suspension_deadline_at'),
   // Account deletion — non-null means the account was deleted and anonymised
   deletedAt: timestamp('deleted_at'),
+  // Reputation — count of "backed out" reviews received; read by the reliability score.
+  backoutCount: integer('backout_count').notNull().default(0),
 });
 
 export const dealerApplicationsTable = pgTable('dealer_applications', {
@@ -360,6 +362,34 @@ export const dealDisputesTable = pgTable('deal_disputes', {
   resolutionNote: text('resolution_note'),
   resolvedBy: text('resolved_by'), // admin name
 });
+
+// A review left by one party of a deal about the other. Generic reviewer→subject
+// shape (tied to a deal) so a later seller→dealer variant reuses it unchanged.
+// Exactly one review per reviewer per deal (unique constraint). A 'backed_out'
+// outcome also bumps the subject's userTable.backoutCount.
+export const reviewsTable = pgTable(
+  'reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dealId: uuid('deal_id')
+      .notNull()
+      .references(() => dealsTable.id, { onDelete: 'cascade' }),
+    reviewerId: text('reviewer_id')
+      .notNull()
+      .references(() => userTable.id),
+    subjectId: text('subject_id')
+      .notNull()
+      .references(() => userTable.id),
+    rating: integer('rating').notNull(), // 1–5
+    comment: text('comment').notNull(),
+    outcome: text('outcome').notNull(), // 'completed'|'no_fault'|'backed_out'
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('reviews_deal_reviewer_uniq').on(t.dealId, t.reviewerId),
+    index('reviews_subject_idx').on(t.subjectId),
+  ],
+);
 
 export const bidsTable = pgTable(
   'bids',

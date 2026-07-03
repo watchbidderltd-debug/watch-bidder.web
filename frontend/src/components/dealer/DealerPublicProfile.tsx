@@ -9,19 +9,24 @@ import type { DealerPublicProfileData } from '@/lib/directory';
 
 // Public dealer "business card". Shared by the dealer directory and seller
 // transaction surfaces; the backend gates access, so this only handles rendering
-// the profile or the unavailable state it returns.
+// the profile or the unavailable state it returns. `enableReview` is passed only
+// from the dealer-context routes: it surfaces an "unreviewed deals" signpost that
+// links to the deals list, where each deal is reviewed with full context.
 export default function DealerPublicProfile({
   dealerId,
   backHref,
   inventoryHref,
+  enableReview = false,
 }: {
   dealerId: string;
   backHref: string;
   inventoryHref?: string;
+  enableReview?: boolean;
 }) {
   const [profile, setProfile] = useState<DealerPublicProfileData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [unreviewedCount, setUnreviewedCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +53,19 @@ export default function DealerPublicProfile({
       active = false;
     };
   }, [dealerId]);
+
+  // Count deals with this dealer the viewer hasn't reviewed, to drive the signpost.
+  useEffect(() => {
+    if (!enableReview) return;
+    let active = true;
+    api
+      .get<{ count: number }>(`/dealer/dealers/${dealerId}/reviewable-deals`)
+      .then(({ data }) => active && setUnreviewedCount(data.count))
+      .catch(() => active && setUnreviewedCount(0));
+    return () => {
+      active = false;
+    };
+  }, [dealerId, enableReview]);
 
   // Only the social keys the dealer actually filled in, in the canonical order.
   const links = profile
@@ -144,6 +162,28 @@ export default function DealerPublicProfile({
                 </h3>
                 <p className="text-xs text-neutral-5">
                   Watches this dealer has in stock.
+                </p>
+              </div>
+            </Link>
+          )}
+
+          {/* unreviewed-deals signpost — dealer context; reviews happen on the
+              deals list where each deal's context is explicit */}
+          {enableReview && unreviewedCount > 0 && (
+            <Link
+              href="/dealer/deals"
+              className="group bg-white border border-neutral-8 rounded-xl p-5 flex items-center gap-3 hover:border-primary/40 hover:shadow-sm transition-all"
+            >
+              <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                <Star className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-black">
+                  {unreviewedCount} deal{unreviewedCount > 1 ? 's' : ''} to review
+                </h3>
+                <p className="text-xs text-neutral-5">
+                  You have deals with {profile.dealerName} you haven&apos;t
+                  reviewed. Open them in your deals to leave a review.
                 </p>
               </div>
             </Link>

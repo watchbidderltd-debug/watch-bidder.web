@@ -81,11 +81,18 @@ export default function DealsPage() {
                     </span>
                   </p>
                 </div>
-                <span
-                  className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${meta.badge}`}
-                >
-                  {meta.label}
-                </span>
+                <div className="shrink-0 flex flex-col items-end gap-1.5">
+                  <span
+                    className={`text-xs font-semibold px-2.5 py-1 rounded-full ${meta.badge}`}
+                  >
+                    {meta.label}
+                  </span>
+                  {!d.reviewed && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-warning/10 text-warning">
+                      Not reviewed
+                    </span>
+                  )}
+                </div>
               </Link>
             );
           })}

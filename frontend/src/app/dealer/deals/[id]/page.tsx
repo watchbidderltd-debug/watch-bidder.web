@@ -10,6 +10,7 @@ import {
   CheckCircle,
   XCircle,
   ShieldAlert,
+  Star,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { fmtGbp } from '@/lib/inventory';
@@ -19,6 +20,7 @@ import {
   type DealDetail,
 } from '@/lib/offers';
 import DealDisputeModal from '@/components/deals/DealDisputeModal';
+import DealReviewModal from '@/components/deals/DealReviewModal';
 
 export default function DealDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -28,6 +30,7 @@ export default function DealDetailPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [disputeOpen, setDisputeOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -184,6 +187,23 @@ export default function DealDetailPage() {
           </div>
         )}
 
+        {/* Review — either party may leave one review of the counterparty */}
+        <div className="pt-3 mt-3 border-t border-neutral-8">
+          {deal.myReview ? (
+            <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-4">
+              <Star size={15} className="text-warning fill-warning" /> You
+              reviewed this deal
+            </p>
+          ) : (
+            <button
+              onClick={() => setReviewOpen(true)}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary/80"
+            >
+              <Star size={15} /> Leave a review
+            </button>
+          )}
+        </div>
+
         {/* Either party can raise a dispute unless cancelled or already open */}
         {deal.status !== 'cancelled' && !hasOpenDispute && (
           <div className="pt-3 mt-3 border-t border-neutral-8">
@@ -202,6 +222,14 @@ export default function DealDetailPage() {
         onClose={() => setDisputeOpen(false)}
         onSubmitted={() => void load()}
         dealId={deal.id}
+      />
+
+      <DealReviewModal
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        onSubmitted={() => void load()}
+        dealId={deal.id}
+        subjectName={deal.counterpartyName}
       />
     </div>
   );

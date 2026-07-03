@@ -3,6 +3,13 @@
 export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';
 export type DealStatus = 'accepted' | 'completed' | 'cancelled';
 export type DealRole = 'owner' | 'buyer';
+export type ReviewOutcome = 'completed' | 'no_fault' | 'backed_out';
+
+export interface MyReview {
+  id: string;
+  rating: number;
+  outcome: ReviewOutcome;
+}
 
 export interface SentOffer {
   id: string;
@@ -46,6 +53,7 @@ export interface DealListItem {
   photos: string[] | null;
   counterpartyName: string;
   role: DealRole;
+  reviewed: boolean;
 }
 
 export interface DealDetail {
@@ -63,7 +71,31 @@ export interface DealDetail {
   role: DealRole;
   counterpartyName: string;
   dispute: { id: string; status: 'open' | 'resolved'; createdAt: string } | null;
+  myReview: MyReview | null;
 }
+
+// The three deal outcomes a reviewer must pick exactly one of.
+export const REVIEW_OUTCOME_META: {
+  value: ReviewOutcome;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'completed',
+    label: 'Deal completed',
+    description: 'The exchange went through as agreed.',
+  },
+  {
+    value: 'no_fault',
+    label: "Didn't complete — no fault / mutual",
+    description: 'It fell through, but no one is to blame.',
+  },
+  {
+    value: 'backed_out',
+    label: 'Didn’t complete — the other dealer backed out',
+    description: 'The other dealer pulled out of the agreed deal.',
+  },
+];
 
 export const OFFER_STATUS_META: Record<
   OfferStatus,

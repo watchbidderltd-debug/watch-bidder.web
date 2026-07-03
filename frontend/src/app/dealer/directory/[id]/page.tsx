@@ -11,6 +11,7 @@ export default function DealerDirectoryProfilePage() {
       dealerId={id}
       backHref="/dealer/directory"
       inventoryHref={`/dealer/inventory/browse?dealer=${id}`}
+      enableReview
     />
   );
 }

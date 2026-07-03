@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
@@ -18,10 +18,13 @@ import {
   dealerInventoryTable,
   dealsTable,
   inventoryOffersTable,
+  reviewsTable,
   userTable,
 } from '../database/schema';
 import { CreateOfferDto } from './dto/create-offer.dto';
+import { CreateReviewDto } from './dto/create-review.dto';
 import { RaiseDealDisputeDto } from './dto/raise-deal-dispute.dto';
+import { reviewSubject } from './review-eligibility';
 
 @Injectable()
 export class OffersService {
@@ -375,11 +378,21 @@ export class OffersService {
         createdAt: dealsTable.createdAt,
         photos: dealerInventoryTable.photos,
         counterpartyName: counterparty.name,
+        // Whether the viewer has already left their review of this deal — drives
+        // the "not reviewed" tag on the deals list.
+        reviewed: sql<boolean>`${reviewsTable.id} IS NOT NULL`,
       })
       .from(dealsTable)
       .leftJoin(
         dealerInventoryTable,
         eq(dealerInventoryTable.id, dealsTable.itemId),
+      )
+      .leftJoin(
+        reviewsTable,
+        and(
+          eq(reviewsTable.dealId, dealsTable.id),
+          eq(reviewsTable.reviewerId, userId),
+        ),
       )
       .innerJoin(
         counterparty,
@@ -424,11 +437,29 @@ export class OffersService {
       .orderBy(desc(dealDisputesTable.createdAt))
       .limit(1);
 
+    // The viewer's own review of this deal, if any — drives the "leave a review"
+    // vs "you reviewed this deal" state on the deal page.
+    const [myReview] = await this.db
+      .select({
+        id: reviewsTable.id,
+        rating: reviewsTable.rating,
+        outcome: reviewsTable.outcome,
+      })
+      .from(reviewsTable)
+      .where(
+        and(
+          eq(reviewsTable.dealId, dealId),
+          eq(reviewsTable.reviewerId, userId),
+        ),
+      )
+      .limit(1);
+
     return {
       ...deal,
       role: deal.ownerId === userId ? ('owner' as const) : ('buyer' as const),
       counterpartyName: counterparty?.name ?? 'Unknown',
       dispute: dispute ?? null,
+      myReview: myReview ?? null,
     };
   }
 
@@ -514,6 +545,99 @@ export class OffersService {
     );
 
     return { ok: true, status: target };
+  }
+
+  // ─── Reviews ───────────────────────────────────────────────────────────────
+
+  // A deal party leaves one review of the counterparty. The deal record is the
+  // proof-of-interaction anchor; the unique (deal, reviewer) constraint is the
+  // real "one per party" guard across the two backends. A 'backed_out' outcome
+  // bumps the subject's reputation counter in the same transaction.
+  async createReview(dealId: string, userId: string, dto: CreateReviewDto) {
+    const [deal] = await this.findDealRows(dealId);
+    if (!deal) throw new NotFoundException('Deal not found');
+
+    const subjectId = reviewSubject({
+      viewerId: userId,
+      ownerId: deal.ownerId,
+      buyerId: deal.buyerId,
+    });
+    if (!subjectId) throw new ForbiddenException('Not your deal');
+
+    const inserted = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .insert(reviewsTable)
+        .values({
+          dealId,
+          reviewerId: userId,
+          subjectId,
+          rating: dto.rating,
+          comment: dto.comment,
+          outcome: dto.outcome,
+        })
+        .onConflictDoNothing({
+          target: [reviewsTable.dealId, reviewsTable.reviewerId],
+        })
+        .returning({ id: reviewsTable.id });
+
+      if (rows.length === 0) return null;
+
+      if (dto.outcome === 'backed_out') {
+        await tx
+          .update(userTable)
+          .set({ backoutCount: sql`${userTable.backoutCount} + 1` })
+          .where(eq(userTable.id, subjectId));
+      }
+
+      return rows[0];
+    });
+
+    if (!inserted) {
+      throw new BadRequestException('You have already reviewed this deal');
+    }
+
+    await this.notifications.createAndEmit(
+      subjectId,
+      'review_received',
+      `You received a review on the ${deal.brand} ${deal.model} deal.`,
+      { link: `/dealer/deals/${dealId}`, dealId },
+    );
+
+    return { id: inserted.id };
+  }
+
+  // How many deals between the viewer and a given dealer the viewer has not yet
+  // reviewed. Powers the "unreviewed deals" signpost on the dealer profile, which
+  // links back to the deals list where each deal is reviewed with full context —
+  // reviewing from the profile alone is ambiguous when several deals exist.
+  async getReviewableDealCount(userId: string, dealerId: string) {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(dealsTable)
+      .leftJoin(
+        reviewsTable,
+        and(
+          eq(reviewsTable.dealId, dealsTable.id),
+          eq(reviewsTable.reviewerId, userId),
+        ),
+      )
+      .where(
+        and(
+          isNull(reviewsTable.id),
+          or(
+            and(
+              eq(dealsTable.ownerId, userId),
+              eq(dealsTable.buyerId, dealerId),
+            ),
+            and(
+              eq(dealsTable.buyerId, userId),
+              eq(dealsTable.ownerId, dealerId),
+            ),
+          ),
+        ),
+      );
+
+    return { count: row?.count ?? 0 };
   }
 
   // ─── Deal disputes ─────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../auth/auth.guard';
 import { OffersService } from './offers.service';
 import { CreateOfferDto } from './dto/create-offer.dto';
+import { CreateReviewDto } from './dto/create-review.dto';
 import { RaiseDealDisputeDto } from './dto/raise-deal-dispute.dto';
 
 @Controller('dealer')
@@ -77,6 +78,23 @@ export class OffersController {
   @Post('deals/:id/cancel')
   cancel(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     return this.offers.cancelDeal(id, req.user.id);
+  }
+
+  @Post('deals/:id/review')
+  createReview(
+    @Param('id') id: string,
+    @Body() dto: CreateReviewDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.offers.createReview(id, req.user.id, dto);
+  }
+
+  @Get('dealers/:id/reviewable-deals')
+  reviewableDeals(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.offers.getReviewableDealCount(req.user.id, id);
   }
 
   @Post('deals/:id/dispute')
