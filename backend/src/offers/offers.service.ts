@@ -5,19 +5,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { MessagesService } from '../messages/messages.service';
 import { MessagesGateway } from '../messages/messages.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { S3Service } from '../s3/s3.service';
 import {
   dealDisputesTable,
   dealerInventoryTable,
   dealsTable,
   inventoryOffersTable,
+  reviewPromptDismissalsTable,
   reviewsTable,
   userTable,
 } from '../database/schema';
@@ -34,6 +36,7 @@ export class OffersService {
     private gateway: MessagesGateway,
     private notifications: NotificationsService,
     private s3: S3Service,
+    private settings: PlatformSettingsService,
   ) {}
 
   // ─── Offers ────────────────────────────────────────────────────────────────
@@ -638,6 +641,87 @@ export class OffersService {
       );
 
     return { count: row?.count ?? 0 };
+  }
+
+  // The concluded deals for which the viewer has an active "leave a review"
+  // prompt: past the same delay the sweep uses, and neither reviewed nor
+  // dismissed by the viewer. Powers the dashboard "Reviews pending" card, and
+  // mirrors the sweep's gate so the standing card and the one-shot notification
+  // describe the same set. Newest-concluded first.
+  async getReviewPrompts(userId: string) {
+    const hours = await this.settings.getNumber('review_prompt_delay_hours', 1);
+    const counterparty = alias(userTable, 'counterparty_user');
+
+    return this.db
+      .select({
+        id: dealsTable.id,
+        brand: dealsTable.brand,
+        model: dealsTable.model,
+        reference: dealsTable.reference,
+        status: dealsTable.status,
+        agreedPrice: dealsTable.agreedPrice,
+        photos: dealerInventoryTable.photos,
+        counterpartyName: counterparty.name,
+      })
+      .from(dealsTable)
+      .leftJoin(
+        dealerInventoryTable,
+        eq(dealerInventoryTable.id, dealsTable.itemId),
+      )
+      .leftJoin(
+        reviewsTable,
+        and(
+          eq(reviewsTable.dealId, dealsTable.id),
+          eq(reviewsTable.reviewerId, userId),
+        ),
+      )
+      .leftJoin(
+        reviewPromptDismissalsTable,
+        and(
+          eq(reviewPromptDismissalsTable.dealId, dealsTable.id),
+          eq(reviewPromptDismissalsTable.userId, userId),
+        ),
+      )
+      .innerJoin(
+        counterparty,
+        eq(
+          counterparty.id,
+          sql`CASE WHEN ${dealsTable.ownerId} = ${userId} THEN ${dealsTable.buyerId} ELSE ${dealsTable.ownerId} END`,
+        ),
+      )
+      .where(
+        and(
+          or(eq(dealsTable.ownerId, userId), eq(dealsTable.buyerId, userId)),
+          inArray(dealsTable.status, ['completed', 'cancelled']),
+          sql`${dealsTable.updatedAt} < now() - (${hours} * interval '1 hour')`,
+          isNull(reviewsTable.id),
+          isNull(reviewPromptDismissalsTable.id),
+        ),
+      )
+      .orderBy(desc(dealsTable.updatedAt));
+  }
+
+  // Silence the viewer's "leave a review" prompt for one concluded deal without
+  // leaving a review. Any party of the deal may dismiss their own prompt; the
+  // unique (deal, user) constraint makes a repeat dismissal a no-op.
+  async dismissReviewPrompt(dealId: string, userId: string) {
+    const [deal] = await this.findDealRows(dealId);
+    if (!deal) throw new NotFoundException('Deal not found');
+    if (deal.ownerId !== userId && deal.buyerId !== userId) {
+      throw new ForbiddenException('Not your deal');
+    }
+
+    await this.db
+      .insert(reviewPromptDismissalsTable)
+      .values({ dealId, userId })
+      .onConflictDoNothing({
+        target: [
+          reviewPromptDismissalsTable.dealId,
+          reviewPromptDismissalsTable.userId,
+        ],
+      });
+
+    return { ok: true };
   }
 
   // ─── Deal disputes ─────────────────────────────────────────────────────────

@@ -58,6 +58,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   deal_cancelled: 'transactions',
   deal_dispute_raised: 'transactions',
   deal_dispute_resolved: 'transactions',
+  review_prompt: 'transactions',
 
   // Promotions
   promo_discount: 'promotions',

@@ -15,10 +15,13 @@ import {
   Sparkles,
   ArrowRight,
   History,
+  Star,
+  X,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import api from "@/lib/api";
 import type { FavouriteItem } from "@/lib/inventory";
+import type { ReviewPrompt } from "@/lib/offers";
 import DealerSearchBar from "@/components/dealer/DealerSearchBar";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -289,6 +292,7 @@ export default function DealerDashboard() {
   const [transactions, setTransactions] = useState<DealerTransaction[]>([]);
   const [favourites, setFavourites] = useState<FavouriteItem[]>([]);
   const [recentlyViewed, setRecentlyViewed] = useState<RecentView[]>([]);
+  const [reviewPrompts, setReviewPrompts] = useState<ReviewPrompt[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [now, setNow] = useState(Date.now());
@@ -305,12 +309,17 @@ export default function DealerDashboard() {
       api
         .get<RecentView[]>("/dealer/recent-views")
         .catch(() => ({ data: [] as RecentView[] })),
+      // Secondary — a review-nudge hiccup must never blank the dashboard.
+      api
+        .get<ReviewPrompt[]>("/dealer/deals/review-prompts")
+        .catch(() => ({ data: [] as ReviewPrompt[] })),
     ])
-      .then(([aRes, tRes, fRes, rRes]) => {
+      .then(([aRes, tRes, fRes, rRes, rpRes]) => {
         setAuctions(aRes.data);
         setTransactions(tRes.data);
         setFavourites(fRes.data);
         setRecentlyViewed(rRes.data);
+        setReviewPrompts(rpRes.data);
       })
       .catch(() => setFetchError('Failed to load dashboard data. Please refresh.'))
       .finally(() => setLoading(false));
@@ -320,6 +329,18 @@ export default function DealerDashboard() {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Dismiss a review nudge: drop it from the card immediately, persist in the
+  // background, and restore it if the request fails so the UI never lies.
+  const dismissPrompt = async (dealId: string) => {
+    const prev = reviewPrompts;
+    setReviewPrompts((cur) => cur.filter((p) => p.id !== dealId));
+    try {
+      await api.post(`/dealer/deals/${dealId}/review-prompt/dismiss`);
+    } catch {
+      setReviewPrompts(prev);
+    }
+  };
 
   const activeTransactions = transactions.filter(
     (tx) =>
@@ -397,6 +418,70 @@ export default function DealerDashboard() {
       <div className="mb-8">
         <DealerSearchBar />
       </div>
+
+      {/* Reviews pending — nudge to review concluded deals; dismissible per deal */}
+      {reviewPrompts.length > 0 && (
+        <section className="mb-8">
+          <div className="bg-white border border-warning/30 rounded-xl overflow-hidden">
+            <div className="flex items-center gap-2 px-5 py-3.5 border-b border-neutral-8 bg-warning/5">
+              <Star className="w-4 h-4 text-warning" />
+              <h2 className="text-sm font-semibold text-black">
+                Reviews pending ({reviewPrompts.length})
+              </h2>
+            </div>
+            <ul className="divide-y divide-neutral-8">
+              {reviewPrompts.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                  <Link
+                    href={`/dealer/deals/${p.id}`}
+                    className="group flex items-center gap-3 min-w-0 flex-1"
+                  >
+                    <div className="w-11 h-11 rounded-lg bg-neutral-8 overflow-hidden flex items-center justify-center shrink-0">
+                      {p.photos?.[0] ? (
+                        <Image
+                          src={p.photos[0]}
+                          alt={`${p.brand} ${p.model}`}
+                          width={44}
+                          height={44}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Package className="w-5 h-5 text-neutral-6" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-black truncate group-hover:text-primary transition-colors">
+                        {p.brand} {p.model}
+                      </p>
+                      <p className="text-xs text-neutral-4 mt-0.5 truncate">
+                        Deal with {p.counterpartyName} ·{" "}
+                        <span className="font-semibold text-black">
+                          {fmt(p.agreedPrice)}
+                        </span>
+                      </p>
+                    </div>
+                  </Link>
+                  <Link
+                    href={`/dealer/deals/${p.id}`}
+                    className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    Review
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => dismissPrompt(p.id)}
+                    aria-label="Dismiss review reminder"
+                    className="shrink-0 p-1.5 rounded-lg text-neutral-5 hover:text-black hover:bg-neutral-8 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
       {/* Recently viewed — quick return to items the dealer opened */}
       <section className="mb-8">

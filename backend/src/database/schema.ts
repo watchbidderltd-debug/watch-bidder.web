@@ -395,6 +395,28 @@ export const reviewsTable = pgTable(
   ],
 );
 
+// A deal party's dismissal of the "leave a review" prompt for one concluded
+// deal. One row = "stop nudging this user about this deal" — distinct from
+// leaving a review (which lands in reviewsTable). Only silences the standing
+// dashboard nudge; the one-shot notification is deduped separately via
+// notifications.dedupe_key. Per (deal, user), so each party dismisses alone.
+export const reviewPromptDismissalsTable = pgTable(
+  'review_prompt_dismissals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    dealId: uuid('deal_id')
+      .notNull()
+      .references(() => dealsTable.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    dismissedAt: timestamp('dismissed_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('review_prompt_dismissals_deal_user_uniq').on(t.dealId, t.userId),
+  ],
+);
+
 export const bidsTable = pgTable(
   'bids',
   {

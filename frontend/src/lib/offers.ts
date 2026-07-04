@@ -56,6 +56,17 @@ export interface DealListItem {
   reviewed: boolean;
 }
 
+// A standing "leave a review" nudge for one concluded deal the viewer has not
+// reviewed or dismissed. Feeds the dashboard "Reviews pending" card.
+export interface ReviewPrompt {
+  id: string;
+  brand: string;
+  model: string;
+  agreedPrice: number;
+  photos: string[] | null;
+  counterpartyName: string;
+}
+
 export interface DealDetail {
   id: string;
   agreedPrice: number;

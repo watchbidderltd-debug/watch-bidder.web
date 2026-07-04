@@ -414,6 +414,13 @@
       "when": 1783097583699,
       "tag": "0058_sour_molly_hayes",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1783185408830,
+      "tag": "0059_real_gauntlet",
+      "breakpoints": true
     }
   ]
 }

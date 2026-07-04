@@ -65,6 +65,13 @@ export class OffersController {
     return this.offers.findDeals(req.user.id);
   }
 
+  // Declared before `deals/:id` so the router does not match 'review-prompts'
+  // as a deal id.
+  @Get('deals/review-prompts')
+  reviewPrompts(@Req() req: { user: { id: string } }) {
+    return this.offers.getReviewPrompts(req.user.id);
+  }
+
   @Get('deals/:id')
   findDeal(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     return this.offers.findDeal(id, req.user.id);
@@ -87,6 +94,14 @@ export class OffersController {
     @Req() req: { user: { id: string } },
   ) {
     return this.offers.createReview(id, req.user.id, dto);
+  }
+
+  @Post('deals/:id/review-prompt/dismiss')
+  dismissReviewPrompt(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.offers.dismissReviewPrompt(id, req.user.id);
   }
 
   @Get('dealers/:id/reviewable-deals')
