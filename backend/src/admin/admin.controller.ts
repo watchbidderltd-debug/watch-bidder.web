@@ -21,6 +21,7 @@ import { AdminBidsService } from './admin-bids.service';
 import { AdminMessagesService } from './admin-messages.service';
 import { AdminActivityService } from './admin-activity.service';
 import { AdminAuctionsService } from './admin-auctions.service';
+import { AdminReviewContestsService } from './admin-review-contests.service';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -36,6 +37,7 @@ export class AdminController {
     private readonly messages: AdminMessagesService,
     private readonly activity: AdminActivityService,
     private readonly auctions: AdminAuctionsService,
+    private readonly reviewContests: AdminReviewContestsService,
   ) {}
 
   @Get('dashboard/metrics')
@@ -296,6 +298,68 @@ export class AdminController {
     return this.dealDisputes.resolveDispute(
       id,
       req.user.id,
+      body.note?.trim() || undefined,
+    );
+  }
+
+  // ─── Review contests (reputation moderation queue) ─────────────────────────
+
+  @Get('review-contests')
+  listReviewContests(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+    @Query('claimedBy') claimedBy?: string,
+  ) {
+    const p = Math.max(1, parseInt(page ?? '1', 10) || 1);
+    const rawLimit = parseInt(limit ?? '20', 10);
+    const l = [20, 50, 100].includes(rawLimit) ? rawLimit : 20;
+    return this.reviewContests.listContests(p, l, { status, claimedBy });
+  }
+
+  @Get('review-contests/:id')
+  getReviewContest(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.reviewContests.getContest(id, req.user.id);
+  }
+
+  @Post('review-contests/:id/claim')
+  claimReviewContest(
+    @Param('id') id: string,
+    @Body() body: { force?: boolean },
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.reviewContests.claimContest(
+      id,
+      req.user.id,
+      body.force ?? false,
+    );
+  }
+
+  @Post('review-contests/:id/notes')
+  addReviewContestNote(
+    @Param('id') id: string,
+    @Body() body: { text: string },
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.reviewContests.addContestNote(id, req.user.id, body.text);
+  }
+
+  @Post('review-contests/:id/resolve')
+  resolveReviewContest(
+    @Param('id') id: string,
+    @Body() body: { outcome?: string; note?: string },
+    @Req() req: { user: { id: string } },
+  ) {
+    if (body.outcome !== 'upheld' && body.outcome !== 'removed') {
+      throw new BadRequestException('outcome must be upheld or removed');
+    }
+    return this.reviewContests.resolveContest(
+      id,
+      req.user.id,
+      body.outcome,
       body.note?.trim() || undefined,
     );
   }

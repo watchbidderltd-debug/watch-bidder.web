@@ -60,6 +60,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   deal_dispute_resolved: 'transactions',
   review_prompt: 'transactions',
   review_contested: 'transactions',
+  review_contest_resolved: 'transactions',
 
   // Promotions
   promo_discount: 'promotions',
@@ -80,6 +81,7 @@ export function typeToCategory(type: string): NotificationCategory {
 export const CRITICAL_TYPES: ReadonlySet<string> = new Set([
   'dispute_resolved',
   'deal_dispute_resolved',
+  'review_contest_resolved',
   'account_suspended',
   'activity_cancelled',
   'activity_resumed',

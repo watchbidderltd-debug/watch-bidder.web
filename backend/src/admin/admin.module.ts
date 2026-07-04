@@ -13,6 +13,7 @@ import { AdminBidsService } from './admin-bids.service';
 import { AdminMessagesService } from './admin-messages.service';
 import { AdminActivityService } from './admin-activity.service';
 import { AdminAuctionsService } from './admin-auctions.service';
+import { AdminReviewContestsService } from './admin-review-contests.service';
 import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { StripeModule } from '../stripe/stripe.module';
@@ -33,6 +34,7 @@ import { StripeModule } from '../stripe/stripe.module';
     AdminMessagesService,
     AdminActivityService,
     AdminAuctionsService,
+    AdminReviewContestsService,
     SuspensionSweepService,
   ],
 })

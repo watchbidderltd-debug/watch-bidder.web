@@ -169,7 +169,7 @@ export class UsersService {
     const rows = await this.db
       .select({
         subjectId: reviewsTable.subjectId,
-        completed: sql<number>`count(*) filter (where ${reviewsTable.outcome} = 'completed')::int`,
+        completed: sql<number>`count(*) filter (where ${reviewsTable.outcome} = 'completed' and ${reviewsTable.removedAt} is null)::int`,
         backouts: sql<number>`count(*) filter (where ${reviewsTable.outcome} = 'backed_out' and ${reviewsTable.removedAt} is null)::int`,
       })
       .from(reviewsTable)
