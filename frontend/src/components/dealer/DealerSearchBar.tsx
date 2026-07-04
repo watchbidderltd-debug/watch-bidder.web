@@ -5,6 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Search, Gavel, Package, Store, X } from 'lucide-react';
 import api from '@/lib/api';
+import type { DealerReliability } from '@/lib/directory';
+import DealerReliabilityBadge from './DealerReliabilityBadge';
 
 // ── Types (mirror backend dealer/search response) ──────────────────────────────
 
@@ -33,6 +35,7 @@ interface DealerHit {
   dealerId: string;
   dealerName: string;
   dealerLocation: string | null;
+  reliability: DealerReliability;
 }
 
 interface SearchResults {
@@ -268,6 +271,12 @@ export default function DealerSearchBar() {
                             {d.dealerLocation}
                           </p>
                         )}
+                      </div>
+                      <div className="shrink-0">
+                        <DealerReliabilityBadge
+                          reliability={d.reliability}
+                          size="sm"
+                        />
                       </div>
                     </Link>
                   ))}

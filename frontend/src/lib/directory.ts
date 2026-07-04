@@ -15,6 +15,15 @@ export interface DirectoryDealer {
   isSelf: boolean;
 }
 
+// A dealer's reliability score: completed deals ÷ (completed + counterparty
+// backouts). `percent` is null when the dealer has too few counting deals to
+// show a meaningful number (the UI then shows a "new dealer" placeholder).
+export interface DealerReliability {
+  percent: number | null;
+  completed: number;
+  backouts: number;
+}
+
 // Shape returned by GET /dealers/:id/profile — the public dealer "business card".
 // socialLinks is keyed by SocialPlatformKey (see @/lib/social); absent keys are
 // simply not rendered.
@@ -23,4 +32,5 @@ export interface DealerPublicProfileData {
   dealerName: string;
   location: string | null;
   socialLinks: Partial<Record<string, string>>;
+  reliability: DealerReliability;
 }

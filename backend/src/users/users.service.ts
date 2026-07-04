@@ -25,9 +25,11 @@ import {
   transactionsTable,
   dealerApplicationsTable,
   dealerDocumentsTable,
+  reviewsTable,
 } from '../database/schema';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { canViewDealerProfile } from './dealer-profile.access';
+import { computeReliability, type Reliability } from './reliability';
 import { S3Service } from '../s3/s3.service';
 import { StripeService } from '../stripe/stripe.service';
 
@@ -142,11 +144,39 @@ export class UsersService {
       )
       .limit(8);
 
+    const reliability = await this.reliabilityFor(rows.map((r) => r.dealerId));
     return rows.map((r) => ({
       dealerId: r.dealerId,
       dealerName: r.businessName || r.dealerName,
       dealerLocation: r.location ?? null,
+      reliability: reliability.get(r.dealerId) ?? computeReliability(0, 0),
     }));
+  }
+
+  // Reliability score per subject, computed live from received reviews: completed
+  // vs counterparty-backout outcomes. 'no_fault' rows and overturned backouts
+  // (removedAt set) are excluded here, so computeReliability only weighs genuine
+  // backouts. Returns a map keyed by subjectId; ids with no reviews are absent
+  // (callers default them to a zero-count, below-threshold score).
+  private async reliabilityFor(
+    subjectIds: string[],
+  ): Promise<Map<string, Reliability>> {
+    if (subjectIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        subjectId: reviewsTable.subjectId,
+        completed: sql<number>`count(*) filter (where ${reviewsTable.outcome} = 'completed')::int`,
+        backouts: sql<number>`count(*) filter (where ${reviewsTable.outcome} = 'backed_out' and ${reviewsTable.removedAt} is null)::int`,
+      })
+      .from(reviewsTable)
+      .where(inArray(reviewsTable.subjectId, subjectIds))
+      .groupBy(reviewsTable.subjectId);
+
+    const map = new Map<string, Reliability>();
+    for (const r of rows) {
+      map.set(r.subjectId, computeReliability(r.completed, r.backouts));
+    }
+    return map;
   }
 
   // Public "business card" for a dealer. Access-gated to preserve blind bidding:
@@ -221,11 +251,13 @@ export class UsersService {
       }
     }
 
+    const reliability = await this.reliabilityFor([target.dealerId]);
     return {
       dealerId: target.dealerId,
       dealerName: target.businessName || target.dealerName,
       location: target.location ?? null,
       socialLinks: target.socialLinks ?? {},
+      reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
     };
   }
 

@@ -6,6 +6,7 @@ import { ArrowLeft, Store, MapPin, Package, Star, Lock } from 'lucide-react';
 import api from '@/lib/api';
 import { SOCIAL_PLATFORMS, type SocialPlatformKey } from '@/lib/social';
 import type { DealerPublicProfileData } from '@/lib/directory';
+import DealerReliabilityBadge from './DealerReliabilityBadge';
 
 // Public dealer "business card". Shared by the dealer directory and seller
 // transaction surfaces; the backend gates access, so this only handles rendering
@@ -189,19 +190,17 @@ export default function DealerPublicProfile({
             </Link>
           )}
 
-          {/* ratings/credibility — reserved for the reputation system */}
-          <div className="bg-neutral-9 border border-dashed border-neutral-7 rounded-xl p-6 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full bg-neutral-8 flex items-center justify-center shrink-0">
-              <Star className="w-5 h-5 text-neutral-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-neutral-4">
-                Ratings &amp; vouches
-              </h3>
-              <p className="text-xs text-neutral-5">
-                Credibility and dealer vouches are coming soon.
-              </p>
-            </div>
+          {/* reliability — public, review-derived deal-completion score */}
+          <div className="bg-white border border-neutral-8 rounded-xl p-6">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-5 mb-4">
+              Reliability
+            </h2>
+            <DealerReliabilityBadge reliability={profile.reliability} />
+            <p className="text-xs text-neutral-5 mt-3">
+              How many of this dealer&apos;s reviewed deals were completed. Only
+              backing out of an agreed deal lowers the score — mutual
+              cancellations don&apos;t count.
+            </p>
           </div>
         </>
       ) : null}

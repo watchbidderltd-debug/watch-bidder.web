@@ -384,6 +384,10 @@ export const reviewsTable = pgTable(
     comment: text('comment').notNull(),
     outcome: text('outcome').notNull(), // 'completed'|'no_fault'|'backed_out'
     createdAt: timestamp('created_at').notNull().defaultNow(),
+    // Set when a 'backed_out' flag is overturned; a removed flag no longer counts
+    // against the subject's reliability score. Removal action is not built yet —
+    // the score is written to honour it the moment one exists.
+    removedAt: timestamp('removed_at'),
   },
   (t) => [
     unique('reviews_deal_reviewer_uniq').on(t.dealId, t.reviewerId),

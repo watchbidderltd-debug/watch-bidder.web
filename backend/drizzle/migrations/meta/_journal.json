@@ -407,6 +407,13 @@
       "when": 1783092478005,
       "tag": "0057_known_punisher",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1783097583699,
+      "tag": "0058_sour_molly_hayes",
+      "breakpoints": true
     }
   ]
 }
