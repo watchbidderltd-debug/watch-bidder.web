@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Watch, ChevronDown, LogOut, User, Menu, X, LifeBuoy } from 'lucide-react';
+import { Watch, ChevronDown, LogOut, User, Menu, X, LifeBuoy, Store } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth-client';
 import { useSocket } from '@/context/SocketContext';
 import ContactSupportModal from '@/components/ContactSupportModal';
@@ -115,6 +115,13 @@ export default function DealerNav() {
                 className="flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-3 hover:bg-neutral-9 transition-colors"
               >
                 <User className="w-4 h-4" /> Profile
+              </Link>
+              <Link
+                href="/dealer/public-profile"
+                onClick={() => setDropdownOpen(false)}
+                className="flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-3 hover:bg-neutral-9 transition-colors"
+              >
+                <Store className="w-4 h-4" /> Public profile
               </Link>
               <button
                 onClick={() => {

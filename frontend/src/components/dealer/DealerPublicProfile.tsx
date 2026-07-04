@@ -69,11 +69,13 @@ function ReviewItem({
   review: r,
   dealerName,
   isOwner,
+  reviewerHrefBase,
   onUpdate,
 }: {
   review: DealerReviewItem;
   dealerName: string;
   isOwner: boolean;
+  reviewerHrefBase: string;
   onUpdate: (id: string, patch: Partial<DealerReviewItem>) => void;
 }) {
   const [mode, setMode] = useState<'idle' | 'reply' | 'contest'>('idle');
@@ -113,9 +115,13 @@ function ReviewItem({
     <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
-          <p className="text-sm font-semibold text-black truncate">
+          <Link
+            href={`${reviewerHrefBase}/${r.reviewerId}`}
+            className="text-sm font-semibold text-black truncate hover:text-primary hover:underline transition-colors"
+            title="View this dealer's profile"
+          >
             {r.reviewerName}
-          </p>
+          </Link>
           {tag && (
             <span
               className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${tag.badge}`}
@@ -233,11 +239,13 @@ export default function DealerPublicProfile({
   backHref,
   inventoryHref,
   enableReview = false,
+  reviewerHrefBase = '/dealer/directory',
 }: {
   dealerId: string;
   backHref: string;
   inventoryHref?: string;
   enableReview?: boolean;
+  reviewerHrefBase?: string;
 }) {
   const [profile, setProfile] = useState<DealerPublicProfileData | null>(null);
   const [error, setError] = useState('');
@@ -522,6 +530,7 @@ export default function DealerPublicProfile({
                     review={r}
                     dealerName={profile.dealerName}
                     isOwner={isOwner}
+                    reviewerHrefBase={reviewerHrefBase}
                     onUpdate={updateReview}
                   />
                 ))}

@@ -129,9 +129,12 @@ export default function DealDetailPage() {
             <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium mb-0.5">
               {isOwner ? 'Buyer' : 'Seller'}
             </p>
-            <p className="text-sm font-semibold text-black">
+            <Link
+              href={`/dealer/directory/${deal.counterpartyId}`}
+              className="text-sm font-semibold text-black hover:text-primary hover:underline transition-colors"
+            >
               {deal.counterpartyName}
-            </p>
+            </Link>
           </div>
         </div>
 
@@ -229,6 +232,7 @@ export default function DealDetailPage() {
         onClose={() => setReviewOpen(false)}
         onSubmitted={() => void load()}
         dealId={deal.id}
+        subjectId={deal.counterpartyId}
         subjectName={deal.counterpartyName}
       />
     </div>

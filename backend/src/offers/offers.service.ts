@@ -463,6 +463,7 @@ export class OffersService {
     return {
       ...deal,
       role: deal.ownerId === userId ? ('owner' as const) : ('buyer' as const),
+      counterpartyId: deal.ownerId === userId ? deal.buyerId : deal.ownerId,
       counterpartyName: counterparty?.name ?? 'Unknown',
       dispute: dispute ?? null,
       myReview: myReview ?? null,

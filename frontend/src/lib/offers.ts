@@ -80,6 +80,7 @@ export interface DealDetail {
   itemId: string | null;
   createdAt: string;
   role: DealRole;
+  counterpartyId: string;
   counterpartyName: string;
   dispute: { id: string; status: 'open' | 'resolved'; createdAt: string } | null;
   myReview: MyReview | null;

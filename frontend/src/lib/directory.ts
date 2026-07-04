@@ -34,6 +34,7 @@ export interface DealerReviewItem {
   comment: string;
   outcome: 'completed' | 'no_fault' | 'backed_out';
   createdAt: string;
+  reviewerId: string;
   reviewerName: string;
   reply: string | null;
   repliedAt: string | null;

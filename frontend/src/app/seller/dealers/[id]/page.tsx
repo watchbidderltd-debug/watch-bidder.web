@@ -9,6 +9,10 @@ export default function SellerDealerProfilePage() {
   // No inventory link — sellers cannot browse dealer stock. Access is gated
   // server-side to sellers who already have a transaction with this dealer.
   return (
-    <DealerPublicProfile dealerId={id} backHref="/seller/dashboard" />
+    <DealerPublicProfile
+      dealerId={id}
+      backHref="/seller/dashboard"
+      reviewerHrefBase="/seller/dealers"
+    />
   );
 }

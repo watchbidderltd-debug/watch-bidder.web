@@ -286,6 +286,7 @@ export class UsersService {
         comment: reviewsTable.comment,
         outcome: reviewsTable.outcome,
         createdAt: reviewsTable.createdAt,
+        reviewerId: reviewer.id,
         reviewerName: reviewer.name,
         reply: reviewsTable.reply,
         repliedAt: reviewsTable.repliedAt,

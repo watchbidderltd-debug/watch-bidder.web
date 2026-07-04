@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { X, Star, CheckCircle } from 'lucide-react';
 import api from '@/lib/api';
 import {
@@ -17,12 +18,14 @@ export default function DealReviewModal({
   onClose,
   onSubmitted,
   dealId,
+  subjectId,
   subjectName,
 }: {
   open: boolean;
   onClose: () => void;
   onSubmitted: () => void;
   dealId: string;
+  subjectId?: string;
   subjectName?: string;
 }) {
   const [rating, setRating] = useState(0);
@@ -60,7 +63,21 @@ export default function DealReviewModal({
       <div className="bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[95vh] sm:max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-7 shrink-0">
           <h2 className="text-base font-bold text-black">
-            {subjectName ? `Review ${subjectName}` : 'Leave a review'}
+            {subjectName ? (
+              <>
+                Review{' '}
+                <Link
+                  href={`/dealer/directory/${subjectId}`}
+                  className="text-primary hover:underline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {subjectName}
+                </Link>
+              </>
+            ) : (
+              'Leave a review'
+            )}
           </h2>
           <button
             disabled={submitting}

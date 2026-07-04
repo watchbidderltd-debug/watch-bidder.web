@@ -151,14 +151,6 @@ export default function TransactionPage({
             </span>
           </div>
           <p className="text-sm text-neutral-5 mt-0.5">Created {formatDate(tx.createdAt)}</p>
-          {role === "seller" && (
-            <Link
-              href={`/seller/dealers/${tx.dealerId}`}
-              className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline mt-1"
-            >
-              View {tx.dealerName}&apos;s profile
-            </Link>
-          )}
         </div>
       </div>
 
