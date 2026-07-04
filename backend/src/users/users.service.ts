@@ -28,6 +28,7 @@ import {
   dealerApplicationsTable,
   dealerDocumentsTable,
   dealsTable,
+  reviewContestsTable,
   reviewsTable,
 } from '../database/schema';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -273,6 +274,10 @@ export class UsersService {
         ),
       );
 
+    // `contestStatus` drives the "under review" tag while an appeal is open and
+    // tells the owner's UI a review can no longer be contested. Upheld contests
+    // surface as null — an upheld review looks like any other; only an open
+    // dispute is flagged. Removed reviews never reach this list at all.
     const reviewer = alias(userTable, 'review_author');
     const reviews = await this.db
       .select({
@@ -282,9 +287,18 @@ export class UsersService {
         outcome: reviewsTable.outcome,
         createdAt: reviewsTable.createdAt,
         reviewerName: reviewer.name,
+        reply: reviewsTable.reply,
+        repliedAt: reviewsTable.repliedAt,
+        contestStatus: sql<
+          string | null
+        >`CASE WHEN ${reviewContestsTable.status} = 'open' THEN 'open' WHEN ${reviewContestsTable.id} IS NOT NULL THEN 'resolved' ELSE NULL END`,
       })
       .from(reviewsTable)
       .innerJoin(reviewer, eq(reviewer.id, reviewsTable.reviewerId))
+      .leftJoin(
+        reviewContestsTable,
+        eq(reviewContestsTable.reviewId, reviewsTable.id),
+      )
       .where(
         and(
           eq(reviewsTable.subjectId, target.dealerId),

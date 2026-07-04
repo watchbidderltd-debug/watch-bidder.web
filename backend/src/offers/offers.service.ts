@@ -19,13 +19,16 @@ import {
   dealerInventoryTable,
   dealsTable,
   inventoryOffersTable,
+  reviewContestsTable,
   reviewPromptDismissalsTable,
   reviewsTable,
   userTable,
 } from '../database/schema';
+import { ContestReviewDto } from './dto/contest-review.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { RaiseDealDisputeDto } from './dto/raise-deal-dispute.dto';
+import { ReplyReviewDto } from './dto/reply-review.dto';
 import { reviewSubject } from './review-eligibility';
 
 @Injectable()
@@ -641,6 +644,82 @@ export class OffersService {
       );
 
     return { count: row?.count ?? 0 };
+  }
+
+  // The reviewed dealer's one public reply, shown inline beneath the review.
+  // Editable — posting again overwrites in place. Only the review's subject may
+  // reply, and not to a removed review.
+  async replyToReview(reviewId: string, userId: string, dto: ReplyReviewDto) {
+    const [review] = await this.db
+      .select({
+        id: reviewsTable.id,
+        subjectId: reviewsTable.subjectId,
+        removedAt: reviewsTable.removedAt,
+      })
+      .from(reviewsTable)
+      .where(eq(reviewsTable.id, reviewId))
+      .limit(1);
+
+    if (!review) throw new NotFoundException('Review not found');
+    if (review.subjectId !== userId) {
+      throw new ForbiddenException('Only the reviewed dealer can reply');
+    }
+    if (review.removedAt) {
+      throw new BadRequestException('This review has been removed');
+    }
+
+    await this.db
+      .update(reviewsTable)
+      .set({ reply: dto.reply.trim(), repliedAt: new Date() })
+      .where(eq(reviewsTable.id, reviewId));
+
+    return { ok: true };
+  }
+
+  // The reviewed dealer escalates a review (or backout flag — same row) to
+  // admin. One contest per review, ever — the unique constraint makes the
+  // ruling final and blocks re-litigating across two backends. The reviewer is
+  // told their review is under admin review, mirroring how deal disputes notify
+  // the counterparty.
+  async contestReview(reviewId: string, userId: string, dto: ContestReviewDto) {
+    const [review] = await this.db
+      .select({
+        id: reviewsTable.id,
+        subjectId: reviewsTable.subjectId,
+        reviewerId: reviewsTable.reviewerId,
+        removedAt: reviewsTable.removedAt,
+        dealId: reviewsTable.dealId,
+      })
+      .from(reviewsTable)
+      .where(eq(reviewsTable.id, reviewId))
+      .limit(1);
+
+    if (!review) throw new NotFoundException('Review not found');
+    if (review.subjectId !== userId) {
+      throw new ForbiddenException('Only the reviewed dealer can contest');
+    }
+    if (review.removedAt) {
+      throw new BadRequestException('This review has been removed');
+    }
+
+    const inserted = await this.db
+      .insert(reviewContestsTable)
+      .values({ reviewId, submitterId: userId, reason: dto.reason.trim() })
+      .onConflictDoNothing({ target: [reviewContestsTable.reviewId] })
+      .returning({ id: reviewContestsTable.id });
+
+    if (inserted.length === 0) {
+      throw new BadRequestException('This review has already been contested');
+    }
+
+    await this.notifications.createAndEmit(
+      review.reviewerId,
+      'review_contested',
+      'A review you left is being checked by our team.',
+      { link: `/dealer/deals/${review.dealId}`, reviewId },
+    );
+
+    return { id: inserted[0].id };
   }
 
   // The concluded deals for which the viewer has an active "leave a review"

@@ -12,8 +12,12 @@ import {
   Handshake,
   CalendarDays,
   MessageSquare,
+  CornerDownRight,
+  ShieldQuestion,
 } from 'lucide-react';
+import { useSession } from '@/lib/auth-client';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/offers';
 import { SOCIAL_PLATFORMS, type SocialPlatformKey } from '@/lib/social';
 import type {
   DealerPublicProfileData,
@@ -57,6 +61,168 @@ function reviewDate(iso: string) {
   });
 }
 
+// One review row. `isOwner` (the profile belongs to the viewer) unlocks the
+// right-of-response actions: one editable public reply, and a one-time contest
+// that escalates the review to admin. Both patch the parent's profile state on
+// success so the page reflects the change without a refetch.
+function ReviewItem({
+  review: r,
+  dealerName,
+  isOwner,
+  onUpdate,
+}: {
+  review: DealerReviewItem;
+  dealerName: string;
+  isOwner: boolean;
+  onUpdate: (id: string, patch: Partial<DealerReviewItem>) => void;
+}) {
+  const [mode, setMode] = useState<'idle' | 'reply' | 'contest'>('idle');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const tag = OUTCOME_TAG[r.outcome];
+
+  const openForm = (next: 'reply' | 'contest') => {
+    setMode(next);
+    setText(next === 'reply' ? (r.reply ?? '') : '');
+    setError('');
+  };
+
+  const submit = async () => {
+    const value = text.trim();
+    if (!value) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (mode === 'reply') {
+        await api.post(`/dealer/reviews/${r.id}/reply`, { reply: value });
+        onUpdate(r.id, { reply: value, repliedAt: new Date().toISOString() });
+      } else {
+        await api.post(`/dealer/reviews/${r.id}/contest`, { reason: value });
+        onUpdate(r.id, { contestStatus: 'open' });
+      }
+      setMode('idle');
+    } catch (e) {
+      setError(apiErrorMessage(e, 'Something went wrong. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="py-4 first:pt-0 last:pb-0">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <p className="text-sm font-semibold text-black truncate">
+            {r.reviewerName}
+          </p>
+          {tag && (
+            <span
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${tag.badge}`}
+            >
+              {tag.label}
+            </span>
+          )}
+          {r.contestStatus === 'open' && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-warning/10 text-warning">
+              <ShieldQuestion className="w-3 h-3" /> Under review
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Stars value={r.rating} />
+          <span className="text-xs text-neutral-5">
+            {reviewDate(r.createdAt)}
+          </span>
+        </div>
+      </div>
+
+      {r.comment && (
+        <p className="text-sm text-neutral-3 mt-2">{r.comment}</p>
+      )}
+
+      {/* the dealer's public response, visible to everyone */}
+      {r.reply && mode !== 'reply' && (
+        <div className="mt-3 ml-4 pl-3 border-l-2 border-neutral-8">
+          <p className="text-xs font-semibold text-neutral-4 flex items-center gap-1">
+            <CornerDownRight className="w-3 h-3" /> Response from {dealerName}
+          </p>
+          <p className="text-sm text-neutral-3 mt-1">{r.reply}</p>
+        </div>
+      )}
+
+      {/* right of response — only on the dealer's own profile */}
+      {isOwner && mode === 'idle' && (
+        <div className="flex items-center gap-4 mt-2.5">
+          <button
+            type="button"
+            onClick={() => openForm('reply')}
+            className="text-xs font-semibold text-primary hover:underline"
+          >
+            {r.reply ? 'Edit reply' : 'Reply'}
+          </button>
+          {r.contestStatus === null && (
+            <button
+              type="button"
+              onClick={() => openForm('contest')}
+              className="text-xs font-semibold text-neutral-4 hover:text-error hover:underline"
+            >
+              Report as unfair
+            </button>
+          )}
+        </div>
+      )}
+
+      {isOwner && mode !== 'idle' && (
+        <div className="mt-3 space-y-2">
+          {mode === 'contest' && (
+            <p className="text-xs text-neutral-4">
+              Tell us why this review is unfair. Our team will look at it and
+              either keep or remove it — you&apos;ll be notified of the
+              outcome.
+            </p>
+          )}
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={3}
+            maxLength={2000}
+            placeholder={
+              mode === 'reply'
+                ? 'Write a public reply to this review…'
+                : 'Explain why this review is unfair…'
+            }
+            className="w-full text-sm border border-neutral-7 rounded-lg px-3 py-2 focus:outline-none focus:border-primary resize-none"
+          />
+          {error && <p className="text-xs text-error">{error}</p>}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={submit}
+              disabled={busy || !text.trim()}
+              className="px-3 py-1.5 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {busy
+                ? 'Sending…'
+                : mode === 'reply'
+                  ? 'Post reply'
+                  : 'Submit report'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('idle')}
+              disabled={busy}
+              className="px-3 py-1.5 text-xs font-semibold text-neutral-4 hover:text-black transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
 // Public dealer "business card". Shared by the dealer directory and seller
 // transaction surfaces; the backend gates access, so this only handles rendering
 // the profile or the unavailable state it returns. `enableReview` is passed only
@@ -77,6 +243,22 @@ export default function DealerPublicProfile({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [unreviewedCount, setUnreviewedCount] = useState(0);
+  const { data: session } = useSession();
+  const isOwner = !!session?.user?.id && session.user.id === dealerId;
+
+  // Patch one review in place after a reply/contest succeeds — no refetch.
+  const updateReview = (id: string, patch: Partial<DealerReviewItem>) => {
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            reviews: prev.reviews.map((r) =>
+              r.id === id ? { ...r, ...patch } : r,
+            ),
+          }
+        : prev,
+    );
+  };
 
   useEffect(() => {
     let active = true;
@@ -334,38 +516,15 @@ export default function DealerPublicProfile({
               </div>
             ) : (
               <ul className="divide-y divide-neutral-8">
-                {profile.reviews.map((r) => {
-                  const tag = OUTCOME_TAG[r.outcome];
-                  return (
-                    <li key={r.id} className="py-4 first:pt-0 last:pb-0">
-                      <div className="flex items-center justify-between gap-3 flex-wrap">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <p className="text-sm font-semibold text-black truncate">
-                            {r.reviewerName}
-                          </p>
-                          {tag && (
-                            <span
-                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${tag.badge}`}
-                            >
-                              {tag.label}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Stars value={r.rating} />
-                          <span className="text-xs text-neutral-5">
-                            {reviewDate(r.createdAt)}
-                          </span>
-                        </div>
-                      </div>
-                      {r.comment && (
-                        <p className="text-sm text-neutral-3 mt-2">
-                          {r.comment}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
+                {profile.reviews.map((r) => (
+                  <ReviewItem
+                    key={r.id}
+                    review={r}
+                    dealerName={profile.dealerName}
+                    isOwner={isOwner}
+                    onUpdate={updateReview}
+                  />
+                ))}
               </ul>
             )}
           </div>

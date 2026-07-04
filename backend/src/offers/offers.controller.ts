@@ -13,9 +13,11 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../auth/auth.guard';
 import { OffersService } from './offers.service';
+import { ContestReviewDto } from './dto/contest-review.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { RaiseDealDisputeDto } from './dto/raise-deal-dispute.dto';
+import { ReplyReviewDto } from './dto/reply-review.dto';
 
 @Controller('dealer')
 @UseGuards(AuthGuard)
@@ -94,6 +96,24 @@ export class OffersController {
     @Req() req: { user: { id: string } },
   ) {
     return this.offers.createReview(id, req.user.id, dto);
+  }
+
+  @Post('reviews/:id/reply')
+  replyToReview(
+    @Param('id') id: string,
+    @Body() dto: ReplyReviewDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.offers.replyToReview(id, req.user.id, dto);
+  }
+
+  @Post('reviews/:id/contest')
+  contestReview(
+    @Param('id') id: string,
+    @Body() dto: ContestReviewDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.offers.contestReview(id, req.user.id, dto);
   }
 
   @Post('deals/:id/review-prompt/dismiss')

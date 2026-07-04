@@ -384,15 +384,56 @@ export const reviewsTable = pgTable(
     comment: text('comment').notNull(),
     outcome: text('outcome').notNull(), // 'completed'|'no_fault'|'backed_out'
     createdAt: timestamp('created_at').notNull().defaultNow(),
-    // Set when a 'backed_out' flag is overturned; a removed flag no longer counts
-    // against the subject's reliability score. Removal action is not built yet —
-    // the score is written to honour it the moment one exists.
+    // The subject's one public reply, shown inline beneath the review. Editable
+    // (overwritten in place); repliedAt tracks the latest edit.
+    reply: text('reply'),
+    repliedAt: timestamp('replied_at'),
+    // Set when an admin removes the review after a contest. A removed review no
+    // longer counts toward the reliability score or star rating and is hidden
+    // from the profile.
     removedAt: timestamp('removed_at'),
   },
   (t) => [
     unique('reviews_deal_reviewer_uniq').on(t.dealId, t.reviewerId),
     index('reviews_subject_idx').on(t.subjectId),
   ],
+);
+
+// A reviewed dealer's appeal against a review (including a backed_out flag —
+// a backout flag IS a review row with outcome='backed_out', so one mechanism
+// covers both). One contest per review, ever: the admin ruling is final.
+// Admin-workflow columns mirror dealDisputesTable so the moderation UI can
+// reuse the same claim/notes/resolve pattern. While status='open' the review
+// keeps counting; a 'removed' outcome sets reviews.removedAt, which every
+// score already honours.
+export const reviewContestsTable = pgTable(
+  'review_contests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reviewId: uuid('review_id')
+      .notNull()
+      .references(() => reviewsTable.id, { onDelete: 'cascade' }),
+    submitterId: text('submitter_id')
+      .notNull()
+      .references(() => userTable.id),
+    reason: text('reason').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+    status: text('status').notNull().default('open'), // 'open'|'resolved'
+    outcome: text('outcome'), // null while open, then 'upheld'|'removed'
+    claimedBy: text('claimed_by'), // admin user id
+    claimedAt: timestamp('claimed_at'),
+    internalNotes: jsonb('internal_notes')
+      .$type<
+        { text: string; adminId: string; adminName: string; createdAt: string }[]
+      >()
+      .notNull()
+      .default([]),
+    resolvedAt: timestamp('resolved_at'),
+    resolutionNote: text('resolution_note'),
+    resolvedBy: text('resolved_by'), // admin name
+  },
+  (t) => [unique('review_contests_review_uniq').on(t.reviewId)],
 );
 
 // A deal party's dismissal of the "leave a review" prompt for one concluded

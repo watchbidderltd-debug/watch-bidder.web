@@ -421,6 +421,13 @@
       "when": 1783185408830,
       "tag": "0059_real_gauntlet",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1783190213372,
+      "tag": "0060_gorgeous_owl",
+      "breakpoints": true
     }
   ]
 }

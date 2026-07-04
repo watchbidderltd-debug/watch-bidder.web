@@ -25,6 +25,9 @@ export interface DealerReliability {
 }
 
 // One written review on a dealer's profile. Removed reviews are never returned.
+// `reply` is the reviewed dealer's one public response (editable in place).
+// `contestStatus`: 'open' while an appeal awaits admin, 'resolved' once ruled
+// (upheld — removed reviews vanish instead), null when never contested.
 export interface DealerReviewItem {
   id: string;
   rating: number;
@@ -32,6 +35,9 @@ export interface DealerReviewItem {
   outcome: 'completed' | 'no_fault' | 'backed_out';
   createdAt: string;
   reviewerName: string;
+  reply: string | null;
+  repliedAt: string | null;
+  contestStatus: 'open' | 'resolved' | null;
 }
 
 // Shape returned by GET /dealers/:id/profile — the public dealer "business card".
