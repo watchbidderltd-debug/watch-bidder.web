@@ -24,6 +24,16 @@ export interface DealerReliability {
   backouts: number;
 }
 
+// One written review on a dealer's profile. Removed reviews are never returned.
+export interface DealerReviewItem {
+  id: string;
+  rating: number;
+  comment: string;
+  outcome: 'completed' | 'no_fault' | 'backed_out';
+  createdAt: string;
+  reviewerName: string;
+}
+
 // Shape returned by GET /dealers/:id/profile — the public dealer "business card".
 // socialLinks is keyed by SocialPlatformKey (see @/lib/social); absent keys are
 // simply not rendered.
@@ -33,4 +43,8 @@ export interface DealerPublicProfileData {
   location: string | null;
   socialLinks: Partial<Record<string, string>>;
   reliability: DealerReliability;
+  starRating: { average: number | null; count: number };
+  reviews: DealerReviewItem[];
+  dealVolume: number;
+  memberSince: string | null;
 }

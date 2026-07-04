@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import {
   and,
+  desc,
   eq,
   ilike,
   inArray,
@@ -17,6 +18,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import {
@@ -25,6 +27,7 @@ import {
   transactionsTable,
   dealerApplicationsTable,
   dealerDocumentsTable,
+  dealsTable,
   reviewsTable,
 } from '../database/schema';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -252,12 +255,78 @@ export class UsersService {
     }
 
     const reliability = await this.reliabilityFor([target.dealerId]);
+
+    // The rest of the reputation card: star rating, written reviews, deal
+    // volume and tenure. Removed reviews (removedAt set) are excluded from every
+    // one of these, so an overturned backout flag or a moderated review neither
+    // counts toward the rating nor shows in the list.
+    const [ratingRow] = await this.db
+      .select({
+        average: sql<string | null>`avg(${reviewsTable.rating})`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(reviewsTable)
+      .where(
+        and(
+          eq(reviewsTable.subjectId, target.dealerId),
+          isNull(reviewsTable.removedAt),
+        ),
+      );
+
+    const reviewer = alias(userTable, 'review_author');
+    const reviews = await this.db
+      .select({
+        id: reviewsTable.id,
+        rating: reviewsTable.rating,
+        comment: reviewsTable.comment,
+        outcome: reviewsTable.outcome,
+        createdAt: reviewsTable.createdAt,
+        reviewerName: reviewer.name,
+      })
+      .from(reviewsTable)
+      .innerJoin(reviewer, eq(reviewer.id, reviewsTable.reviewerId))
+      .where(
+        and(
+          eq(reviewsTable.subjectId, target.dealerId),
+          isNull(reviewsTable.removedAt),
+        ),
+      )
+      .orderBy(desc(reviewsTable.createdAt));
+
+    const [volumeRow] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(dealsTable)
+      .where(
+        and(
+          eq(dealsTable.status, 'completed'),
+          or(
+            eq(dealsTable.ownerId, target.dealerId),
+            eq(dealsTable.buyerId, target.dealerId),
+          ),
+        ),
+      );
+
+    // user.createdAt is Better-Auth-managed and not in schema.ts — read raw.
+    const memberSinceRes = await this.db.execute(
+      sql`SELECT "createdAt" FROM "user" WHERE id = ${target.dealerId} LIMIT 1`,
+    );
+    const memberSince =
+      (memberSinceRes.rows[0] as { createdAt: string | Date } | undefined)
+        ?.createdAt ?? null;
+
     return {
       dealerId: target.dealerId,
       dealerName: target.businessName || target.dealerName,
       location: target.location ?? null,
       socialLinks: target.socialLinks ?? {},
       reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
+      starRating: {
+        average: ratingRow?.average != null ? Number(ratingRow.average) : null,
+        count: ratingRow?.count ?? 0,
+      },
+      reviews,
+      dealVolume: volumeRow?.count ?? 0,
+      memberSince,
     };
   }
 

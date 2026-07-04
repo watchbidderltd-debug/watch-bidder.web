@@ -2,11 +2,60 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Store, MapPin, Package, Star, Lock } from 'lucide-react';
+import {
+  ArrowLeft,
+  Store,
+  MapPin,
+  Package,
+  Star,
+  Lock,
+  Handshake,
+  CalendarDays,
+  MessageSquare,
+} from 'lucide-react';
 import api from '@/lib/api';
 import { SOCIAL_PLATFORMS, type SocialPlatformKey } from '@/lib/social';
-import type { DealerPublicProfileData } from '@/lib/directory';
+import type {
+  DealerPublicProfileData,
+  DealerReviewItem,
+} from '@/lib/directory';
 import DealerReliabilityBadge from './DealerReliabilityBadge';
+
+// Filled/empty star strip for a 1–5 rating. `value` may be fractional for the
+// average display; stars fill on 0.5 rounding.
+function Stars({ value, size = 14 }: { value: number; size?: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star
+          key={i}
+          size={size}
+          className={
+            Math.round(value) >= i
+              ? 'text-warning fill-warning'
+              : 'text-neutral-7'
+          }
+        />
+      ))}
+    </span>
+  );
+}
+
+const OUTCOME_TAG: Record<
+  DealerReviewItem['outcome'],
+  { label: string; badge: string } | null
+> = {
+  completed: { label: 'Completed', badge: 'bg-success/10 text-success' },
+  no_fault: { label: 'Not completed', badge: 'bg-neutral-8 text-neutral-4' },
+  backed_out: { label: 'Backed out', badge: 'bg-error/10 text-error' },
+};
+
+function reviewDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 // Public dealer "business card". Shared by the dealer directory and seller
 // transaction surfaces; the backend gates access, so this only handles rendering
@@ -201,6 +250,124 @@ export default function DealerPublicProfile({
               backing out of an agreed deal lowers the score — mutual
               cancellations don&apos;t count.
             </p>
+          </div>
+
+          {/* reputation at a glance — rating, volume, tenure */}
+          <div className="bg-white border border-neutral-8 rounded-xl p-6">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-5 mb-4">
+              Track record
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-warning/10 flex items-center justify-center shrink-0">
+                  <Star className="w-4 h-4 text-warning" />
+                </div>
+                <div>
+                  {profile.starRating.average !== null ? (
+                    <>
+                      <p className="text-sm font-bold text-black">
+                        {profile.starRating.average.toFixed(1)}
+                        <span className="font-normal text-neutral-5">
+                          {' '}
+                          / 5
+                        </span>
+                      </p>
+                      <p className="text-xs text-neutral-5">
+                        {profile.starRating.count} review
+                        {profile.starRating.count === 1 ? '' : 's'}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-bold text-black">No rating</p>
+                      <p className="text-xs text-neutral-5">No reviews yet</p>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                  <Handshake className="w-4 h-4 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-black">
+                    {profile.dealVolume} deal
+                    {profile.dealVolume === 1 ? '' : 's'}
+                  </p>
+                  <p className="text-xs text-neutral-5">
+                    completed on the platform
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                  <CalendarDays className="w-4 h-4 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-black">
+                    {profile.memberSince
+                      ? `Since ${reviewDate(profile.memberSince)}`
+                      : 'New member'}
+                  </p>
+                  <p className="text-xs text-neutral-5">on the platform</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* written reviews from other dealers */}
+          <div className="bg-white border border-neutral-8 rounded-xl p-6">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-5 mb-4">
+              Reviews
+            </h2>
+            {profile.reviews.length === 0 ? (
+              <div className="text-center py-8">
+                <div className="w-12 h-12 rounded-full bg-neutral-8 flex items-center justify-center mx-auto mb-3">
+                  <MessageSquare className="w-6 h-6 text-neutral-5" />
+                </div>
+                <p className="text-sm font-semibold text-neutral-4">
+                  No reviews yet
+                </p>
+                <p className="text-xs text-neutral-5 mt-1">
+                  Reviews from completed deals will appear here.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-neutral-8">
+                {profile.reviews.map((r) => {
+                  const tag = OUTCOME_TAG[r.outcome];
+                  return (
+                    <li key={r.id} className="py-4 first:pt-0 last:pb-0">
+                      <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <p className="text-sm font-semibold text-black truncate">
+                            {r.reviewerName}
+                          </p>
+                          {tag && (
+                            <span
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${tag.badge}`}
+                            >
+                              {tag.label}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Stars value={r.rating} />
+                          <span className="text-xs text-neutral-5">
+                            {reviewDate(r.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+                      {r.comment && (
+                        <p className="text-sm text-neutral-3 mt-2">
+                          {r.comment}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         </>
       ) : null}
