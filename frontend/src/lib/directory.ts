@@ -41,6 +41,13 @@ export interface DealerReviewItem {
   contestStatus: 'open' | 'resolved' | null;
 }
 
+// One dealer who currently vouches for the profile's dealer. Names link to their
+// own public profile.
+export interface VouchedByDealer {
+  dealerId: string;
+  dealerName: string;
+}
+
 // Shape returned by GET /dealers/:id/profile — the public dealer "business card".
 // socialLinks is keyed by SocialPlatformKey (see @/lib/social); absent keys are
 // simply not rendered.
@@ -54,4 +61,52 @@ export interface DealerPublicProfileData {
   reviews: DealerReviewItem[];
   dealVolume: number;
   memberSince: string | null;
+  // Peer vouching. `established` gates the badge; `vouchTrackRecord` is this
+  // dealer's own record as a voucher ("Vouched N · K backed out"); `vouchedBy`
+  // are the dealers staking their name on this one. `viewerCanVouch` /
+  // `viewerHasVouched` drive the action button (both false for non-dealers).
+  established: boolean;
+  vouchTrackRecord: { vouched: number; backedOut: number };
+  vouchedBy: VouchedByDealer[];
+  viewerCanVouch: boolean;
+  viewerHasVouched: boolean;
+  // Live, admin-tunable thresholds so the Established explainer shows the real
+  // numbers (see VouchThresholds).
+  vouchThresholds: VouchThresholds;
+}
+
+// One row in the dealer's "vouches I've given" management view
+// (GET /dealer/vouches). `backedOut` is true when this vouchee has a covered
+// backout flag — shown even on a live vouch. Revoked vouches stay listed as
+// history.
+export interface GivenVouch {
+  id: string;
+  voucheeId: string;
+  voucheeName: string;
+  createdAt: string;
+  status: 'live' | 'revoked';
+  backedOut: boolean;
+}
+
+// The live, admin-tunable vouch thresholds — returned with the management list
+// so the "How vouching works" copy shows the real numbers, not hard-coded ones.
+export interface VouchThresholds {
+  minCompletedDeals: number;
+  minReliabilityPercent: number;
+  ownFlagActiveMonths: number;
+  maxLiveVouches: number;
+  strikeActiveMonths: number;
+  maxActiveStrikes: number;
+}
+
+export interface GivenVouchesData {
+  slotsUsed: number;
+  slotsMax: number;
+  // The viewer's own live standing: whether they can currently vouch, and how
+  // many strikes are active (within the strike window — what the gate uses,
+  // distinct from the lifetime `backedOut` flag on each row).
+  established: boolean;
+  activeStrikes: number;
+  vouches: GivenVouch[];
+  thresholds: VouchThresholds;
 }

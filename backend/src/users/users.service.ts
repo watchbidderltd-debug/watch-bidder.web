@@ -36,6 +36,7 @@ import { canViewDealerProfile } from './dealer-profile.access';
 import { computeReliability, type Reliability } from './reliability';
 import { S3Service } from '../s3/s3.service';
 import { StripeService } from '../stripe/stripe.service';
+import { VouchesService } from '../vouches/vouches.service';
 
 @Injectable()
 export class UsersService {
@@ -43,6 +44,7 @@ export class UsersService {
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private s3: S3Service,
     private stripe: StripeService,
+    private vouches: VouchesService,
   ) {}
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
@@ -219,12 +221,15 @@ export class UsersService {
     // Only sellers are gated; dealers (and admins) see any profile. The `role`
     // column is Better-Auth-managed and not declared in schema.ts, so read it raw.
     // The transaction lookup is skipped when the role alone grants access.
+    // Hoisted so the vouch info below can gate the "Vouch" action on it.
+    let viewerRole: string | null = null;
     if (viewerId !== targetId) {
       const roleResult = await this.db.execute(
         sql`SELECT role FROM "user" WHERE id = ${viewerId} LIMIT 1`,
       );
       const role = (roleResult.rows[0] as { role: string | null } | undefined)
         ?.role;
+      viewerRole = role ?? null;
 
       let hasTransaction = false;
       if (role !== 'dealer' && role !== 'admin') {
@@ -329,6 +334,14 @@ export class UsersService {
       (memberSinceRes.rows[0] as { createdAt: string | Date } | undefined)
         ?.createdAt ?? null;
 
+    // Peer vouching: the Established badge, the "vouched by" list, the dealer's
+    // own vouch track record, and whether this viewer may vouch/revoke.
+    const vouchInfo = await this.vouches.profileVouchInfo(
+      viewerId,
+      viewerRole,
+      target.dealerId,
+    );
+
     return {
       dealerId: target.dealerId,
       dealerName: target.businessName || target.dealerName,
@@ -342,6 +355,7 @@ export class UsersService {
       reviews,
       dealVolume: volumeRow?.count ?? 0,
       memberSince,
+      ...vouchInfo,
     };
   }
 

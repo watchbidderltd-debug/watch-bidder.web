@@ -428,6 +428,13 @@
       "when": 1783190213372,
       "tag": "0060_gorgeous_owl",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1783508245621,
+      "tag": "0061_lean_electro",
+      "breakpoints": true
     }
   ]
 }

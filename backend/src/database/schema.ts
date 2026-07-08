@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   pgTable,
   uuid,
@@ -10,6 +11,7 @@ import {
   numeric,
   index,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 // Better Auth user table — camelCase column names match Better Auth's convention
@@ -425,7 +427,12 @@ export const reviewContestsTable = pgTable(
     claimedAt: timestamp('claimed_at'),
     internalNotes: jsonb('internal_notes')
       .$type<
-        { text: string; adminId: string; adminName: string; createdAt: string }[]
+        {
+          text: string;
+          adminId: string;
+          adminName: string;
+          createdAt: string;
+        }[]
       >()
       .notNull()
       .default([]),
@@ -455,6 +462,43 @@ export const reviewPromptDismissalsTable = pgTable(
   },
   (t) => [
     unique('review_prompt_dismissals_deal_user_uniq').on(t.dealId, t.userId),
+  ],
+);
+
+// An established dealer publicly vouches for another dealer — a two-sided
+// reputation stake (see the vouching feature). The voucher gets a public
+// "Vouched by" badge on the vouchee's profile; if the vouchee later gets an
+// upheld backout flag while this vouch is live, the voucher takes a "strike"
+// against their Established standing.
+//
+// Nothing about the stake is stored here beyond the two timestamps: a strike is
+// derived by joining a live/covered vouch to the vouchee's backed_out reviews
+// (createdAt within [vouch.createdAt, vouch.revokedAt)). Revoking sets revokedAt
+// (stops FUTURE exposure) but never erases a strike already covered by the live
+// window — a dealer cannot dodge a hit by revoking after trouble appears.
+//
+// The partial-unique index enforces at most one *live* vouch per (voucher,
+// vouchee): a revoked row keeps its history, and a fresh vouch after revoking
+// simply inserts a new row.
+export const dealerVouchesTable = pgTable(
+  'dealer_vouches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    voucherId: text('voucher_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    voucheeId: text('vouchee_id')
+      .notNull()
+      .references(() => userTable.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    revokedAt: timestamp('revoked_at'),
+  },
+  (t) => [
+    uniqueIndex('dealer_vouches_live_uniq')
+      .on(t.voucherId, t.voucheeId)
+      .where(sql`${t.revokedAt} is null`),
+    index('dealer_vouches_vouchee_idx').on(t.voucheeId),
+    index('dealer_vouches_voucher_idx').on(t.voucherId),
   ],
 );
 

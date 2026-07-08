@@ -24,6 +24,7 @@ import {
   reviewsTable,
   userTable,
 } from '../database/schema';
+import { VouchesService } from '../vouches/vouches.service';
 import { ContestReviewDto } from './dto/contest-review.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -40,6 +41,7 @@ export class OffersService {
     private notifications: NotificationsService,
     private s3: S3Service,
     private settings: PlatformSettingsService,
+    private vouches: VouchesService,
   ) {}
 
   // ─── Offers ────────────────────────────────────────────────────────────────
@@ -609,6 +611,22 @@ export class OffersService {
       `You received a review on the ${deal.brand} ${deal.model} deal.`,
       { link: `/dealer/deals/${dealId}`, dealId },
     );
+
+    // A backout flag on the subject is a strike against every dealer currently
+    // vouching for them. Warn each so they can revoke their remaining exposure
+    // before a second strike costs them their Established standing. Runs in the
+    // single request handler, so no cross-instance dedupe is needed.
+    if (dto.outcome === 'backed_out') {
+      const vouchers = await this.vouches.getVouchedBy(subjectId);
+      for (const voucher of vouchers) {
+        await this.notifications.createAndEmit(
+          voucher.dealerId,
+          'vouch_backout',
+          `A dealer you vouched for backed out of a deal. This counts as a strike against your standing.`,
+          { link: '/dealer/vouches' },
+        );
+      }
+    }
 
     return { id: inserted.id };
   }

@@ -14,6 +14,8 @@ import {
   MessageSquare,
   CornerDownRight,
   ShieldQuestion,
+  ShieldCheck,
+  ShieldOff,
 } from 'lucide-react';
 import { useSession } from '@/lib/auth-client';
 import api from '@/lib/api';
@@ -23,7 +25,12 @@ import type {
   DealerPublicProfileData,
   DealerReviewItem,
 } from '@/lib/directory';
+import InfoHint from '@/components/InfoHint';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import DealerReliabilityBadge from './DealerReliabilityBadge';
+import DealerEstablishedBadge from './DealerEstablishedBadge';
+import DealerVouchedBy from './DealerVouchedBy';
+import DealerVouchTrackRecord from './DealerVouchTrackRecord';
 
 // Filled/empty star strip for a 1–5 rating. `value` may be fractional for the
 // average display; stars fill on 0.5 rounding.
@@ -268,6 +275,33 @@ export default function DealerPublicProfile({
     );
   };
 
+  // Vouch / revoke, each behind a confirm dialog (`confirm` holds the pending
+  // action). Both refetch the profile so the badges, track record and action
+  // button reflect the new state in one round-trip.
+  const [vouchBusy, setVouchBusy] = useState(false);
+  const [vouchError, setVouchError] = useState('');
+  const [confirm, setConfirm] = useState<'vouch' | 'revoke' | null>(null);
+  const runVouchAction = async (action: 'vouch' | 'revoke') => {
+    setVouchBusy(true);
+    setVouchError('');
+    try {
+      if (action === 'vouch') {
+        await api.post(`/dealers/${dealerId}/vouch`);
+      } else {
+        await api.delete(`/dealers/${dealerId}/vouch`);
+      }
+      const { data } = await api.get<DealerPublicProfileData>(
+        `/dealers/${dealerId}/profile`,
+      );
+      setProfile(data);
+      setConfirm(null);
+    } catch (err) {
+      setVouchError(apiErrorMessage(err, 'Could not update your vouch.'));
+    } finally {
+      setVouchBusy(false);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     api
@@ -346,9 +380,28 @@ export default function DealerPublicProfile({
               <Store className="w-8 h-8 text-primary" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold text-black truncate">
-                {profile.dealerName}
-              </h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-2xl font-bold text-black truncate">
+                  {profile.dealerName}
+                </h1>
+                {profile.established && (
+                  <span className="inline-flex items-center gap-1">
+                    <DealerEstablishedBadge size="sm" />
+                    <InfoHint label="What does Established mean?">
+                      An <strong>Established</strong> dealer has a proven track
+                      record: at least {profile.vouchThresholds.minCompletedDeals}{' '}
+                      completed deals, a reliability score of{' '}
+                      {profile.vouchThresholds.minReliabilityPercent}% or higher,
+                      and no backout flag of their own in the last{' '}
+                      {profile.vouchThresholds.ownFlagActiveMonths} month
+                      {profile.vouchThresholds.ownFlagActiveMonths === 1
+                        ? ''
+                        : 's'}
+                      . Only Established dealers can vouch for other dealers.
+                    </InfoHint>
+                  </span>
+                )}
+              </div>
               {profile.location && (
                 <p className="text-sm text-neutral-4 flex items-center gap-1 mt-0.5">
                   <MapPin size={13} className="shrink-0" /> {profile.location}
@@ -441,6 +494,115 @@ export default function DealerPublicProfile({
               cancellations don&apos;t count.
             </p>
           </div>
+
+          {/* peer vouches — who stakes their name on this dealer, this dealer's
+              own record as a voucher, and (dealer context) the vouch action */}
+          <div className="bg-white border border-neutral-8 rounded-xl p-6 space-y-4">
+            <div>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-5">
+                Peer vouches
+              </h2>
+              <p className="text-xs text-neutral-5 mt-2">
+                Established dealers can publicly vouch for another dealer,
+                staking their own standing on it. If a vouched dealer backs out
+                of a deal, it counts against the voucher — so a vouch is a bet on
+                the voucher&apos;s judgment.
+              </p>
+            </div>
+
+            {profile.vouchedBy.length > 0 ? (
+              <DealerVouchedBy
+                vouchedBy={profile.vouchedBy}
+                hrefBase={reviewerHrefBase}
+              />
+            ) : (
+              <p className="text-sm text-neutral-4">
+                No dealers vouch for this dealer yet.
+              </p>
+            )}
+
+            <DealerVouchTrackRecord
+              vouched={profile.vouchTrackRecord.vouched}
+              backedOut={profile.vouchTrackRecord.backedOut}
+            />
+
+            {/* vouch action — dealer context only; the backend decides who may
+                vouch (Established, free slot, not self, not already vouching) */}
+            {enableReview && (profile.viewerCanVouch || profile.viewerHasVouched) && (
+              <div className="pt-2 border-t border-neutral-8">
+                {profile.viewerHasVouched ? (
+                  <button
+                    onClick={() => setConfirm('revoke')}
+                    disabled={vouchBusy}
+                    className="inline-flex items-center gap-2 rounded-lg border border-neutral-7 px-4 py-2 text-sm font-semibold text-neutral-3 hover:border-error hover:text-error transition-colors disabled:opacity-50"
+                  >
+                    <ShieldOff size={16} /> Revoke vouch
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setConfirm('vouch')}
+                    disabled={vouchBusy}
+                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    <ShieldCheck size={16} /> Vouch for this dealer
+                  </button>
+                )}
+                <p className="text-xs text-neutral-5 mt-2">
+                  {profile.viewerHasVouched
+                    ? 'Revoking removes your public vouch and frees a slot. Any strike already recorded still stands.'
+                    : 'Publicly stake your standing on this dealer. If they later back out of a deal, it counts as a strike against you.'}
+                </p>
+                {/* error surfaces inside the dialog while it's open; this covers
+                    the dialog-closed case */}
+                {vouchError && !confirm && (
+                  <p className="text-xs text-error mt-2">{vouchError}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <ConfirmDialog
+            open={confirm !== null}
+            loading={vouchBusy}
+            error={vouchError}
+            tone={confirm === 'revoke' ? 'danger' : 'primary'}
+            icon={
+              confirm === 'revoke' ? (
+                <ShieldOff className="h-6 w-6 text-error" />
+              ) : (
+                <ShieldCheck className="h-6 w-6 text-primary" />
+              )
+            }
+            title={
+              confirm === 'revoke'
+                ? 'Revoke your vouch?'
+                : 'Vouch for this dealer?'
+            }
+            message={
+              confirm === 'revoke' ? (
+                <>
+                  Revoking your vouch for{' '}
+                  <strong className="text-black">{profile.dealerName}</strong>{' '}
+                  removes the public badge and frees a slot. Any strike already
+                  recorded against you still stands.
+                </>
+              ) : (
+                <>
+                  Publicly vouch for{' '}
+                  <strong className="text-black">{profile.dealerName}</strong>?
+                  You stake your standing: if they back out of a deal while your
+                  vouch is live, you take a strike.
+                </>
+              )
+            }
+            confirmLabel={confirm === 'revoke' ? 'Revoke vouch' : 'Vouch'}
+            confirmingLabel={confirm === 'revoke' ? 'Revoking…' : 'Vouching…'}
+            onConfirm={() => confirm && runVouchAction(confirm)}
+            onCancel={() => {
+              setConfirm(null);
+              setVouchError('');
+            }}
+          />
 
           {/* reputation at a glance — rating, volume, tenure */}
           <div className="bg-white border border-neutral-8 rounded-xl p-6">

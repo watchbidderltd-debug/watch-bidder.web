@@ -50,6 +50,8 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   review_prompt: "transactions",
   review_contested: "transactions",
   review_contest_resolved: "transactions",
+  vouch_received: "transactions",
+  vouch_backout: "transactions",
 
   // Promotions
   promo_discount: "promotions",

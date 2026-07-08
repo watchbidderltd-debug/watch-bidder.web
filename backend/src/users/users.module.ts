@@ -6,9 +6,10 @@ import { UsersService } from './users.service';
 import { DatabaseModule } from '../database/database.module';
 import { S3Module } from '../s3/s3.module';
 import { StripeModule } from '../stripe/stripe.module';
+import { VouchesModule } from '../vouches/vouches.module';
 
 @Module({
-  imports: [DatabaseModule, S3Module, StripeModule],
+  imports: [DatabaseModule, S3Module, StripeModule, VouchesModule],
   controllers: [
     UsersController,
     DealerDirectoryController,
