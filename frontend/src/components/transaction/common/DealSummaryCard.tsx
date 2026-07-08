@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { Package, Watch } from 'lucide-react';
+import { Package, Watch, ArrowUpRight } from 'lucide-react';
 import type { Transaction, Role } from '../types';
 import { txNet, formatDate } from '../utils';
 import { Card } from './Card';
@@ -48,9 +48,25 @@ export function DealSummaryCard({
               <p className="text-[11px] text-neutral-5 uppercase tracking-wide">
                 {otherPartyLabel}
               </p>
-              <p className="text-sm font-semibold text-black">
-                {otherPartyName}
-              </p>
+              {/* Sellers can open the dealer's profile once a transaction exists
+                  (this card only renders post bid-acceptance), so the link
+                  respects the blind-bidding gate. Styled as an obvious link
+                  (colour + arrow) so it reads as clickable without hover.
+                  Dealers have no seller profile to link to. */}
+              {role === 'seller' ? (
+                <Link
+                  href={`/seller/dealers/${tx.dealerId}`}
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                  title="View this dealer's profile"
+                >
+                  {otherPartyName}
+                  <ArrowUpRight size={14} className="shrink-0" />
+                </Link>
+              ) : (
+                <p className="text-sm font-semibold text-black">
+                  {otherPartyName}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-[11px] text-neutral-5 uppercase tracking-wide">
