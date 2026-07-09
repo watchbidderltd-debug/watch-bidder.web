@@ -25,6 +25,7 @@ import type {
   DealerPublicProfileData,
   DealerReviewItem,
 } from '@/lib/directory';
+import Avatar from '@/components/ui/Avatar';
 import InfoHint from '@/components/InfoHint';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import DealerReliabilityBadge from './DealerReliabilityBadge';
@@ -122,6 +123,12 @@ function ReviewItem({
     <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
+          <Avatar
+            src={r.reviewerImage}
+            name={r.reviewerName}
+            className="w-8 h-8 rounded-full bg-primary/10 text-primary"
+            textClassName="text-xs font-semibold"
+          />
           <Link
             href={`${reviewerHrefBase}/${r.reviewerId}`}
             className="text-sm font-semibold text-black truncate hover:text-primary hover:underline transition-colors"
@@ -376,9 +383,12 @@ export default function DealerPublicProfile({
         <>
           {/* header */}
           <div className="bg-white border border-neutral-8 rounded-xl p-6 flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-              <Store className="w-8 h-8 text-primary" />
-            </div>
+            <Avatar
+              src={profile.dealerImage}
+              name={profile.dealerName}
+              className="w-16 h-16 rounded-full bg-primary/10"
+              fallback={<Store className="w-8 h-8 text-primary" />}
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-2xl font-bold text-black truncate">

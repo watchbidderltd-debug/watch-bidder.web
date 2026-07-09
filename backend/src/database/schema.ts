@@ -18,6 +18,9 @@ import {
 export const userTable = pgTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull().default(''),
+  // Profile picture URL (public S3 bucket). Better-Auth-managed column, declared
+  // here so backend reads/writes can reference it.
+  image: text('image'),
   phone: text('phone'),
   postalCode: text('postalCode'),
   postalArea: text('postalArea'),

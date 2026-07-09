@@ -7,6 +7,7 @@ import { Watch, ChevronDown, LogOut, User, Menu, X, LifeBuoy } from "lucide-reac
 import { useSession, signOut } from "@/lib/auth-client";
 import { useSocket } from "@/context/SocketContext";
 import ContactSupportModal from "@/components/ContactSupportModal";
+import Avatar from "@/components/ui/Avatar";
 
 const NAV_LINKS = [
   { href: "/seller/dashboard", label: "DASHBOARD" },
@@ -25,9 +26,6 @@ export default function SellerNav() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user;
-  const initials = user?.name
-    ? user.name.split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 2)
-    : "??";
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -87,9 +85,12 @@ export default function SellerNav() {
             onClick={() => setDropdownOpen((v) => !v)}
             className="flex items-center gap-1.5 hover:opacity-80 transition-opacity"
           >
-            <div className="seller-nav__avatar w-8 h-8 rounded-full bg-neutral-8 flex items-center justify-center text-xs font-semibold text-neutral-3">
-              {initials}
-            </div>
+            <Avatar
+              src={user?.image}
+              name={user?.name}
+              className="seller-nav__avatar w-8 h-8 rounded-full bg-neutral-8 text-neutral-3"
+              textClassName="text-xs font-semibold"
+            />
             <ChevronDown
               className={`w-4 h-4 text-neutral-4 hidden sm:block transition-transform ${
                 dropdownOpen ? "rotate-180" : ""

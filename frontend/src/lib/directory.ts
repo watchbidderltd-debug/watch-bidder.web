@@ -36,6 +36,7 @@ export interface DealerReviewItem {
   createdAt: string;
   reviewerId: string;
   reviewerName: string;
+  reviewerImage: string | null;
   reply: string | null;
   repliedAt: string | null;
   contestStatus: 'open' | 'resolved' | null;
@@ -54,6 +55,7 @@ export interface VouchedByDealer {
 export interface DealerPublicProfileData {
   dealerId: string;
   dealerName: string;
+  dealerImage: string | null;
   location: string | null;
   socialLinks: Partial<Record<string, string>>;
   reliability: DealerReliability;

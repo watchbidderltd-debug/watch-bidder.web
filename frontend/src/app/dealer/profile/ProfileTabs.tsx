@@ -10,10 +10,12 @@ import EditProfileModal from "./EditProfileModal";
 import ChangePasswordModal from "../../seller/profile/ChangePasswordModal";
 import DeleteAccountModal, { deleteAccountErrorMessage } from "../../seller/profile/DeleteAccountModal";
 import NotificationPreferences from "@/components/profile/NotificationPreferences";
+import AvatarUploader from "@/components/ui/AvatarUploader";
 
 interface User {
   name: string;
   email: string;
+  image?: string | null;
   phone?: string | null;
   postalCode?: string | null;
   postalArea?: string | null;
@@ -82,11 +84,11 @@ export default function ProfileTabs({ user }: Props) {
           <div className="bg-white p-5 flex flex-col gap-5">
             <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center sm:gap-4">
-                <div className="w-20 h-20 sm:w-30 sm:h-30 rounded-full bg-neutral-8 border border-neutral-9 shrink-0 flex items-center justify-center">
-                  <span className="text-2xl sm:text-3xl font-bold text-neutral-5">
-                    {firstName ? firstName[0].toUpperCase() : "?"}
-                  </span>
-                </div>
+                <AvatarUploader
+                  name={fullName}
+                  initialImage={user.image}
+                  className="w-20 h-20 sm:w-30 sm:h-30 rounded-full bg-neutral-8 border border-neutral-9"
+                />
 
                 <div className="flex flex-col items-center gap-2 sm:items-start sm:gap-3">
                   <p className="text-2xl sm:text-[28px] font-semibold text-[#0F172A] leading-8">

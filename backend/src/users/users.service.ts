@@ -19,6 +19,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import sharp from 'sharp';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import {
@@ -68,6 +69,63 @@ export class UsersService {
       .returning();
 
     return updated;
+  }
+
+  // Set the user's profile picture: compress to a square, upload to the public
+  // bucket under avatars/{userId}/, delete the previous one, and persist the URL.
+  // Returns the new URL so the frontend can sync the Better Auth session.
+  async setAvatar(userId: string, file: Express.Multer.File): Promise<string> {
+    const buffer = await sharp(file.buffer)
+      .rotate()
+      .resize(400, 400, { fit: 'cover' })
+      .webp({ quality: 82 })
+      .toBuffer();
+
+    const url = await this.s3.upload(
+      {
+        ...file,
+        buffer,
+        mimetype: 'image/webp',
+        size: buffer.length,
+        originalname: 'avatar.webp',
+      },
+      `avatars/${userId}`,
+    );
+
+    const [prev] = await this.db
+      .select({ image: userTable.image })
+      .from(userTable)
+      .where(eq(userTable.id, userId))
+      .limit(1);
+
+    await this.db
+      .update(userTable)
+      .set({ image: url })
+      .where(eq(userTable.id, userId));
+
+    if (prev?.image) {
+      await this.s3.deleteObjects([prev.image]);
+    }
+
+    return url;
+  }
+
+  // Remove the user's profile picture: clear the column and delete the object.
+  async removeAvatar(userId: string): Promise<void> {
+    const [prev] = await this.db
+      .select({ image: userTable.image })
+      .from(userTable)
+      .where(eq(userTable.id, userId))
+      .limit(1);
+
+    await this.db
+      .update(userTable)
+      .set({ image: null })
+      .where(eq(userTable.id, userId));
+
+    if (prev?.image) {
+      await this.s3.deleteObjects([prev.image]);
+    }
   }
 
   // Every approved, active dealer with a plottable location, for the Dealer
@@ -195,6 +253,7 @@ export class UsersService {
       .select({
         dealerId: userTable.id,
         dealerName: userTable.name,
+        dealerImage: userTable.image,
         businessName: dealerApplicationsTable.businessName,
         location: userTable.addressFormatted,
         socialLinks: userTable.socialLinks,
@@ -293,6 +352,7 @@ export class UsersService {
         createdAt: reviewsTable.createdAt,
         reviewerId: reviewer.id,
         reviewerName: reviewer.name,
+        reviewerImage: reviewer.image,
         reply: reviewsTable.reply,
         repliedAt: reviewsTable.repliedAt,
         contestStatus: sql<
@@ -345,6 +405,7 @@ export class UsersService {
     return {
       dealerId: target.dealerId,
       dealerName: target.businessName || target.dealerName,
+      dealerImage: target.dealerImage ?? null,
       location: target.location ?? null,
       socialLinks: target.socialLinks ?? {},
       reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
