@@ -13,12 +13,14 @@ import {
   CheckCircle,
   AlertCircle,
   AlertTriangle,
+  Clock,
   Handshake,
   RotateCcw,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import StripeSetupModal from "@/components/StripeSetupModal";
+import ListingPageLayout from "@/components/listing/ListingPageLayout";
 
 const SELLER_FEE_RATE = parseFloat(process.env.NEXT_PUBLIC_SELLER_FEE_RATE ?? '0.02');
 
@@ -204,8 +206,467 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
     },
   ].filter(Boolean) as { label: string; value: string }[];
 
-  return (
+  // ── Layout slots ──────────────────────────────────────────────────────────
+
+  const back = (
+    <Link
+      href="/seller/dashboard"
+      className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-4 hover:text-black transition-colors"
+    >
+      <ArrowLeft className="w-4 h-4" /> Back
+    </Link>
+  );
+
+  const frozenBanner = isFrozen ? (
+    <div className="flex items-start gap-4 bg-warning/5 border border-warning/30 rounded-xl p-4 md:p-5">
+      <div className="w-10 h-10 rounded-full bg-warning/10 flex items-center justify-center shrink-0">
+        <AlertTriangle className="w-5 h-5 text-warning" />
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-warning">Auction paused</p>
+        <p className="text-xs text-neutral-4 mt-0.5">
+          This auction is temporarily paused while your account is under review. No new bids can be placed or accepted.
+        </p>
+      </div>
+    </div>
+  ) : null;
+
+  const soldBanner =
+    isSold && acceptedBid?.transactionId ? (
+      <Link
+        href={`/seller/transactions/${acceptedBid.transactionId}`}
+        className="flex items-center gap-4 bg-success/10 border border-success/30 rounded-xl p-4 md:p-5 hover:bg-success/15 transition-colors"
+      >
+        <div className="w-10 h-10 rounded-full bg-success/20 flex items-center justify-center shrink-0">
+          <Handshake className="w-5 h-5 text-success" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-black">
+            Auction completed — deal agreed
+          </p>
+          <p className="text-xs text-neutral-4 mt-0.5">
+            Accepted bid of{" "}
+            <span className="font-semibold text-black">
+              £{acceptedBid.amount.toLocaleString()}
+            </span>
+          </p>
+        </div>
+        <span className="text-xs font-semibold text-success whitespace-nowrap">
+          View Transaction →
+        </span>
+      </Link>
+    ) : null;
+
+  const endedBanner = isEnded ? (
+    <div className="bg-accent-orange/10 border border-accent-orange/30 rounded-xl p-5 text-center">
+      <p className="text-lg font-semibold text-black mb-1">
+        Auction has ended
+      </p>
+      <p className="text-sm text-neutral-4 mb-4">
+        Review the top bids below. Accept one to start a transaction, or
+        decline all.
+      </p>
+      <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <button
+          onClick={() =>
+            router.push(`/seller/listings/new?relistFrom=${auction.id}`)
+          }
+          className="flex items-center gap-2 text-sm font-semibold text-white bg-primary px-5 py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
+        >
+          <RotateCcw className="w-4 h-4" />
+          Re-list this watch
+        </button>
+        <button
+          onClick={() => router.push("/seller/dashboard")}
+          className="text-sm font-semibold text-neutral-4 hover:text-black transition-colors"
+        >
+          Decline All Bids & Return to Dashboard
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const closedBanner = isClosed ? (
+    <div className="bg-neutral-8 border border-neutral-7 rounded-xl p-5 text-center">
+      <p className="text-base font-semibold text-neutral-3 mb-1">
+        Auction closed
+      </p>
+      <p className="text-sm text-neutral-5 mb-4">
+        This listing has been closed and is no longer visible to dealers.
+      </p>
+      <button
+        onClick={() =>
+          router.push(`/seller/listings/new?relistFrom=${auction.id}`)
+        }
+        className="inline-flex items-center gap-2 text-sm font-semibold text-white bg-primary px-5 py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
+      >
+        <RotateCcw className="w-4 h-4" />
+        Re-list this watch
+      </button>
+    </div>
+  ) : null;
+
+  // Gate the wrapper too — an always-rendered empty div would still take a
+  // space-y-6 gap in the layout.
+  const notices =
+    frozenBanner || soldBanner || endedBanner || closedBanner ? (
+      <div className="space-y-6">
+        {frozenBanner}
+        {soldBanner}
+        {endedBanner}
+        {closedBanner}
+      </div>
+    ) : null;
+
+  const gallery = (
+    <>
+      <div className="relative w-full aspect-video bg-neutral-8 rounded-lg overflow-hidden mb-3">
+        {auction.photos[selectedPhoto] ? (
+          <Image
+            src={auction.photos[selectedPhoto]}
+            alt={watchName}
+            fill
+            className="object-contain"
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Watch className="w-16 h-16 text-neutral-5" />
+          </div>
+        )}
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        {auction.photos.length > 0
+          ? auction.photos.slice(0, 4).map((photo, i) => (
+              <button
+                key={i}
+                onClick={() => setSelectedPhoto(i)}
+                className={`relative aspect-3/2 bg-neutral-8 rounded-lg overflow-hidden border-2 transition-colors ${
+                  i === selectedPhoto
+                    ? "border-primary"
+                    : "border-transparent"
+                }`}
+              >
+                <Image
+                  src={photo}
+                  alt=""
+                  fill
+                  className="object-contain"
+                />
+              </button>
+            ))
+          : [0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className={`aspect-3/2 bg-neutral-8 rounded-lg flex items-center justify-center border-2 ${
+                  i === 0 ? "border-primary" : "border-transparent"
+                }`}
+              >
+                <Watch className="w-5 h-5 text-neutral-5" />
+              </div>
+            ))}
+      </div>
+    </>
+  );
+
+  const badges =
+    isActive || isEnded || isClosed || isSold ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {isActive && (
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
+            <span className="w-2 h-2 rounded-full bg-success" />
+            LIVE
+          </span>
+        )}
+        {/* Auctions run 30 min – 3 hrs, so the clock has to be visible without
+            scrolling past the gallery on mobile. */}
+        {isActive && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-countdown bg-countdown/10 px-2.5 py-1 rounded-full tabular-nums">
+            <Clock className="w-3 h-3" />
+            {timeLeft.hrs}h {timeLeft.min}m {timeLeft.sec}s
+          </span>
+        )}
+        {(isEnded || isClosed) && (
+          <span className="text-xs font-semibold text-neutral-5 border border-neutral-7 px-3 py-1.5 rounded-lg">
+            {isEnded ? "Ended" : "Closed"}
+          </span>
+        )}
+        {isSold && (
+          <span className="text-xs font-semibold text-success border border-success/30 px-3 py-1.5 rounded-lg">
+            Sold
+          </span>
+        )}
+      </div>
+    ) : null;
+
+  const title = (
+    <h1 className="text-xl md:text-2xl font-semibold text-black min-w-0 break-words">
+      {watchName}
+    </h1>
+  );
+
+  const price = (
+    <div className="bg-white border border-neutral-8 p-5">
+      <h2 className="text-base font-semibold text-black mb-4">Auction Info</h2>
+
+      {/* Countdown */}
+      <div className="mb-4">
+        <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium block mb-2">
+          {isEnded || isClosed || isSold ? "Ended" : "Time Left"}
+        </span>
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { value: timeLeft.hrs, label: "Hrs" },
+            { value: timeLeft.min, label: "Min" },
+            { value: timeLeft.sec, label: "Sec" },
+          ].map((t) => (
+            <div
+              key={t.label}
+              className="bg-neutral-9 border border-neutral-8 rounded-lg py-2 text-center"
+            >
+              <span className="block text-lg font-bold text-black">
+                {t.value}
+              </span>
+              <span className="text-[10px] text-neutral-4 uppercase">
+                {t.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Estimate */}
+      <div className="py-3 border-y border-neutral-8">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+            Estimate
+          </span>
+          <span className="text-sm font-bold text-black min-w-0 text-right break-words">
+            £{auction.aiValuationMin.toLocaleString()} –{" "}
+            £{auction.aiValuationMax.toLocaleString()}
+          </span>
+        </div>
+      </div>
+
+      {/* Total Bids */}
+      <div className="py-3 border-b border-neutral-8">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+            Total Bids
+          </span>
+          <span className="text-sm font-bold text-black">{bids.length}</span>
+        </div>
+      </div>
+
+      {/* Highest Bid */}
+      <div className="py-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+            Highest Bid
+          </span>
+          <span className="text-sm font-bold text-black min-w-0 text-right break-words">
+            {bids.length > 0
+              ? `£${Math.max(...bids.map((b) => b.amount)).toLocaleString()}`
+              : "—"}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const primaryActions = isActive ? (
+    <button
+      onClick={() => setShowConfirm(true)}
+      className="text-xs font-semibold text-error border border-error/30 px-3 py-1.5 rounded-lg hover:bg-error/5 transition-colors"
+    >
+      Close Auction
+    </button>
+  ) : isEnded || isClosed ? (
+    <button
+      onClick={() =>
+        router.push(`/seller/listings/new?relistFrom=${auction.id}`)
+      }
+      className="flex items-center gap-1.5 text-xs font-semibold text-primary border border-primary/30 px-3 py-1.5 rounded-lg hover:bg-primary/5 transition-colors"
+    >
+      <RotateCcw className="w-3.5 h-3.5" />
+      Re-list
+    </button>
+  ) : null;
+
+  const itemSpecifics = (
+    <div className="bg-white border border-neutral-8 p-5">
+      <h2 className="text-base font-semibold text-black mb-3">Watch Details</h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-0">
+        {details.map(({ label, value }) => (
+          <div
+            key={label}
+            className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8"
+          >
+            <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+              {label}
+            </span>
+            <span className="text-sm font-medium text-black min-w-0 text-right break-words">
+              {value}
+            </span>
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8">
+          <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+            Included
+          </span>
+          {tags.length > 0 ? (
+            <div className="flex flex-wrap gap-1 justify-end">
+              {tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-sm font-medium text-black">Watch Only</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const description = auction.description ? (
+    <div className="bg-white border border-neutral-8 p-5">
+      <h2 className="text-base font-semibold text-black mb-3">Seller Notes</h2>
+      <p className="text-sm text-neutral-3 leading-relaxed break-words">
+        {auction.description}
+      </p>
+    </div>
+  ) : null;
+
+  const socialProof = (
     <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+        <h2 className="text-lg font-semibold text-black">
+          {showAllBids ? "All Bids" : "Top Bids"}
+        </h2>
+
+      </div>
+
+      {bids.length === 0 ? (
+        <p className="text-sm text-neutral-4">No bids yet.</p>
+      ) : (() => {
+        const topBids = bids.slice(0, 3);
+        const displayBids = showAllBids ? bids : topBids;
+
+        return (
+          <div className="flex flex-col gap-3">
+            {displayBids.map((bid, index) => {
+              return (
+                <div
+                  key={bid.id}
+                  className={`bg-white rounded-xl border px-4 md:px-6 py-4 ${
+                    bid.status === "accepted"
+                      ? "border-success/30 bg-success/5"
+                      : bid.status === "frozen"
+                      ? "border-warning/30 bg-warning/5"
+                      : "border-neutral-8"
+                  }`}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-9 h-9 rounded-full bg-neutral-9 flex items-center justify-center text-sm font-bold text-neutral-3 shrink-0">
+                      {bid.status === "accepted" ? (
+                        <Check className="w-4 h-4 text-success" />
+                      ) : (
+                        index + 1
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-semibold text-black">
+                          Bid #{index + 1}
+                        </span>
+                        <span className="text-lg font-bold text-black">
+                          £{bid.amount.toLocaleString()}
+                        </span>
+                        {bid.status === "accepted" && (
+                          <span className="text-xs font-semibold text-success">
+                            Accepted
+                          </span>
+                        )}
+                        {bid.status === "declined" && (
+                          <span className="text-xs text-neutral-4">
+                            Declined
+                          </span>
+                        )}
+                        {bid.status === "frozen" && (
+                          <span className="text-xs font-semibold text-warning">
+                            Paused — bidder under review
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 mt-1">
+                        {bid.distanceMiles !== null && (
+                          <span className="flex items-center gap-1 text-xs text-neutral-5">
+                            <MapPin className="w-3 h-3" />
+                            ~{bid.distanceMiles} miles away
+                          </span>
+                        )}
+                        <span className="text-xs text-neutral-5">
+                          {timeAgo(bid.createdAt)}
+                        </span>
+                      </div>
+                      <div className="mt-2.5 bg-neutral-9 rounded-lg px-3 py-2 space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-neutral-4">Platform fee (2%)</span>
+                          <span className="text-neutral-3">−£{Math.round(bid.amount * SELLER_FEE_RATE).toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="font-semibold text-neutral-4">Net payout to you</span>
+                          <span className="font-semibold text-black">£{(bid.amount - Math.round(bid.amount * SELLER_FEE_RATE)).toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {(isActive || isEnded) && bid.status === "active" && (
+                        <button
+                          onClick={() => setAcceptingBid(bid)}
+                          className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap"
+                        >
+                          <Check className="w-4 h-4" />
+                          Accept
+                        </button>
+                      )}
+                      {bid.status === "accepted" && bid.transactionId && (
+                        <Link
+                          href={`/seller/transactions/${bid.transactionId}`}
+                          className="text-xs font-semibold text-success border border-success/30 rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap"
+                        >
+                          View Transaction →
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {bids.length > 3 && (
+              <button
+                onClick={() => setShowAllBids(!showAllBids)}
+                className="text-sm font-semibold text-primary hover:text-primary/80 transition-colors mt-1 self-start"
+              >
+                {showAllBids
+                  ? "Show Top 3 Only"
+                  : `View All ${bids.length} Bids`}
+              </button>
+            )}
+          </div>
+        );
+      })()}
+    </div>
+  );
+
+  return (
+    <>
       {/* Close confirmation modal */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
@@ -333,454 +794,18 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6 md:mb-8">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/seller/dashboard"
-            className="p-1.5 rounded-lg hover:bg-neutral-8 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5 text-black" />
-          </Link>
-          <h1 className="text-xl md:text-2xl font-semibold text-black">
-            {watchName}
-          </h1>
-        </div>
-        <div className="flex items-center gap-3">
-          {isActive && (
-            <button
-              onClick={() => setShowConfirm(true)}
-              className="text-xs font-semibold text-error border border-error/30 px-3 py-1.5 rounded-lg hover:bg-error/5 transition-colors"
-            >
-              Close Auction
-            </button>
-          )}
-          {isActive && (
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
-              <span className="w-2 h-2 rounded-full bg-success" />
-              LIVE
-            </span>
-          )}
-          {(isEnded || isClosed) && (
-            <button
-              onClick={() =>
-                router.push(`/seller/listings/new?relistFrom=${auction.id}`)
-              }
-              className="flex items-center gap-1.5 text-xs font-semibold text-primary border border-primary/30 px-3 py-1.5 rounded-lg hover:bg-primary/5 transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Re-list
-            </button>
-          )}
-          {(isEnded || isClosed) && (
-            <span className="text-xs font-semibold text-neutral-5 border border-neutral-7 px-3 py-1.5 rounded-lg">
-              {isEnded ? "Ended" : "Closed"}
-            </span>
-          )}
-          {isSold && (
-            <span className="text-xs font-semibold text-success border border-success/30 px-3 py-1.5 rounded-lg">
-              Sold
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Frozen banner */}
-      {isFrozen && (
-        <div className="flex items-start gap-4 bg-warning/5 border border-warning/30 rounded-xl p-4 md:p-5 mb-6">
-          <div className="w-10 h-10 rounded-full bg-warning/10 flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5 text-warning" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-warning">Auction paused</p>
-            <p className="text-xs text-neutral-4 mt-0.5">
-              This auction is temporarily paused while your account is under review. No new bids can be placed or accepted.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Sold banner */}
-      {isSold && acceptedBid?.transactionId && (
-        <Link
-          href={`/seller/transactions/${acceptedBid.transactionId}`}
-          className="flex items-center gap-4 bg-success/10 border border-success/30 rounded-xl p-4 md:p-5 mb-6 hover:bg-success/15 transition-colors"
-        >
-          <div className="w-10 h-10 rounded-full bg-success/20 flex items-center justify-center shrink-0">
-            <Handshake className="w-5 h-5 text-success" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-black">
-              Auction completed — deal agreed
-            </p>
-            <p className="text-xs text-neutral-4 mt-0.5">
-              Accepted bid of{" "}
-              <span className="font-semibold text-black">
-                £{acceptedBid.amount.toLocaleString()}
-              </span>
-            </p>
-          </div>
-          <span className="text-xs font-semibold text-success whitespace-nowrap">
-            View Transaction →
-          </span>
-        </Link>
-      )}
-
-      {/* Main grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 mb-6 md:mb-8">
-
-        {/* Left column */}
-        <div className="flex flex-col gap-6">
-
-          {/* Photo gallery */}
-          <div>
-            <div className="relative w-full aspect-video bg-neutral-8 rounded-lg overflow-hidden mb-3">
-              {auction.photos[selectedPhoto] ? (
-                <Image
-                  src={auction.photos[selectedPhoto]}
-                  alt={watchName}
-                  fill
-                  className="object-contain"
-                />
-              ) : (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Watch className="w-16 h-16 text-neutral-5" />
-                </div>
-              )}
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {auction.photos.length > 0
-                ? auction.photos.slice(0, 4).map((photo, i) => (
-                    <button
-                      key={i}
-                      onClick={() => setSelectedPhoto(i)}
-                      className={`relative aspect-3/2 bg-neutral-8 rounded-lg overflow-hidden border-2 transition-colors ${
-                        i === selectedPhoto
-                          ? "border-primary"
-                          : "border-transparent"
-                      }`}
-                    >
-                      <Image
-                        src={photo}
-                        alt=""
-                        fill
-                        className="object-contain"
-                      />
-                    </button>
-                  ))
-                : [0, 1, 2, 3].map((i) => (
-                    <div
-                      key={i}
-                      className={`aspect-3/2 bg-neutral-8 rounded-lg flex items-center justify-center border-2 ${
-                        i === 0 ? "border-primary" : "border-transparent"
-                      }`}
-                    >
-                      <Watch className="w-5 h-5 text-neutral-5" />
-                    </div>
-                  ))}
-            </div>
-          </div>
-
-          {/* Watch details */}
-          <div className="bg-white border border-neutral-8 p-5">
-            <h2 className="text-base font-semibold text-black mb-3">
-              Watch Details
-            </h2>
-            <div className="grid grid-cols-2 gap-x-8 gap-y-0">
-              {details.map(({ label, value }) => (
-                <div
-                  key={label}
-                  className="flex items-center justify-between py-2.5 border-b border-neutral-8"
-                >
-                  <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
-                    {label}
-                  </span>
-                  <span className="text-sm font-medium text-black">{value}</span>
-                </div>
-              ))}
-              <div className="flex items-center justify-between py-2.5 border-b border-neutral-8">
-                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
-                  Included
-                </span>
-                {tags.length > 0 ? (
-                  <div className="flex flex-wrap gap-1 justify-end">
-                    {tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-sm font-medium text-black">
-                    Watch Only
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Seller notes */}
-          {auction.description && (
-            <div className="bg-white border border-neutral-8 p-5">
-              <h2 className="text-base font-semibold text-black mb-3">
-                Seller Notes
-              </h2>
-              <p className="text-sm text-neutral-3 leading-relaxed">
-                {auction.description}
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Right: sticky info card */}
-        <div className="lg:self-start lg:sticky lg:top-24">
-          <div className="bg-white border border-neutral-8 p-5">
-            <h2 className="text-base font-semibold text-black mb-4">
-              Auction Info
-            </h2>
-
-            {/* Countdown */}
-            <div className="mb-4">
-              <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium block mb-2">
-                {isEnded || isClosed || isSold ? "Ended" : "Time Left"}
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { value: timeLeft.hrs, label: "Hrs" },
-                  { value: timeLeft.min, label: "Min" },
-                  { value: timeLeft.sec, label: "Sec" },
-                ].map((t) => (
-                  <div
-                    key={t.label}
-                    className="bg-neutral-9 border border-neutral-8 rounded-lg py-2 text-center"
-                  >
-                    <span className="block text-lg font-bold text-black">
-                      {t.value}
-                    </span>
-                    <span className="text-[10px] text-neutral-4 uppercase">
-                      {t.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Estimate */}
-            <div className="py-3 border-y border-neutral-8">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
-                  Estimate
-                </span>
-                <span className="text-sm font-bold text-black">
-                  £{auction.aiValuationMin.toLocaleString()} –{" "}
-                  £{auction.aiValuationMax.toLocaleString()}
-                </span>
-              </div>
-            </div>
-
-            {/* Total Bids */}
-            <div className="py-3 border-b border-neutral-8">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
-                  Total Bids
-                </span>
-                <span className="text-sm font-bold text-black">{bids.length}</span>
-              </div>
-            </div>
-
-            {/* Highest Bid */}
-            <div className="py-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium">
-                  Highest Bid
-                </span>
-                <span className="text-sm font-bold text-black">
-                  {bids.length > 0
-                    ? `£${Math.max(...bids.map((b) => b.amount)).toLocaleString()}`
-                    : "—"}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Ended banner */}
-      {isEnded && (
-        <div className="bg-accent-orange/10 border border-accent-orange/30 rounded-xl p-5 mb-6 text-center">
-          <p className="text-lg font-semibold text-black mb-1">
-            Auction has ended
-          </p>
-          <p className="text-sm text-neutral-4 mb-4">
-            Review the top bids below. Accept one to start a transaction, or
-            decline all.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button
-              onClick={() =>
-                router.push(`/seller/listings/new?relistFrom=${auction.id}`)
-              }
-              className="flex items-center gap-2 text-sm font-semibold text-white bg-primary px-5 py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Re-list this watch
-            </button>
-            <button
-              onClick={() => router.push("/seller/dashboard")}
-              className="text-sm font-semibold text-neutral-4 hover:text-black transition-colors"
-            >
-              Decline All Bids & Return to Dashboard
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Closed banner */}
-      {isClosed && (
-        <div className="bg-neutral-8 border border-neutral-7 rounded-xl p-5 mb-6 text-center">
-          <p className="text-base font-semibold text-neutral-3 mb-1">
-            Auction closed
-          </p>
-          <p className="text-sm text-neutral-5 mb-4">
-            This listing has been closed and is no longer visible to dealers.
-          </p>
-          <button
-            onClick={() =>
-              router.push(`/seller/listings/new?relistFrom=${auction.id}`)
-            }
-            className="inline-flex items-center gap-2 text-sm font-semibold text-white bg-primary px-5 py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Re-list this watch
-          </button>
-        </div>
-      )}
-
-      {/* Bids section */}
-      <div>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
-          <h2 className="text-lg font-semibold text-black">
-            {showAllBids ? "All Bids" : "Top Bids"}
-          </h2>
-
-        </div>
-
-        {bids.length === 0 ? (
-          <p className="text-sm text-neutral-4">No bids yet.</p>
-        ) : (() => {
-          const topBids = bids.slice(0, 3);
-          const displayBids = showAllBids ? bids : topBids;
-
-          return (
-            <div className="flex flex-col gap-3">
-              {displayBids.map((bid, index) => {
-                return (
-                  <div
-                    key={bid.id}
-                    className={`bg-white rounded-xl border px-4 md:px-6 py-4 ${
-                      bid.status === "accepted"
-                        ? "border-success/30 bg-success/5"
-                        : bid.status === "frozen"
-                        ? "border-warning/30 bg-warning/5"
-                        : "border-neutral-8"
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="w-9 h-9 rounded-full bg-neutral-9 flex items-center justify-center text-sm font-bold text-neutral-3 shrink-0">
-                        {bid.status === "accepted" ? (
-                          <Check className="w-4 h-4 text-success" />
-                        ) : (
-                          index + 1
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-semibold text-black">
-                            Bid #{index + 1}
-                          </span>
-                          <span className="text-lg font-bold text-black">
-                            £{bid.amount.toLocaleString()}
-                          </span>
-                          {bid.status === "accepted" && (
-                            <span className="text-xs font-semibold text-success">
-                              Accepted
-                            </span>
-                          )}
-                          {bid.status === "declined" && (
-                            <span className="text-xs text-neutral-4">
-                              Declined
-                            </span>
-                          )}
-                          {bid.status === "frozen" && (
-                            <span className="text-xs font-semibold text-warning">
-                              Paused — bidder under review
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 mt-1">
-                          {bid.distanceMiles !== null && (
-                            <span className="flex items-center gap-1 text-xs text-neutral-5">
-                              <MapPin className="w-3 h-3" />
-                              ~{bid.distanceMiles} miles away
-                            </span>
-                          )}
-                          <span className="text-xs text-neutral-5">
-                            {timeAgo(bid.createdAt)}
-                          </span>
-                        </div>
-                        <div className="mt-2.5 bg-neutral-9 rounded-lg px-3 py-2 space-y-1">
-                          <div className="flex justify-between text-xs">
-                            <span className="text-neutral-4">Platform fee (2%)</span>
-                            <span className="text-neutral-3">−£{Math.round(bid.amount * SELLER_FEE_RATE).toLocaleString()}</span>
-                          </div>
-                          <div className="flex justify-between text-xs">
-                            <span className="font-semibold text-neutral-4">Net payout to you</span>
-                            <span className="font-semibold text-black">£{(bid.amount - Math.round(bid.amount * SELLER_FEE_RATE)).toLocaleString()}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {(isActive || isEnded) && bid.status === "active" && (
-                          <button
-                            onClick={() => setAcceptingBid(bid)}
-                            className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap"
-                          >
-                            <Check className="w-4 h-4" />
-                            Accept
-                          </button>
-                        )}
-                        {bid.status === "accepted" && bid.transactionId && (
-                          <Link
-                            href={`/seller/transactions/${bid.transactionId}`}
-                            className="text-xs font-semibold text-success border border-success/30 rounded-lg px-3 py-2 hover:bg-success/5 transition-colors whitespace-nowrap"
-                          >
-                            View Transaction →
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {bids.length > 3 && (
-                <button
-                  onClick={() => setShowAllBids(!showAllBids)}
-                  className="text-sm font-semibold text-primary hover:text-primary/80 transition-colors mt-1 self-start"
-                >
-                  {showAllBids
-                    ? "Show Top 3 Only"
-                    : `View All ${bids.length} Bids`}
-                </button>
-              )}
-            </div>
-          );
-        })()}
-      </div>
-    </div>
+      <ListingPageLayout
+        back={back}
+        notices={notices}
+        gallery={gallery}
+        badges={badges}
+        title={title}
+        price={price}
+        primaryActions={primaryActions}
+        itemSpecifics={itemSpecifics}
+        description={description}
+        socialProof={socialProof}
+      />
+    </>
   );
 }
