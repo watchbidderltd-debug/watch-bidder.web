@@ -4,13 +4,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
+# Environment
+
+**This project is not live. There is no production deployment yet — every
+environment is development.** The Postgres database on Railway is shared by the
+whole team, but it holds test data only.
+
+Practical consequences:
+- Test data is disposable. Create, mutate and delete rows freely to exercise a
+  flow. Prefix throwaway fixtures recognisably (e.g. `ZZTEST`) and clean up.
+- Destructive UI actions are fair game while testing — accepting a bid, closing
+  an auction, filing a dispute, raising a suspension.
+- Stripe and EasyPost use **test** keys, so payments and shipment trackers never
+  bill. Mailgun and S3 are **live** accounts, so mail really sends and uploads
+  really land in the bucket — use throwaway addresses.
+- Migrations still hit the shared database, so coordinate before running one;
+  the risk is blocking teammates, not breaking customers.
+
 # Layout
 
 Two independent packages, no root `package.json` — install and run each separately:
 - `backend/` — NestJS 11 API (TypeScript, Drizzle ORM, default port **4000**)
 - `frontend/` — Next.js 16 + React 19 + Tailwind 4 (App Router, `src/app`, default port **3000**)
 
-A POC reference project lives outside this repo at `/home/lowzyyy/Posao/luvore.poc/` (see Design Reference below).
+A POC reference project lives outside this repo, as a sibling folder at `../luvore.poc/` (see Design Reference below).
 
 # Commands
 
@@ -62,7 +79,7 @@ Note: the `npm run migrate` script runs the *compiled* migrator (`node dist/src/
 # Design Reference
 
 When building UI components, consult both sources and combine them:
-1. **POC project** at `/home/lowzyyy/Posao/luvore.poc/src/pages/` — reference implementation with visual design decisions already made. Read the relevant page (e.g. `seller/Dashboard.jsx`) before building the equivalent in this project.
+1. **POC project** at `../luvore.poc/src/pages/` (sibling folder to this repo) — reference implementation with visual design decisions already made. Read the relevant page (e.g. `seller/Dashboard.jsx`) before building the equivalent in this project.
 2. **Design skill** (`designPrinciples`) — Refactoring UI principles + color palettes + font recommendations. Use the `designPrinciples` skill for layout, hierarchy, spacing, and color decisions.
 
 Always read the POC page first to understand the intended design, then apply Refactoring UI principles to refine it.
