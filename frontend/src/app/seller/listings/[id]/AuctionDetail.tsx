@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -20,6 +19,7 @@ import {
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import StripeSetupModal from "@/components/StripeSetupModal";
+import ListingGallery from "@/components/listing/ListingGallery";
 import ListingPageLayout from "@/components/listing/ListingPageLayout";
 
 const SELLER_FEE_RATE = parseFloat(process.env.NEXT_PUBLIC_SELLER_FEE_RATE ?? '0.02');
@@ -85,7 +85,6 @@ function accessoryTags(hasBox: boolean, hasPapers: boolean) {
 
 export default function AuctionDetail({ auction }: { auction: Auction }) {
   const router = useRouter();
-  const [selectedPhoto, setSelectedPhoto] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [showConfirm, setShowConfirm] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -319,53 +318,11 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
     ) : null;
 
   const gallery = (
-    <>
-      <div className="relative w-full aspect-video bg-neutral-8 rounded-lg overflow-hidden mb-3">
-        {auction.photos[selectedPhoto] ? (
-          <Image
-            src={auction.photos[selectedPhoto]}
-            alt={watchName}
-            fill
-            className="object-contain"
-          />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Watch className="w-16 h-16 text-neutral-5" />
-          </div>
-        )}
-      </div>
-      <div className="grid grid-cols-4 gap-2">
-        {auction.photos.length > 0
-          ? auction.photos.slice(0, 4).map((photo, i) => (
-              <button
-                key={i}
-                onClick={() => setSelectedPhoto(i)}
-                className={`relative aspect-3/2 bg-neutral-8 rounded-lg overflow-hidden border-2 transition-colors ${
-                  i === selectedPhoto
-                    ? "border-primary"
-                    : "border-transparent"
-                }`}
-              >
-                <Image
-                  src={photo}
-                  alt=""
-                  fill
-                  className="object-contain"
-                />
-              </button>
-            ))
-          : [0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className={`aspect-3/2 bg-neutral-8 rounded-lg flex items-center justify-center border-2 ${
-                  i === 0 ? "border-primary" : "border-transparent"
-                }`}
-              >
-                <Watch className="w-5 h-5 text-neutral-5" />
-              </div>
-            ))}
-      </div>
-    </>
+    <ListingGallery
+      photos={auction.photos}
+      alt={watchName}
+      emptyIcon={Watch}
+    />
   );
 
   const badges =
