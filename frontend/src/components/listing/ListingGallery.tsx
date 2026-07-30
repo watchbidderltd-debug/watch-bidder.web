@@ -27,12 +27,20 @@ export interface ListingGalleryProps {
   alt: string;
   /** Empty-state icon: `Package` on inventory/auction, `Watch` on seller. */
   emptyIcon: LucideIcon;
+  /**
+   * Control floated over the hero — currently the wishlist heart. Rendered
+   * inside the hero's relative box, so pass something absolutely positioned.
+   * Keep it in a top corner: the arrows sit at the vertical middle and the
+   * dots sit below the hero, and it must never cover either.
+   */
+  overlay?: React.ReactNode;
 }
 
 export default function ListingGallery({
   photos,
   alt,
   emptyIcon: EmptyIcon,
+  overlay,
 }: ListingGalleryProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -56,8 +64,9 @@ export default function ListingGallery({
 
   if (count === 0) {
     return (
-      <div className="w-full aspect-[4/3] bg-neutral-8 rounded-xl flex items-center justify-center">
+      <div className="relative w-full aspect-[4/3] bg-neutral-8 rounded-xl flex items-center justify-center">
         <EmptyIcon className="w-16 h-16 text-neutral-5" />
+        {overlay}
       </div>
     );
   }
@@ -130,6 +139,8 @@ export default function ListingGallery({
             </button>
           </>
         )}
+
+        {overlay}
       </div>
 
       {multiple && (

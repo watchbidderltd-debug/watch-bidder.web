@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
+import useFavourite from '@/components/inventory/useFavourite';
 import MakeOfferModal from '@/components/inventory/MakeOfferModal';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
@@ -38,6 +39,12 @@ export default function InventoryItemDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [offerOpen, setOfferOpen] = useState(false);
+  // One hook drives both the gallery heart and the action-group Save button,
+  // so they never disagree. Seeded from the fetch, which lands after mount.
+  const favourite = useFavourite(
+    id,
+    (data && !isUnavailable(data) && data.favourited) ?? false,
+  );
 
   useEffect(() => {
     api
@@ -128,6 +135,10 @@ export default function InventoryItemDetailPage() {
       photos={item.photos}
       alt={`${item.brand} ${item.model}`}
       emptyIcon={Package}
+      // Saving your own stock is meaningless, so the heart is dealers-only.
+      overlay={
+        item.isOwner ? null : <FavouriteButton {...favourite} variant="overlay" />
+      }
     />
   );
 
@@ -194,20 +205,21 @@ export default function InventoryItemDetailPage() {
       <Pencil size={15} /> Edit item
     </Link>
   ) : (
-    <div className="flex flex-wrap items-center gap-3">
-      {item.status === 'available' && (
-        <button
-          onClick={() => setOfferOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors"
-        >
-          <Tag size={15} /> Make an offer
-        </button>
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        {item.status === 'available' && (
+          <button
+            onClick={() => setOfferOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors"
+          >
+            <Tag size={15} /> Make an offer
+          </button>
+        )}
+        <FavouriteButton {...favourite} variant="inline" />
+      </div>
+      {favourite.error && (
+        <p className="text-sm text-error">{favourite.error}</p>
       )}
-      <FavouriteButton
-        itemId={item.id}
-        initialFavourited={item.favourited ?? false}
-        variant="inline"
-      />
     </div>
   );
 
