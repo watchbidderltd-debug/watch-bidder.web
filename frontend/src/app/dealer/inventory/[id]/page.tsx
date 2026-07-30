@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -17,6 +16,7 @@ import {
 import api from '@/lib/api';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
 import MakeOfferModal from '@/components/inventory/MakeOfferModal';
+import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
 import {
   fmtGbp,
@@ -37,7 +37,6 @@ export default function InventoryItemDetailPage() {
   const [data, setData] = useState<Response | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState(0);
   const [offerOpen, setOfferOpen] = useState(false);
 
   useEffect(() => {
@@ -125,42 +124,11 @@ export default function InventoryItemDetailPage() {
   );
 
   const gallery = (
-    <>
-      <div className="w-full aspect-[4/3] bg-neutral-8 rounded-xl overflow-hidden flex items-center justify-center">
-        {item.photos[selected] ? (
-          <Image
-            src={item.photos[selected]}
-            alt={`${item.brand} ${item.model}`}
-            width={600}
-            height={450}
-            className="w-full h-full object-contain"
-          />
-        ) : (
-          <Package className="w-12 h-12 text-neutral-6" />
-        )}
-      </div>
-      {item.photos.length > 1 && (
-        <div className="mt-3 grid grid-cols-5 gap-2">
-          {item.photos.map((p, i) => (
-            <button
-              key={p}
-              onClick={() => setSelected(i)}
-              className={`aspect-square rounded-lg overflow-hidden border-2 transition-colors ${
-                i === selected ? 'border-primary' : 'border-transparent'
-              }`}
-            >
-              <Image
-                src={p}
-                alt=""
-                width={100}
-                height={100}
-                className="w-full h-full object-cover"
-              />
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+    <ListingGallery
+      photos={item.photos}
+      alt={`${item.brand} ${item.model}`}
+      emptyIcon={Package}
+    />
   );
 
   const badges = (

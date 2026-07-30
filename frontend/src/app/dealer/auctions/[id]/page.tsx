@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -20,6 +19,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import api from '@/lib/api';
+import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -337,7 +337,6 @@ export default function DealerAuctionDetailPage() {
   const [openBids, setOpenBids] = useState<DealerBidView[]>([]);
   const [minIncrement, setMinIncrement] = useState(100);
 
-  const [activePhoto, setActivePhoto] = useState(0);
   const [bidModalOpen, setBidModalOpen] = useState(false);
   const [bidSuccess, setBidSuccess] = useState(false);
   const [bidError, setBidError] = useState('');
@@ -538,44 +537,11 @@ export default function DealerAuctionDetailPage() {
     ) : null;
 
   const gallery = (
-    <div className="bg-white border border-neutral-8 rounded-xl overflow-hidden">
-      <div className="aspect-[16/9] bg-neutral-8 flex items-center justify-center">
-        {auction.photos[activePhoto] ? (
-          <Image
-            src={auction.photos[activePhoto]}
-            alt={`${auction.brand} ${auction.model}`}
-            width={800}
-            height={450}
-            className="w-full h-full object-contain"
-          />
-        ) : (
-          <Package className="w-16 h-16 text-neutral-5" />
-        )}
-      </div>
-      {auction.photos.length > 1 && (
-        <div className="grid grid-cols-4 gap-2 p-3 border-t border-neutral-8">
-          {auction.photos.map((url, i) => (
-            <button
-              key={i}
-              onClick={() => setActivePhoto(i)}
-              className={`aspect-[3/2] rounded-lg overflow-hidden border-2 transition-all ${
-                i === activePhoto
-                  ? 'border-primary'
-                  : 'border-transparent hover:border-neutral-6'
-              }`}
-            >
-              <Image
-                src={url}
-                alt={`Photo ${i + 1}`}
-                width={160}
-                height={107}
-                className="w-full h-full object-contain"
-              />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <ListingGallery
+      photos={auction.photos}
+      alt={`${auction.brand} ${auction.model}`}
+      emptyIcon={Package}
+    />
   );
 
   const price = (
