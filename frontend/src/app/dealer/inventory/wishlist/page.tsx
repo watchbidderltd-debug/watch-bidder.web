@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { Heart, Package, Store, MapPin, Search } from 'lucide-react';
 import api from '@/lib/api';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
+import useFavourite from '@/components/inventory/useFavourite';
 import {
   fmtGbp,
   STATUS_META,
@@ -20,19 +21,16 @@ function WishlistCard({
   onRemove: () => void;
 }) {
   const meta = STATUS_META[item.status];
+  const favourite = useFavourite(item.id, true, (fav) => {
+    if (!fav) onRemove();
+  });
   return (
     <Link
       href={`/dealer/inventory/${item.id}`}
       className="group bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
     >
       <div className="relative w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
-        <FavouriteButton
-          itemId={item.id}
-          initialFavourited
-          onChange={(fav) => {
-            if (!fav) onRemove();
-          }}
-        />
+        <FavouriteButton {...favourite} />
         {item.photos[0] ? (
           <Image
             src={item.photos[0]}

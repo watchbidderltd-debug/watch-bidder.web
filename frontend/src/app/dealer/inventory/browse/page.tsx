@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
+import useFavourite from '@/components/inventory/useFavourite';
 import {
   fmtGbp,
   type InventoryItem,
@@ -29,16 +30,14 @@ type Card = InventoryItem & {
 };
 
 function ItemCard({ item }: { item: Card }) {
+  const favourite = useFavourite(item.id, item.favourited ?? false);
   return (
     <Link
       href={`/dealer/inventory/${item.id}`}
       className="group bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
     >
       <div className="relative w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
-        <FavouriteButton
-          itemId={item.id}
-          initialFavourited={item.favourited ?? false}
-        />
+        <FavouriteButton {...favourite} />
         {item.photos[0] ? (
           <Image
             src={item.photos[0]}
