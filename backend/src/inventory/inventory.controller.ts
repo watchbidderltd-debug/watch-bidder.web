@@ -13,7 +13,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { AuthGuard } from '../auth/auth.guard';
+import { DealerGuard } from '../auth/dealer.guard';
 import { InventoryService } from './inventory.service';
 import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
@@ -30,7 +30,7 @@ const photosInterceptor = FilesInterceptor('photos', 20, {
 });
 
 @Controller('dealer/inventory')
-@UseGuards(AuthGuard)
+@UseGuards(DealerGuard)
 export class InventoryController {
   constructor(private readonly inventory: InventoryService) {}
 

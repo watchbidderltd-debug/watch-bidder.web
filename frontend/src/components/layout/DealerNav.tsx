@@ -3,10 +3,11 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Watch, ChevronDown, LogOut, User, Menu, X, LifeBuoy, Store, ShieldCheck } from 'lucide-react';
+import { Watch, ChevronDown, LogOut, User, Menu, X, LifeBuoy, Store, ShieldCheck, Search } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth-client';
 import { useSocket } from '@/context/SocketContext';
 import ContactSupportModal from '@/components/ContactSupportModal';
+import DealerSearchBar from '@/components/dealer/DealerSearchBar';
 import Avatar from '@/components/ui/Avatar';
 
 const NAV_LINKS = [
@@ -27,8 +28,12 @@ export default function DealerNav() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const { unreadNotifications, unreadMessages } = useSocket();
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const user = session?.user;
 
@@ -42,13 +47,54 @@ export default function DealerNav() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, [dropdownOpen]);
 
+  // Expanded search: focus the field, then close on outside click or Escape.
+  // The toggle is excluded from the outside check so its own mousedown doesn't
+  // close and reopen in the same click.
+  useEffect(() => {
+    if (!searchOpen) return;
+    searchInputRef.current?.focus();
+    function handleDown(e: MouseEvent) {
+      const target = e.target as Node;
+      if (
+        searchRef.current &&
+        !searchRef.current.contains(target) &&
+        searchToggleRef.current &&
+        !searchToggleRef.current.contains(target)
+      ) {
+        setSearchOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        searchToggleRef.current?.focus();
+      }
+    }
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [searchOpen]);
+
+  // Collapse on navigation so the row never covers the page you landed on —
+  // including on browser back/forward. Adjusted during render rather than in an
+  // effect: an effect here would setState synchronously and cascade a render.
+  // The typed query lives in DealerSearchBar and survives this.
+  const [searchPathname, setSearchPathname] = useState(pathname);
+  if (searchPathname !== pathname) {
+    setSearchPathname(pathname);
+    setSearchOpen(false);
+  }
+
   const handleSignOut = async () => {
     await signOut();
     router.push('/signin');
   };
 
   return (
-    <nav className="dealer-nav bg-white border-b border-neutral-7 px-4 md:px-8 py-3 flex items-center justify-between font-montserrat">
+    <nav className="dealer-nav relative bg-white border-b border-neutral-7 px-4 md:px-8 py-3 flex items-center justify-between font-montserrat">
 
       {/* dealer-nav__logo */}
       <Link href="/dealer/dashboard" className="dealer-nav__logo flex items-center gap-2">
@@ -79,6 +125,19 @@ export default function DealerNav() {
 
       {/* dealer-nav__right */}
       <div className="dealer-nav__right flex items-center gap-2">
+
+        {/* dealer-nav__search-toggle — h-8 matches the avatar so the nav stays
+            57px tall; the notifications pages hard-code calc(100vh-57px). */}
+        <button
+          ref={searchToggleRef}
+          type="button"
+          aria-label="Search"
+          aria-expanded={searchOpen}
+          onClick={() => setSearchOpen((v) => !v)}
+          className="dealer-nav__search-toggle flex h-8 w-8 items-center justify-center rounded-lg text-black hover:bg-neutral-9 transition-colors"
+        >
+          <Search className="w-5 h-5" />
+        </button>
 
         {/* dealer-nav__avatar-dropdown */}
         <div className="dealer-nav__avatar-dropdown relative" ref={dropdownRef}>
@@ -153,6 +212,34 @@ export default function DealerNav() {
           onClick={() => setMobileMenuOpen(true)}
         >
           <Menu className="w-6 h-6 text-black" />
+        </button>
+      </div>
+
+      {/* dealer-nav__search — overlays the nav row rather than sitting below it,
+          so nav height never changes and the panel can't cover a page's own
+          header. Toggled with hidden/flex, never unmounted: this is the single
+          DealerSearchBar instance, and keeping it mounted is what preserves the
+          typed query across route changes. No z-* or transform here — either
+          would create a stacking context and trap the results panel's z-50. */}
+      <div
+        ref={searchRef}
+        className={`dealer-nav__search absolute inset-y-0 inset-x-4 md:inset-x-8 items-center gap-2 bg-white ${
+          searchOpen ? 'flex' : 'hidden'
+        }`}
+      >
+        <div className="flex-1 min-w-0">
+          <DealerSearchBar inputRef={searchInputRef} />
+        </div>
+        <button
+          type="button"
+          aria-label="Close search"
+          onClick={() => {
+            setSearchOpen(false);
+            searchToggleRef.current?.focus();
+          }}
+          className="dealer-nav__search-close flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-4 hover:bg-neutral-9 hover:text-black transition-colors"
+        >
+          <X className="w-5 h-5" />
         </button>
       </div>
 
