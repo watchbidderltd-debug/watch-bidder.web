@@ -15,6 +15,16 @@ export interface DirectoryDealer {
   isSelf: boolean;
 }
 
+// Month-and-year label for the dates on a dealer's profile — review dates and
+// member-since. Shared so the compact quick-view and the full profile can never
+// disagree about the format.
+export function monthYear(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 // A dealer's reliability score: completed deals ÷ (completed + counterparty
 // backouts). `percent` is null when the dealer has too few counting deals to
 // show a meaningful number (the UI then shows a "new dealer" placeholder).

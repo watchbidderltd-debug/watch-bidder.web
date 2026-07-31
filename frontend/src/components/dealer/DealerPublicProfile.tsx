@@ -21,37 +21,16 @@ import { useSession } from '@/lib/auth-client';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/offers';
 import { SOCIAL_PLATFORMS, type SocialPlatformKey } from '@/lib/social';
-import type {
-  DealerPublicProfileData,
-  DealerReviewItem,
-} from '@/lib/directory';
+import { monthYear, type DealerReviewItem } from '@/lib/directory';
 import Avatar from '@/components/ui/Avatar';
 import InfoHint from '@/components/InfoHint';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import DealerReliabilityBadge from './DealerReliabilityBadge';
 import DealerEstablishedBadge from './DealerEstablishedBadge';
+import DealerStars from './DealerStars';
 import DealerVouchedBy from './DealerVouchedBy';
 import DealerVouchTrackRecord from './DealerVouchTrackRecord';
-
-// Filled/empty star strip for a 1–5 rating. `value` may be fractional for the
-// average display; stars fill on 0.5 rounding.
-function Stars({ value, size = 14 }: { value: number; size?: number }) {
-  return (
-    <span className="inline-flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Star
-          key={i}
-          size={size}
-          className={
-            Math.round(value) >= i
-              ? 'text-warning fill-warning'
-              : 'text-neutral-7'
-          }
-        />
-      ))}
-    </span>
-  );
-}
+import useDealerProfile from './useDealerProfile';
 
 const OUTCOME_TAG: Record<
   DealerReviewItem['outcome'],
@@ -61,13 +40,6 @@ const OUTCOME_TAG: Record<
   no_fault: { label: 'Not completed', badge: 'bg-neutral-8 text-neutral-4' },
   backed_out: { label: 'Backed out', badge: 'bg-error/10 text-error' },
 };
-
-function reviewDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-GB', {
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 // One review row. `isOwner` (the profile belongs to the viewer) unlocks the
 // right-of-response actions: one editable public reply, and a one-time contest
@@ -150,9 +122,9 @@ function ReviewItem({
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Stars value={r.rating} />
+          <DealerStars value={r.rating} />
           <span className="text-xs text-neutral-5">
-            {reviewDate(r.createdAt)}
+            {monthYear(r.createdAt)}
           </span>
         </div>
       </div>
@@ -261,9 +233,8 @@ export default function DealerPublicProfile({
   enableReview?: boolean;
   reviewerHrefBase?: string;
 }) {
-  const [profile, setProfile] = useState<DealerPublicProfileData | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const { profile, loading, error, setProfile, reload } =
+    useDealerProfile(dealerId);
   const [unreviewedCount, setUnreviewedCount] = useState(0);
   const { data: session } = useSession();
   const isOwner = !!session?.user?.id && session.user.id === dealerId;
@@ -297,10 +268,7 @@ export default function DealerPublicProfile({
       } else {
         await api.delete(`/dealers/${dealerId}/vouch`);
       }
-      const { data } = await api.get<DealerPublicProfileData>(
-        `/dealers/${dealerId}/profile`,
-      );
-      setProfile(data);
+      await reload();
       setConfirm(null);
     } catch (err) {
       setVouchError(apiErrorMessage(err, 'Could not update your vouch.'));
@@ -308,32 +276,6 @@ export default function DealerPublicProfile({
       setVouchBusy(false);
     }
   };
-
-  useEffect(() => {
-    let active = true;
-    api
-      .get<DealerPublicProfileData>(`/dealers/${dealerId}/profile`)
-      .then(({ data }) => {
-        if (!active) return;
-        setProfile(data);
-        setError('');
-      })
-      .catch((err) => {
-        if (!active) return;
-        const status = err?.response?.status;
-        setError(
-          status === 403
-            ? 'This dealer profile becomes available once you have a transaction with them.'
-            : status === 404
-              ? 'This dealer profile is not available.'
-              : 'Failed to load this profile. Please refresh.',
-        );
-      })
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [dealerId]);
 
   // Count deals with this dealer the viewer hasn't reviewed, to drive the signpost.
   useEffect(() => {
@@ -668,7 +610,7 @@ export default function DealerPublicProfile({
                 <div>
                   <p className="text-sm font-bold text-black">
                     {profile.memberSince
-                      ? `Since ${reviewDate(profile.memberSince)}`
+                      ? `Since ${monthYear(profile.memberSince)}`
                       : 'New member'}
                   </p>
                   <p className="text-xs text-neutral-5">on the platform</p>
