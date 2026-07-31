@@ -19,6 +19,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import api from '@/lib/api';
+import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
+import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
 
@@ -45,6 +47,11 @@ interface AuctionDetail {
   isOwnListing?: boolean;
   audience?: string;
   expectedPrice?: number | null;
+  sellerId: string;
+  // Owner identity, dealer-to-dealer listings only. Null on a seller-owned
+  // ('public') auction — the backend withholds it so bidding stays blind.
+  dealerName?: string | null;
+  dealerLocation?: string | null;
 }
 
 interface BidRow {
@@ -342,6 +349,7 @@ export default function DealerAuctionDetailPage() {
   const [bidError, setBidError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [dealerOpen, setDealerOpen] = useState(false);
 
   const isOpenBidAuction =
     auction?.audience === 'dealers' && !auction?.isOwnListing;
@@ -520,6 +528,21 @@ export default function DealerAuctionDetailPage() {
       {auction.brand} {auction.model}
     </h1>
   );
+
+  // Dealer-to-dealer listings only: the owner is a dealer, so their identity may
+  // be shown. Seller-owned ('public') auctions come back with no owner identity
+  // at all and get no block — bidding on those stays blind.
+  const showDealerIdentity =
+    auction.audience === 'dealers' && !!auction.dealerName;
+
+  const dealerIdentity = showDealerIdentity ? (
+    <DealerIdentityBlock
+      dealerName={auction.dealerName!}
+      dealerLocation={auction.dealerLocation}
+      storefrontHref={`/dealer/inventory/browse?dealer=${auction.sellerId}`}
+      onOpenProfile={() => setDealerOpen(true)}
+    />
+  ) : null;
 
   const notices =
     auction.status === 'frozen' ? (
@@ -1028,6 +1051,7 @@ export default function DealerAuctionDetailPage() {
         gallery={gallery}
         badges={badges}
         title={title}
+        dealerIdentity={dealerIdentity}
         price={price}
         primaryActions={primaryActions}
         itemSpecifics={itemSpecifics}
@@ -1037,6 +1061,18 @@ export default function DealerAuctionDetailPage() {
       />
 
       {/* ── Modals ── */}
+      {/* Mounted unconditionally while the block is shown — it caches the
+          profile between opens. */}
+      {showDealerIdentity && (
+        <DealerProfileSheet
+          open={dealerOpen}
+          onClose={() => setDealerOpen(false)}
+          dealerId={auction.sellerId}
+          dealerName={auction.dealerName!}
+          dealerLocation={auction.dealerLocation}
+          isOwn={isOwnListing}
+        />
+      )}
       <BidModal
         open={bidModalOpen}
         onClose={() => setBidModalOpen(false)}

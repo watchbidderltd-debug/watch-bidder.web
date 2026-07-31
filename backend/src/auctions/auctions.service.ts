@@ -29,11 +29,12 @@ import { NotificationsService } from '../notifications/notifications.service';
 import {
   auctionsTable,
   bidsTable,
+  dealerApplicationsTable,
   listingFeesTable,
   userTable,
 } from '../database/schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
-import { durationToMs } from './auction-utils';
+import { durationToMs, ownerIdentity } from './auction-utils';
 import { dealerBidsLink } from './notification-helpers';
 
 @Injectable()
@@ -421,14 +422,48 @@ export class AuctionsService {
         fulfilmentMeetup: auctionsTable.fulfilmentMeetup,
         status: auctionsTable.status,
         myBidAmount: myBidCte.amount,
+        ownerName: userTable.name,
+        ownerBusinessName: dealerApplicationsTable.businessName,
+        ownerLocation: userTable.addressFormatted,
       })
       .from(auctionsTable)
       .leftJoin(myBidCte, eq(myBidCte.auctionId, auctionsTable.id))
+      // Owner identity for the dealer identity block, dealer-to-dealer listings
+      // only. The audience check sits inside the ON clause so a seller's name is
+      // never selected at all — blind bidding is enforced in SQL, not after the
+      // fact. The application join keys off userTable.id rather than sellerId,
+      // so it cannot match once the first join has been gated out.
+      .leftJoin(
+        userTable,
+        and(
+          eq(userTable.id, auctionsTable.sellerId),
+          eq(auctionsTable.audience, 'dealers'),
+        ),
+      )
+      .leftJoin(
+        dealerApplicationsTable,
+        and(
+          eq(dealerApplicationsTable.userId, userTable.id),
+          eq(dealerApplicationsTable.status, 'approved'),
+        ),
+      )
       .where(eq(auctionsTable.id, id))
       .limit(1);
 
     if (!row) return null;
-    return { ...row, isOwnListing: row.sellerId === dealerId };
+    // The raw owner columns are stripped from the response — they only ever
+    // feed ownerIdentity, which decides what may be shown.
+    const { ownerName, ownerBusinessName, ownerLocation, ...auction } = row;
+    return {
+      ...auction,
+      isOwnListing: row.sellerId === dealerId,
+      ...ownerIdentity({
+        audience: row.audience,
+        ownerName,
+        ownerBusinessName,
+        ownerLocation,
+      }),
+    };
   }
 
   async findForDealer(dealerId: string) {

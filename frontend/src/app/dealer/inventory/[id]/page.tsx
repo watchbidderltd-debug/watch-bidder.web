@@ -7,9 +7,7 @@ import {
   ArrowLeft,
   Package,
   Pencil,
-  Store,
   Check,
-  MapPin,
   PackageX,
   Tag,
 } from 'lucide-react';
@@ -17,6 +15,8 @@ import api from '@/lib/api';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
 import useFavourite from '@/components/inventory/useFavourite';
 import MakeOfferModal from '@/components/inventory/MakeOfferModal';
+import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
+import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
 import {
@@ -39,6 +39,7 @@ export default function InventoryItemDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [offerOpen, setOfferOpen] = useState(false);
+  const [dealerOpen, setDealerOpen] = useState(false);
   // One hook drives both the gallery heart and the action-group Save button,
   // so they never disagree. Seeded from the fetch, which lands after mount.
   const favourite = useFavourite(
@@ -166,27 +167,12 @@ export default function InventoryItemDetailPage() {
   );
 
   const dealerIdentity = (
-    <Link
-      href={`/dealer/inventory/browse?dealer=${item.dealerId}`}
-      className="flex items-center gap-3 bg-white border border-neutral-8 rounded-xl px-4 py-3 hover:border-primary/40 transition-colors"
-    >
-      <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-        <Store className="w-4 h-4 text-primary" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-black truncate">
-          {item.dealerName}
-        </p>
-        {item.dealerLocation && (
-          <p className="text-xs text-neutral-4 flex items-center gap-1">
-            <MapPin size={11} /> {item.dealerLocation}
-          </p>
-        )}
-      </div>
-      <span className="text-xs font-semibold text-primary shrink-0">
-        View stock
-      </span>
-    </Link>
+    <DealerIdentityBlock
+      dealerName={item.dealerName}
+      dealerLocation={item.dealerLocation}
+      storefrontHref={`/dealer/inventory/browse?dealer=${item.dealerId}`}
+      onOpenProfile={() => setDealerOpen(true)}
+    />
   );
 
   const price = (
@@ -298,6 +284,16 @@ export default function InventoryItemDetailPage() {
           askingPrice={item.askingPrice}
         />
       )}
+
+      {/* Mounted unconditionally — it caches the profile between opens. */}
+      <DealerProfileSheet
+        open={dealerOpen}
+        onClose={() => setDealerOpen(false)}
+        dealerId={item.dealerId}
+        dealerName={item.dealerName}
+        dealerLocation={item.dealerLocation}
+        isOwn={item.isOwner === true}
+      />
     </>
   );
 }
