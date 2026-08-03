@@ -42,12 +42,18 @@ only matters if someone needs a brand-new database; the running one is fine.
 
 # Branching
 
-**All work goes on `development`, never on `master`.** `master` is what Railway
-deploys, so committing there ships straight to the running site.
+**Always work on `development`, and only on `development`.** Commit ticket work
+straight onto it — no `feat/*` branch, no merge step. A branch per ticket only
+strands finished work off to the side until someone notices and merges it.
 
-- Branch from `development` and merge back into `development`.
-- `master` only ever advances by a deliberate release merge from `development`.
-- If you find yourself on `master`, stop and switch before making any change.
+`master` is what Railway deploys, so committing there ships straight to the
+running site. It advances only by a deliberate release merge from `development`.
+
+- If you find yourself on any branch other than `development`, stop and switch
+  before making any change.
+- Other sessions commit to `development` at the same time, so `git add` your
+  files by name — never `git add -A`, `git commit -a` or `git stash`. See the
+  concurrent-sessions notes for why.
 
 # Layout
 
