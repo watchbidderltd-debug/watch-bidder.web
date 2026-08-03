@@ -355,8 +355,11 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       </div>
     ) : null;
 
+  // wrap-anywhere, not break-words: `overflow-wrap: break-word` wraps the
+  // rendered line but does NOT lower the element's min-content width, so a
+  // single unbroken token still widens the page. `anywhere` does both.
   const title = (
-    <h1 className="text-xl md:text-2xl font-semibold text-black min-w-0 break-words">
+    <h1 className="text-xl md:text-2xl font-semibold text-black min-w-0 wrap-anywhere">
       {watchName}
     </h1>
   );
@@ -461,7 +464,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
             <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
               {label}
             </span>
-            <span className="text-sm font-medium text-black min-w-0 text-right break-words">
+            <span className="text-sm font-medium text-black min-w-0 text-right wrap-anywhere">
               {value}
             </span>
           </div>
@@ -492,7 +495,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   const description = auction.description ? (
     <div className="bg-white border border-neutral-8 p-5">
       <h2 className="text-base font-semibold text-black mb-3">Seller Notes</h2>
-      <p className="text-sm text-neutral-3 leading-relaxed break-words">
+      <p className="text-sm text-neutral-3 leading-relaxed wrap-anywhere">
         {auction.description}
       </p>
     </div>

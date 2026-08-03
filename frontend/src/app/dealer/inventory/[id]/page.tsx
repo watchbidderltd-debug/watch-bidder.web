@@ -169,11 +169,14 @@ export default function InventoryItemDetailPage() {
 
   const title = (
     <div className="min-w-0">
-      <h1 className="text-2xl font-bold text-black break-words">
+      {/* wrap-anywhere, not break-words: `overflow-wrap: break-word` wraps the
+          rendered line but does NOT lower the element's min-content width, so a
+          single unbroken token still widens the page. `anywhere` does both. */}
+      <h1 className="text-2xl font-bold text-black wrap-anywhere">
         {item.brand} {item.model}
       </h1>
       {item.reference && (
-        <p className="text-sm text-neutral-4 mt-1 break-words">
+        <p className="text-sm text-neutral-4 mt-1 wrap-anywhere">
           Ref. {item.reference}
         </p>
       )}
@@ -238,7 +241,7 @@ export default function InventoryItemDetailPage() {
             <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium mb-0.5">
               {s.label}
             </p>
-            <p className="text-sm font-semibold text-black break-words">
+            <p className="text-sm font-semibold text-black wrap-anywhere">
               {s.value}
             </p>
           </div>
@@ -271,7 +274,7 @@ export default function InventoryItemDetailPage() {
       <p className="text-[11px] text-neutral-5 uppercase tracking-wide font-medium mb-1">
         Description
       </p>
-      <p className="text-sm text-neutral-3 whitespace-pre-line break-words">
+      <p className="text-sm text-neutral-3 whitespace-pre-line wrap-anywhere">
         {item.description}
       </p>
     </div>
