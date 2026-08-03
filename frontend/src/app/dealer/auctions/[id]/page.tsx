@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
+import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
@@ -52,6 +53,9 @@ interface AuctionDetail {
   // ('public') auction — the backend withholds it so bidding stays blind.
   dealerName?: string | null;
   dealerLocation?: string | null;
+  // Always false on a seller-owned auction: ownerIdentity gates it behind the
+  // same audience check as the name.
+  dealerVerified?: boolean;
 }
 
 interface BidRow {
@@ -496,6 +500,16 @@ export default function DealerAuctionDetailPage() {
     </Link>
   );
 
+  // Dealer-to-dealer listings only: the owner is a dealer, so their identity may
+  // be shown. Seller-owned ('public') auctions come back with no owner identity
+  // at all and get no block — bidding on those stays blind.
+  //
+  // Declared above `badges` because the verified badge is gated on it too: both
+  // it and the identity block are owner identity, and they must appear and
+  // disappear together.
+  const showDealerIdentity =
+    auction.audience === 'dealers' && !!auction.dealerName;
+
   const badges = (
     <div className="flex flex-wrap items-center gap-2">
       <span
@@ -520,6 +534,9 @@ export default function DealerAuctionDetailPage() {
           {time.hrs}h {time.min}m {time.sec}s
         </span>
       )}
+      {showDealerIdentity && auction.dealerVerified && (
+        <DealerVerifiedBadge onClick={() => setDealerOpen(true)} />
+      )}
     </div>
   );
 
@@ -528,12 +545,6 @@ export default function DealerAuctionDetailPage() {
       {auction.brand} {auction.model}
     </h1>
   );
-
-  // Dealer-to-dealer listings only: the owner is a dealer, so their identity may
-  // be shown. Seller-owned ('public') auctions come back with no owner identity
-  // at all and get no block — bidding on those stays blind.
-  const showDealerIdentity =
-    auction.audience === 'dealers' && !!auction.dealerName;
 
   const dealerIdentity = showDealerIdentity ? (
     <DealerIdentityBlock

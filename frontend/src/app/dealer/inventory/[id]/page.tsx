@@ -16,6 +16,7 @@ import FavouriteButton from '@/components/inventory/FavouriteButton';
 import useFavourite from '@/components/inventory/useFavourite';
 import MakeOfferModal from '@/components/inventory/MakeOfferModal';
 import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
+import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
@@ -150,6 +151,9 @@ export default function InventoryItemDetailPage() {
       >
         {meta.label}
       </span>
+      {item.dealerVerified && (
+        <DealerVerifiedBadge onClick={() => setDealerOpen(true)} />
+      )}
     </div>
   );
 

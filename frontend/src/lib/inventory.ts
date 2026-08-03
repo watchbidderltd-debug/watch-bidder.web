@@ -33,6 +33,9 @@ export interface InventoryItem {
 export interface InventoryItemWithDealer extends InventoryItem {
   dealerName: string;
   dealerLocation: string | null;
+  // True when the owning dealer has an approved application. Drives the
+  // "Verified dealer" badge; false simply omits it, there is no negative state.
+  dealerVerified: boolean;
   isOwner?: boolean;
   favourited?: boolean;
   // True when the item is sold via a completed deal — status is frozen and the
@@ -46,6 +49,7 @@ export interface InventoryItemWithDealer extends InventoryItem {
 export interface FavouriteItem extends InventoryItem {
   dealerName: string;
   dealerLocation: string | null;
+  dealerVerified: boolean;
   favourited: true;
   available: boolean;
   favouritedAt: string;
@@ -55,6 +59,9 @@ export interface DealerStorefront {
   dealerId: string;
   dealerName: string;
   dealerLocation: string | null;
+  // Storefront-wide, not per item — every item here belongs to this one dealer,
+  // so the badge sits in the header beside the name rather than on each card.
+  dealerVerified: boolean;
   items: (InventoryItem & { favourited: boolean })[];
 }
 

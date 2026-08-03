@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  BadgeCheck,
   CalendarDays,
   Handshake,
   MapPin,
@@ -21,6 +20,7 @@ import { SOCIAL_PLATFORMS, type SocialPlatformKey } from '@/lib/social';
 import Avatar from '@/components/ui/Avatar';
 import DealerEstablishedBadge from './DealerEstablishedBadge';
 import DealerReliabilityBadge from './DealerReliabilityBadge';
+import DealerVerifiedBadge from './DealerVerifiedBadge';
 import DealerStars from './DealerStars';
 import DealerVouchedBy from './DealerVouchedBy';
 import DealerVouchTrackRecord from './DealerVouchTrackRecord';
@@ -76,8 +76,8 @@ export default function DealerProfileSheet({
 
   // ── Effect A: focus in on open, back to the trigger on close ──────────────
   // The trigger is read from the document rather than passed in as a ref, so
-  // focus returns to whichever control opened the sheet — the identity block
-  // today, and the verified badge once that ticket lands.
+  // focus returns to whichever control opened the sheet — either the identity
+  // block or the verified badge above the title.
   useEffect(() => {
     if (!open) return;
     const trigger = document.activeElement as HTMLElement | null;
@@ -257,14 +257,10 @@ export default function DealerProfileSheet({
           ) : profile ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                {/* Provisional. Ticket 86caxuzyr owns the verified badge and
-                    will replace this with its shared component. It is safe to
-                    render unconditionally: GET /dealers/:id/profile only
-                    resolves for an approved, unsuspended dealer, so a loaded
-                    profile IS proof of verification. */}
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  <BadgeCheck size={13} /> Verified dealer
-                </span>
+                {/* Unconditional by design: GET /dealers/:id/profile inner-joins
+                    on an approved application, so a profile that loaded at all
+                    IS proof of verification. There is no flag to check here. */}
+                <DealerVerifiedBadge size="sm" />
                 <DealerReliabilityBadge
                   reliability={profile.reliability}
                   size="sm"

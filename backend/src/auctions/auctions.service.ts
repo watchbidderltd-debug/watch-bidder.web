@@ -424,6 +424,7 @@ export class AuctionsService {
         myBidAmount: myBidCte.amount,
         ownerName: userTable.name,
         ownerBusinessName: dealerApplicationsTable.businessName,
+        ownerApprovedStatus: dealerApplicationsTable.status,
         ownerLocation: userTable.addressFormatted,
       })
       .from(auctionsTable)
@@ -453,7 +454,13 @@ export class AuctionsService {
     if (!row) return null;
     // The raw owner columns are stripped from the response — they only ever
     // feed ownerIdentity, which decides what may be shown.
-    const { ownerName, ownerBusinessName, ownerLocation, ...auction } = row;
+    const {
+      ownerName,
+      ownerBusinessName,
+      ownerApprovedStatus,
+      ownerLocation,
+      ...auction
+    } = row;
     return {
       ...auction,
       isOwnListing: row.sellerId === dealerId,
@@ -461,6 +468,7 @@ export class AuctionsService {
         audience: row.audience,
         ownerName,
         ownerBusinessName,
+        ownerApprovedStatus,
         ownerLocation,
       }),
     };

@@ -33,14 +33,25 @@ export function ownerIdentity(row: {
   audience: string;
   ownerName: string | null;
   ownerBusinessName: string | null;
+  ownerApprovedStatus: string | null;
   ownerLocation: string | null;
-}): { dealerName: string | null; dealerLocation: string | null } {
+}): {
+  dealerName: string | null;
+  dealerLocation: string | null;
+  dealerVerified: boolean;
+} {
   if (row.audience !== 'dealers') {
-    return { dealerName: null, dealerLocation: null };
+    return { dealerName: null, dealerLocation: null, dealerVerified: false };
   }
   return {
     dealerName: row.ownerBusinessName || row.ownerName,
     dealerLocation: row.ownerLocation ?? null,
+    // The join that supplies this already filters status = 'approved', so a
+    // non-null value means an approved application was found. Read from the
+    // status rather than from ownerBusinessName: the fallback case below proves
+    // an approved dealer can have no business name, and inferring from it would
+    // strip the badge from a dealer who is genuinely verified.
+    dealerVerified: row.ownerApprovedStatus !== null,
   };
 }
 
