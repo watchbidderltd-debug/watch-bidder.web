@@ -40,6 +40,32 @@ renames `registration_step` to `registrationStep`, which collides with what
 current Better Auth creates. Verified 2026-07-30 against a clean Postgres. This
 only matters if someone needs a brand-new database; the running one is fine.
 
+# Test Accounts
+
+**When you need to log in to test something, reuse one of these accounts. Do not
+create a new user unless the test genuinely needs a fresh one.**
+
+| Role | Email | Password |
+| --- | --- | --- |
+| admin | a@a.com | 12345678 |
+| dealer | 1@4.com | 12345678a |
+| dealer | peter@prioritysoft.io | 12345678a |
+| seller | 1@1.com | 12345678a |
+
+The admin password is 8 characters with no letter suffix. The other three end
+with `a`.
+
+Sign in at `/signin` — plain email and password, no 2FA and no email
+verification step. After login you land on `/admin/dashboard`,
+`/dealer/dashboard` or `/seller/dashboard` depending on role.
+
+These are dummy development accounts. Feel free to change their data, place
+bids, accept offers or otherwise mutate state while testing — but remember the
+database is shared (see Environment above), so prefix new fixtures with `ZZTEST`
+and don't wreck rows someone else may be demoing.
+
+Need a brand-new admin instead? Use `/dev-create-admin` (see Commands below).
+
 # Branching
 
 **Always work on `development`, and only on `development`.** Commit ticket work
