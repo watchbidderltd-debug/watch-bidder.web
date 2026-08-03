@@ -14,4 +14,12 @@ export class DealerProfileController {
   getProfile(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     return this.usersService.getPublicDealerProfile(req.user.id, id);
   }
+
+  // The trust signals alone, for the identity block on a listing page. Same
+  // access gate as the full card — a listing just should not pay for the whole
+  // card (every review, deal volume, tenure, vouch state) to show three numbers.
+  @Get(':id/reputation')
+  getReputation(@Param('id') id: string, @Req() req: { user: { id: string } }) {
+    return this.usersService.getDealerReputation(req.user.id, id);
+  }
 }
