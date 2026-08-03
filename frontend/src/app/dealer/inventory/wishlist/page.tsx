@@ -5,7 +5,9 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Heart, Package, Store, MapPin, Search } from 'lucide-react';
 import api from '@/lib/api';
+import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
+import useFavourite from '@/components/inventory/useFavourite';
 import {
   fmtGbp,
   STATUS_META,
@@ -20,19 +22,16 @@ function WishlistCard({
   onRemove: () => void;
 }) {
   const meta = STATUS_META[item.status];
+  const favourite = useFavourite(item.id, true, (fav) => {
+    if (!fav) onRemove();
+  });
   return (
     <Link
       href={`/dealer/inventory/${item.id}`}
       className="group bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
     >
       <div className="relative w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
-        <FavouriteButton
-          itemId={item.id}
-          initialFavourited
-          onChange={(fav) => {
-            if (!fav) onRemove();
-          }}
-        />
+        <FavouriteButton {...favourite} />
         {item.photos[0] ? (
           <Image
             src={item.photos[0]}
@@ -75,15 +74,24 @@ function WishlistCard({
             ? fmtGbp(item.askingPrice)
             : 'On application'}
         </p>
-        <p className="text-xs text-neutral-4 flex items-center gap-1 truncate mt-auto">
-          <Store size={11} className="shrink-0" /> {item.dealerName}
-          {item.dealerLocation && (
-            <>
-              <span className="text-neutral-6">·</span>
-              <MapPin size={10} className="shrink-0" /> {item.dealerLocation}
-            </>
+        {/* Name and location already fill the line, so the badge sits under it
+            rather than competing for the same row. */}
+        <div className="mt-auto flex flex-col gap-1">
+          <p className="text-xs text-neutral-4 flex items-center gap-1 truncate">
+            <Store size={11} className="shrink-0" /> {item.dealerName}
+            {item.dealerLocation && (
+              <>
+                <span className="text-neutral-6">·</span>
+                <MapPin size={10} className="shrink-0" /> {item.dealerLocation}
+              </>
+            )}
+          </p>
+          {item.dealerVerified && (
+            <div>
+              <DealerVerifiedBadge size="sm" />
+            </div>
           )}
-        </p>
+        </div>
       </div>
     </Link>
   );

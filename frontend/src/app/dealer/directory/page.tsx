@@ -128,7 +128,10 @@ export default function DealerDirectoryPage() {
       {!fetchError && (
         <>
           {/* map — shows the UK-wide view while loading, pins in on data */}
-          <div className="h-[60vh] min-h-105 w-full overflow-hidden rounded-xl border border-neutral-8">
+          {/* relative z-0 confines Leaflet's panes (tiles 400, markers 600,
+              controls 1000) to their own stacking context — without it they
+              paint over the nav search results panel. */}
+          <div className="relative z-0 h-[60vh] min-h-105 w-full overflow-hidden rounded-xl border border-neutral-8">
             <DealerDirectoryMap dealers={mapDealers} className="h-full w-full" />
           </div>
 

@@ -21,9 +21,17 @@ import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
 
 // Owning-dealer identity attached to public-facing item views.
+//
+// approvedStatus comes from a join already filtered to status = 'approved', so
+// it is either 'approved' or null — null meaning the join found no approved
+// application. withDealer turns that into the dealerVerified flag. It is
+// selected rather than inferred from businessName: an approved dealer may have
+// no business name (see auction-utils.spec.ts), and inferring would mark them
+// unverified.
 const dealerSelect = {
   dealerName: userTable.name,
   businessName: dealerApplicationsTable.businessName,
+  approvedStatus: dealerApplicationsTable.status,
   location: userTable.addressFormatted,
 };
 
@@ -60,14 +68,16 @@ export class InventoryService {
     T extends {
       dealerName: string;
       businessName: string | null;
+      approvedStatus: string | null;
       location: string | null;
     },
   >(row: T) {
-    const { dealerName, businessName, location, ...rest } = row;
+    const { dealerName, businessName, approvedStatus, location, ...rest } = row;
     return {
       ...rest,
       dealerName: businessName || dealerName,
       dealerLocation: location ?? null,
+      dealerVerified: approvedStatus !== null,
     };
   }
 
@@ -183,6 +193,7 @@ export class InventoryService {
       .select({
         dealerName: userTable.name,
         businessName: dealerApplicationsTable.businessName,
+        approvedStatus: dealerApplicationsTable.status,
         location: userTable.addressFormatted,
       })
       .from(userTable)
@@ -228,6 +239,7 @@ export class InventoryService {
       dealerId,
       dealerName: dealer.businessName || dealer.dealerName,
       dealerLocation: dealer.location ?? null,
+      dealerVerified: dealer.approvedStatus !== null,
       items,
     };
   }

@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
-import { AuthGuard } from '../auth/auth.guard';
+import { DealerGuard } from '../auth/dealer.guard';
 import { RecentViewsService } from './recent-views.service';
 
 @Controller('dealer/recent-views')
-@UseGuards(AuthGuard)
+@UseGuards(DealerGuard)
 export class RecentViewsController {
   constructor(private readonly recentViews: RecentViewsService) {}
 

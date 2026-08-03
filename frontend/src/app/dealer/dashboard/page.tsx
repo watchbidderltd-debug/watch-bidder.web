@@ -22,7 +22,6 @@ import { useSession } from "@/lib/auth-client";
 import api from "@/lib/api";
 import type { FavouriteItem } from "@/lib/inventory";
 import type { ReviewPrompt } from "@/lib/offers";
-import DealerSearchBar from "@/components/dealer/DealerSearchBar";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -412,11 +411,6 @@ export default function DealerDashboard() {
           <PlusCircle className="w-4 h-4" />
           List for dealers
         </Link>
-      </div>
-
-      {/* Global search — watches (auctions + inventory) and dealers */}
-      <div className="mb-8">
-        <DealerSearchBar />
       </div>
 
       {/* Reviews pending — nudge to review concluded deals; dismissible per deal */}

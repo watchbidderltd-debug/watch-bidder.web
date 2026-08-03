@@ -1,57 +1,33 @@
 'use client';
 
-import { useState } from 'react';
 import { Heart } from 'lucide-react';
-import api from '@/lib/api';
+import type { Favourite } from './useFavourite';
 
-interface FavouriteButtonProps {
-  itemId: string;
-  initialFavourited: boolean;
-  // 'overlay' floats over a card image; 'inline' is a labelled button (detail).
+interface FavouriteButtonProps extends Favourite {
+  // 'overlay' floats over an image; 'inline' is a labelled button (detail).
   variant?: 'overlay' | 'inline';
-  onChange?: (favourited: boolean) => void;
 }
 
-// Heart toggle that saves/removes an inventory item from the viewer's wishlist.
-// Optimistic — flips immediately and reverts if the request fails.
+// Presentational heart toggle. State and persistence live in useFavourite, so
+// two of these can be driven by one hook and stay in sync.
 export default function FavouriteButton({
-  itemId,
-  initialFavourited,
+  favourited,
+  busy,
+  toggle,
   variant = 'overlay',
-  onChange,
 }: FavouriteButtonProps) {
-  const [favourited, setFavourited] = useState(initialFavourited);
-  const [busy, setBusy] = useState(false);
-
-  const toggle = async (e: React.MouseEvent) => {
+  const onClick = (e: React.MouseEvent) => {
     // Cards wrap this button in a Link — don't navigate when toggling.
     e.preventDefault();
     e.stopPropagation();
-    if (busy) return;
-
-    const next = !favourited;
-    setFavourited(next);
-    setBusy(true);
-    onChange?.(next);
-    try {
-      if (next) {
-        await api.post(`/dealer/inventory/${itemId}/favourite`);
-      } else {
-        await api.delete(`/dealer/inventory/${itemId}/favourite`);
-      }
-    } catch {
-      setFavourited(!next);
-      onChange?.(!next);
-    } finally {
-      setBusy(false);
-    }
+    toggle();
   };
 
   if (variant === 'inline') {
     return (
       <button
         type="button"
-        onClick={toggle}
+        onClick={onClick}
         disabled={busy}
         aria-pressed={favourited}
         className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border text-sm font-semibold transition-colors disabled:opacity-60 ${
@@ -66,10 +42,12 @@ export default function FavouriteButton({
     );
   }
 
+  // The white disc keeps the heart legible over both light and dark
+  // photography; opacity marks the pending state without resizing anything.
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={onClick}
       disabled={busy}
       aria-pressed={favourited}
       aria-label={favourited ? 'Remove from saved' : 'Save to wishlist'}

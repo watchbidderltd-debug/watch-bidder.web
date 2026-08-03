@@ -11,7 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { AuthGuard } from '../auth/auth.guard';
+import { DealerGuard } from '../auth/dealer.guard';
 import { OffersService } from './offers.service';
 import { ContestReviewDto } from './dto/contest-review.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
@@ -20,7 +20,7 @@ import { RaiseDealDisputeDto } from './dto/raise-deal-dispute.dto';
 import { ReplyReviewDto } from './dto/reply-review.dto';
 
 @Controller('dealer')
-@UseGuards(AuthGuard)
+@UseGuards(DealerGuard)
 export class OffersController {
   constructor(private readonly offers: OffersService) {}
 

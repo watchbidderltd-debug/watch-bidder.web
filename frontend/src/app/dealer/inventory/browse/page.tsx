@@ -14,7 +14,9 @@ import {
   Heart,
 } from 'lucide-react';
 import api from '@/lib/api';
+import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
+import useFavourite from '@/components/inventory/useFavourite';
 import {
   fmtGbp,
   type InventoryItem,
@@ -25,20 +27,21 @@ import {
 type Card = InventoryItem & {
   dealerName?: string;
   dealerLocation?: string | null;
+  // Absent on the storefront grid, where every item shares one owner and the
+  // badge sits in the header instead.
+  dealerVerified?: boolean;
   favourited?: boolean;
 };
 
 function ItemCard({ item }: { item: Card }) {
+  const favourite = useFavourite(item.id, item.favourited ?? false);
   return (
     <Link
       href={`/dealer/inventory/${item.id}`}
       className="group bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
     >
       <div className="relative w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
-        <FavouriteButton
-          itemId={item.id}
-          initialFavourited={item.favourited ?? false}
-        />
+        <FavouriteButton {...favourite} />
         {item.photos[0] ? (
           <Image
             src={item.photos[0]}
@@ -68,8 +71,10 @@ function ItemCard({ item }: { item: Card }) {
             : 'On application'}
         </p>
         {item.dealerName && (
-          <p className="text-xs text-neutral-4 flex items-center gap-1 truncate">
-            <Store size={11} className="shrink-0" /> {item.dealerName}
+          <p className="text-xs text-neutral-4 flex items-center gap-1 min-w-0">
+            <Store size={11} className="shrink-0" />
+            <span className="truncate">{item.dealerName}</span>
+            {item.dealerVerified && <DealerVerifiedBadge size="sm" />}
           </p>
         )}
       </div>
@@ -153,9 +158,12 @@ function BrowseInner() {
               <Store className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-black">
-                {storefront.dealerName}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold text-black">
+                  {storefront.dealerName}
+                </h1>
+                {storefront.dealerVerified && <DealerVerifiedBadge size="sm" />}
+              </div>
               {storefront.dealerLocation && (
                 <p className="text-sm text-neutral-4 flex items-center gap-1">
                   <MapPin size={13} /> {storefront.dealerLocation}

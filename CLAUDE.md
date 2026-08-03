@@ -4,13 +4,58 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
+# Environment
+
+**The app is already deployed and running on Railway.** Backend and frontend are
+both hosted there, wired to GitHub. Do not propose or build a deployment setup —
+no Dockerfiles, no `railway.json`, no service creation. If deployment work is
+genuinely needed, ask first.
+
+The Railway account that owns the deployment is **not** the one usually linked in
+tooling, so the Railway MCP tools cannot see the project, its services, or its
+logs. Ask for logs to be pasted rather than trying to fetch them.
+
+Local development and the deployed app both point at the **same shared remote
+Postgres on Railway** (confirmed 2026-07-30). One database serves every
+developer's machine and the deployed site.
+
+Practical consequences:
+- Test data is disposable but it is not private. Anything you create, mutate or
+  delete shows up on the deployed site and on every teammate's machine. Prefix
+  throwaway fixtures recognisably (e.g. `ZZTEST`) and clean up after yourself.
+- Destructive UI actions are fair game while testing — accepting a bid, closing
+  an auction, filing a dispute, raising a suspension — but do them on your own
+  fixtures, not on rows someone else may be demoing.
+- Stripe and EasyPost use **test** keys, so payments and shipment trackers never
+  bill. Mailgun and S3 are **live** accounts, so mail really sends and uploads
+  really land in the bucket — use throwaway addresses.
+- Migrations hit the database the deployed app runs against, so coordinate
+  before running one. There are no real customers yet, but a bad migration takes
+  the deployed site down along with everyone's local setup.
+
+**Migrations do not replay from empty.** The chain in `backend/drizzle/migrations`
+describes how the existing database evolved, not how to build one. `0000` expects
+the Better Auth `user`/`session` tables to exist already, and a later migration
+renames `registration_step` to `registrationStep`, which collides with what
+current Better Auth creates. Verified 2026-07-30 against a clean Postgres. This
+only matters if someone needs a brand-new database; the running one is fine.
+
+# Branching
+
+**All work goes on `development`, never on `master`.** `master` is what Railway
+deploys, so committing there ships straight to the running site.
+
+- Branch from `development` and merge back into `development`.
+- `master` only ever advances by a deliberate release merge from `development`.
+- If you find yourself on `master`, stop and switch before making any change.
+
 # Layout
 
 Two independent packages, no root `package.json` — install and run each separately:
 - `backend/` — NestJS 11 API (TypeScript, Drizzle ORM, default port **4000**)
 - `frontend/` — Next.js 16 + React 19 + Tailwind 4 (App Router, `src/app`, default port **3000**)
 
-A POC reference project lives outside this repo at `/home/lowzyyy/Posao/luvore.poc/` (see Design Reference below).
+A POC reference project lives outside this repo, as a sibling folder at `../luvore.poc/` (see Design Reference below).
 
 # Commands
 
@@ -62,10 +107,29 @@ Note: the `npm run migrate` script runs the *compiled* migrator (`node dist/src/
 # Design Reference
 
 When building UI components, consult both sources and combine them:
-1. **POC project** at `/home/lowzyyy/Posao/luvore.poc/src/pages/` — reference implementation with visual design decisions already made. Read the relevant page (e.g. `seller/Dashboard.jsx`) before building the equivalent in this project.
+1. **POC project** at `../luvore.poc/src/pages/` (sibling folder to this repo) — reference implementation with visual design decisions already made. Read the relevant page (e.g. `seller/Dashboard.jsx`) before building the equivalent in this project.
 2. **Design skill** (`designPrinciples`) — Refactoring UI principles + color palettes + font recommendations. Use the `designPrinciples` skill for layout, hierarchy, spacing, and color decisions.
 
 Always read the POC page first to understand the intended design, then apply Refactoring UI principles to refine it.
+
+## eBay as a UI reference
+
+Most of the current batch of tickets are UI requests modelled on eBay. When a
+ticket is vague about how something should look or behave, look at how eBay does
+it and follow that, rather than inventing a pattern.
+
+Two pages worth referencing:
+- **All products / search results** — listing grid and list views, filters and
+  facets in the sidebar, sort controls, pagination.
+- **Individual product listing** — image gallery, title/price block, bid and
+  buy-now controls, seller info, item specifics, description tabs. Example:
+  https://www.ebay.co.uk/itm/236933248549
+
+Treat eBay as a behavioural reference only — copy the interaction patterns and
+information hierarchy, not the branding or visual styling. Luvore's own look
+still comes from the POC pages plus the `designPrinciples` skill. If eBay's
+pattern conflicts with the POC, say so and pick one instead of blending them
+(Rule 7).
 
 # Code Style
 

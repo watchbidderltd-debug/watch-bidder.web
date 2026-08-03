@@ -13,7 +13,8 @@ import { sessionTable, userTable } from '../database/schema';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(@Inject(DRIZZLE_TOKEN) private db: DrizzleDB) {}
+  // protected so DealerGuard can extend this rather than copy the token block.
+  constructor(@Inject(DRIZZLE_TOKEN) protected db: DrizzleDB) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<{

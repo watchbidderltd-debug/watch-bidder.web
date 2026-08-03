@@ -76,13 +76,22 @@ function Thumb({ photo, alt }: { photo?: string; alt: string }) {
 
 // ── Component ───────────────────────────────────────────────────────────────────
 
-export default function DealerSearchBar() {
+// `inputRef` lets a parent focus the field — DealerNav uses it when the
+// collapsed search icon expands.
+export default function DealerSearchBar({
+  inputRef,
+}: {
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+} = {}) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResults>(EMPTY);
   // The query the current `results` belong to. Loading is derived from this so
   // the spinner covers both the debounce gap and the request, with no flash of
   // stale results — no synchronous setState in the effect body.
   const [resultsQuery, setResultsQuery] = useState('');
+  // Distinguishes a failed request from a genuine zero-result search — without
+  // it a 500 renders as "No matches", which reads as a real answer.
+  const [error, setError] = useState(false);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -102,12 +111,14 @@ export default function DealerSearchBar() {
           if (!cancelled) {
             setResults(res.data);
             setResultsQuery(trimmed);
+            setError(false);
           }
         })
         .catch(() => {
           if (!cancelled) {
             setResults(EMPTY);
             setResultsQuery(trimmed);
+            setError(true);
           }
         });
     }, 300);
@@ -142,19 +153,26 @@ export default function DealerSearchBar() {
       <div className="relative">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-5 pointer-events-none" />
         <input
+          ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => setOpen(true)}
           placeholder="Search watches, references or dealers…"
-          className="w-full h-11 pl-10 pr-10 rounded-lg border border-neutral-8 bg-white text-sm text-black placeholder:text-neutral-5 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-colors"
+          // text-base below md: iOS Safari auto-zooms on focus under 16px and
+          // never zooms back out, which would shunt the nav off-screen.
+          className="w-full h-11 pl-10 pr-10 rounded-lg border border-neutral-8 bg-white text-base md:text-sm text-black placeholder:text-neutral-5 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-colors"
         />
         {query && (
           <button
             type="button"
+            // resultsQuery must reset too, or retyping the same term shows
+            // "No matches" instead of the spinner while the refetch runs.
             onClick={() => {
               setQuery('');
               setResults(EMPTY);
+              setResultsQuery('');
+              setError(false);
             }}
             aria-label="Clear search"
             className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-5 hover:text-black transition-colors"
@@ -165,11 +183,20 @@ export default function DealerSearchBar() {
       </div>
 
       {showPanel && (
-        <div className="absolute z-30 mt-2 w-full bg-white border border-neutral-8 rounded-xl shadow-lg overflow-hidden max-h-[70vh] overflow-y-auto">
+        <div className="absolute z-50 mt-2 w-full bg-white border border-neutral-8 rounded-xl shadow-lg overflow-hidden max-h-[70vh] overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-neutral-4">
               <span className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               Searching…
+            </div>
+          ) : error ? (
+            <div className="px-4 py-8 text-center">
+              <p className="text-sm font-medium text-error">
+                Search is unavailable right now.
+              </p>
+              <p className="text-xs text-neutral-5 mt-1">
+                Check your connection and try again.
+              </p>
             </div>
           ) : !hasResults ? (
             <div className="px-4 py-8 text-center">

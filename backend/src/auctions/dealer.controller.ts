@@ -13,7 +13,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { AuthGuard } from '../auth/auth.guard';
+import { DealerGuard } from '../auth/dealer.guard';
 import { AuctionsService } from './auctions.service';
 import { BidsService } from './bids.service';
 import { TransactionsService } from './transactions.service';
@@ -21,7 +21,11 @@ import { RevisedPriceService } from './revised-price.service';
 import { CreateAuctionDto } from './dto/create-auction.dto';
 import { S3Service } from '../s3/s3.service';
 
+// Every route here is a dealer surface, so the guard sits on the class rather
+// than being repeated per handler — new routes are then guarded by default.
+// Sellers reach their own side of transactions via @Controller('auctions').
 @Controller('dealer')
+@UseGuards(DealerGuard)
 export class DealerController {
   constructor(
     private readonly auctionsService: AuctionsService,
@@ -34,7 +38,6 @@ export class DealerController {
   // ─── Dealer listings (audience: 'dealers') ────────────────────────────────
 
   @Get('listings/fee')
-  @UseGuards(AuthGuard)
   async getListingFee() {
     const basePence = await this.auctionsService.getListingFeePence();
     const activePromo = await this.auctionsService.getActivePromo();
@@ -60,7 +63,6 @@ export class DealerController {
   }
 
   @Get('listings/:id/bids')
-  @UseGuards(AuthGuard)
   async getDealerAuctionBids(
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
@@ -72,19 +74,16 @@ export class DealerController {
   }
 
   @Get('listings')
-  @UseGuards(AuthGuard)
   findListings(@Req() req: { user: { id: string } }) {
     return this.auctionsService.findDealerListingsForDealer(req.user.id);
   }
 
   @Get('my-listings')
-  @UseGuards(AuthGuard)
   findMyListings(@Req() req: { user: { id: string } }) {
     return this.auctionsService.findMyDealerListings(req.user.id);
   }
 
   @Post('listings')
-  @UseGuards(AuthGuard)
   @UseInterceptors(
     FilesInterceptor('photos', 20, {
       limits: { fileSize: 10 * 1024 * 1024 },
@@ -111,19 +110,16 @@ export class DealerController {
   // ─── Bids / transactions ───────────────────────────────────────────────────
 
   @Get('bids')
-  @UseGuards(AuthGuard)
   findBids(@Req() req: { user: { id: string } }) {
     return this.bids.findBidsForDealer(req.user.id);
   }
 
   @Get('transactions')
-  @UseGuards(AuthGuard)
   findTransactions(@Req() req: { user: { id: string } }) {
     return this.transactions.findTransactionsForDealer(req.user.id);
   }
 
   @Get('transactions/:id/events')
-  @UseGuards(AuthGuard)
   async getTransactionEvents(
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
@@ -137,7 +133,6 @@ export class DealerController {
   }
 
   @Get('transactions/:id')
-  @UseGuards(AuthGuard)
   async getTransaction(
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
@@ -148,7 +143,6 @@ export class DealerController {
   }
 
   @Post('transactions/:id/disputes')
-  @UseGuards(AuthGuard)
   @UseInterceptors(
     FilesInterceptor('evidence', 5, {
       limits: { fileSize: 10 * 1024 * 1024 },
@@ -189,7 +183,6 @@ export class DealerController {
   }
 
   @Post('transactions/:id/revised-price')
-  @UseGuards(AuthGuard)
   @UseInterceptors(
     FilesInterceptor('photos', 5, {
       limits: { fileSize: 10 * 1024 * 1024 },
@@ -226,7 +219,6 @@ export class DealerController {
   }
 
   @Delete('transactions/:id/revised-price')
-  @UseGuards(AuthGuard)
   async withdrawRevisedPrice(
     @Param('id') id: string,
     @Req() req: { user: { id: string } },
@@ -240,13 +232,11 @@ export class DealerController {
   }
 
   @Get('auctions')
-  @UseGuards(AuthGuard)
   findAuctions(@Req() req: { user: { id: string } }) {
     return this.auctionsService.findForDealer(req.user.id);
   }
 
   @Get('auctions/:id')
-  @UseGuards(AuthGuard)
   async findOne(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     const auction = await this.auctionsService.findOneForDealer(
       id,
@@ -257,7 +247,6 @@ export class DealerController {
   }
 
   @Post('auctions/:id/bid')
-  @UseGuards(AuthGuard)
   async placeBid(
     @Param('id') id: string,
     @Body() body: { amount: number },
@@ -273,7 +262,6 @@ export class DealerController {
   }
 
   @Delete('auctions/:id/bid')
-  @UseGuards(AuthGuard)
   async removeBid(
     @Param('id') id: string,
     @Req() req: { user: { id: string } },

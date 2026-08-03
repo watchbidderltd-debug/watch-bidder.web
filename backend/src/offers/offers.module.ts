@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { AuthGuard } from '../auth/auth.guard';
+import { DealerGuard } from '../auth/dealer.guard';
 import { MessagesModule } from '../messages/messages.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
@@ -18,6 +18,6 @@ import { ReviewPromptSweepService } from './review-prompt-sweep.service';
     VouchesModule,
   ],
   controllers: [OffersController],
-  providers: [OffersService, ReviewPromptSweepService, AuthGuard],
+  providers: [OffersService, ReviewPromptSweepService, DealerGuard],
 })
 export class OffersModule {}

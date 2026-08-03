@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -15,10 +14,16 @@ import {
   Tag,
   Gavel,
   Check,
+  Clock,
   AlertCircle,
   AlertTriangle,
 } from 'lucide-react';
 import api from '@/lib/api';
+import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
+import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
+import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
+import ListingGallery from '@/components/listing/ListingGallery';
+import ListingPageLayout from '@/components/listing/ListingPageLayout';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -43,6 +48,14 @@ interface AuctionDetail {
   isOwnListing?: boolean;
   audience?: string;
   expectedPrice?: number | null;
+  sellerId: string;
+  // Owner identity, dealer-to-dealer listings only. Null on a seller-owned
+  // ('public') auction — the backend withholds it so bidding stays blind.
+  dealerName?: string | null;
+  dealerLocation?: string | null;
+  // Always false on a seller-owned auction: ownerIdentity gates it behind the
+  // same audience check as the name.
+  dealerVerified?: boolean;
 }
 
 interface BidRow {
@@ -335,12 +348,12 @@ export default function DealerAuctionDetailPage() {
   const [openBids, setOpenBids] = useState<DealerBidView[]>([]);
   const [minIncrement, setMinIncrement] = useState(100);
 
-  const [activePhoto, setActivePhoto] = useState(0);
   const [bidModalOpen, setBidModalOpen] = useState(false);
   const [bidSuccess, setBidSuccess] = useState(false);
   const [bidError, setBidError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [dealerOpen, setDealerOpen] = useState(false);
 
   const isOpenBidAuction =
     auction?.audience === 'dealers' && !auction?.isOwnListing;
@@ -476,6 +489,521 @@ export default function DealerAuctionDetailPage() {
   const canBid = !isEnded && !isFrozen;
   const isOwnListing = auction.isOwnListing === true;
 
+  // ── Layout slots ──────────────────────────────────────────────────────────
+
+  const back = (
+    <Link
+      href="/dealer/auctions"
+      className="inline-flex items-center gap-1.5 text-sm font-medium text-neutral-4 hover:text-black transition-colors"
+    >
+      <ArrowLeft size={16} /> Back to Auctions
+    </Link>
+  );
+
+  // Dealer-to-dealer listings only: the owner is a dealer, so their identity may
+  // be shown. Seller-owned ('public') auctions come back with no owner identity
+  // at all and get no block — bidding on those stays blind.
+  //
+  // Declared above `badges` because the verified badge is gated on it too: both
+  // it and the identity block are owner identity, and they must appear and
+  // disappear together.
+  const showDealerIdentity =
+    auction.audience === 'dealers' && !!auction.dealerName;
+
+  const badges = (
+    <div className="flex flex-wrap items-center gap-2">
+      <span
+        className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-full ${
+          isFrozen
+            ? 'bg-warning/10 text-warning'
+            : isEnded
+            ? 'bg-neutral-8 text-neutral-4'
+            : 'bg-success/10 text-success'
+        }`}
+      >
+        <span
+          className={`w-1.5 h-1.5 rounded-full ${isFrozen ? 'bg-warning' : isEnded ? 'bg-neutral-5' : 'bg-success'}`}
+        />
+        {isFrozen ? 'Paused' : isEnded ? 'Ended' : 'Live'}
+      </span>
+      {/* Auctions run 30 min – 3 hrs, so the clock has to be visible without
+          scrolling past the gallery on mobile. */}
+      {canBid && (
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-countdown bg-countdown/10 px-2.5 py-1 rounded-full tabular-nums">
+          <Clock className="w-3 h-3" />
+          {time.hrs}h {time.min}m {time.sec}s
+        </span>
+      )}
+      {showDealerIdentity && auction.dealerVerified && (
+        <DealerVerifiedBadge onClick={() => setDealerOpen(true)} />
+      )}
+    </div>
+  );
+
+  const title = (
+    <h1 className="text-2xl font-bold text-black min-w-0 break-words">
+      {auction.brand} {auction.model}
+    </h1>
+  );
+
+  const dealerIdentity = showDealerIdentity ? (
+    <DealerIdentityBlock
+      dealerName={auction.dealerName!}
+      dealerLocation={auction.dealerLocation}
+      storefrontHref={`/dealer/inventory/browse?dealer=${auction.sellerId}`}
+      onOpenProfile={() => setDealerOpen(true)}
+    />
+  ) : null;
+
+  const notices =
+    auction.status === 'frozen' ? (
+      <div className="flex items-start gap-4 bg-warning/5 border border-warning/30 rounded-xl p-4 md:p-5">
+        <div className="w-10 h-10 rounded-full bg-warning/10 flex items-center justify-center shrink-0">
+          <AlertTriangle className="w-5 h-5 text-warning" />
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-warning">Auction paused</p>
+          <p className="text-xs text-neutral-4 mt-0.5">
+            This auction is temporarily paused while the seller is under review. No bids can be placed or accepted until the review is resolved.
+          </p>
+        </div>
+      </div>
+    ) : null;
+
+  const gallery = (
+    <ListingGallery
+      photos={auction.photos}
+      alt={`${auction.brand} ${auction.model}`}
+      emptyIcon={Package}
+    />
+  );
+
+  const price = (
+    <div className="bg-white border border-neutral-8 rounded-xl p-5 space-y-0">
+      {/* Countdown */}
+      <div className="mb-4">
+        <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium block mb-2">
+          Time Left
+        </span>
+        {isEnded ? (
+          <div className="rounded-lg bg-neutral-8 py-3 text-center text-sm font-semibold text-neutral-4">
+            Auction Ended
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { val: time.hrs, label: 'Hrs' },
+              { val: time.min, label: 'Min' },
+              { val: time.sec, label: 'Sec' },
+            ].map((t) => (
+              <div
+                key={t.label}
+                className="bg-neutral-9 border border-neutral-8 rounded-lg py-2 text-center"
+              >
+                <span className="block text-lg font-bold text-black tabular-nums">
+                  {t.val}
+                </span>
+                <span className="text-[10px] text-neutral-4 uppercase">
+                  {t.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Seller's guide price — non-binding, hidden when unset */}
+      {auction.expectedPrice != null && auction.expectedPrice > 0 && (
+        <div className="py-3 border-t border-neutral-8">
+          <div className="flex items-center justify-between gap-3 mb-0.5">
+            <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+              Seller&apos;s Guide Price
+            </span>
+            <span className="text-lg font-bold text-black min-w-0 text-right break-words">
+              {fmt(auction.expectedPrice)}
+            </span>
+          </div>
+          <p className="text-xs text-neutral-5">
+            Guide only — you can bid above or below.
+          </p>
+        </div>
+      )}
+
+      {/* Current leader (open bidding) */}
+      {isOpenBidAuction && openBids.length > 0 && (() => {
+        const leader = openBids.find((b) => b.isHighest);
+        const isLeading = leader?.isOwn === true;
+        return (
+          <div className="py-3 border-t border-neutral-8">
+            <div className="flex items-center justify-between gap-3 mb-1">
+              <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+                Current Leader
+              </span>
+              <span className="text-lg font-bold text-black min-w-0 text-right break-words">
+                {leader ? fmt(leader.amount) : '—'}
+              </span>
+            </div>
+            {isLeading && (
+              <p className="text-xs font-semibold text-success flex items-center gap-1">
+                <Check className="w-3 h-3" /> You&apos;re leading
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Your bid */}
+      {auction.myBidAmount != null && (
+        <div className="py-3 border-t border-neutral-8">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+              Your Bid
+            </span>
+            <span className="text-lg font-bold text-primary min-w-0 text-right break-words">
+              {fmt(auction.myBidAmount)}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const primaryActions = isOwnListing ? (
+    <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3">
+      <Tag className="w-4 h-4 text-primary shrink-0" />
+      <p className="text-sm text-primary font-medium">
+        You listed this auction — bidding is disabled.
+      </p>
+    </div>
+  ) : canBid ? (
+    /* Desktop CTA — the sticky bar covers small viewports. */
+    <div className="hidden lg:block space-y-2">
+      {bidError && <p className="text-xs text-error mb-3">{bidError}</p>}
+      <button
+        onClick={() => { setConfirmRemove(false); setBidModalOpen(true); }}
+        className="w-full py-3 text-base font-bold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors"
+      >
+        {auction.myBidAmount != null ? 'Update Bid' : 'Place Bid'}
+      </button>
+      {auction.myBidAmount != null && (
+        confirmRemove ? (
+          <div className="flex gap-2">
+            <button
+              onClick={handleRemoveBid}
+              disabled={removing}
+              className="flex-1 py-2 text-sm font-semibold text-white bg-error hover:bg-error/90 rounded-lg transition-colors disabled:opacity-50"
+            >
+              {removing ? 'Removing…' : 'Yes, Remove'}
+            </button>
+            <button
+              onClick={() => setConfirmRemove(false)}
+              className="flex-1 py-2 text-sm font-medium text-neutral-3 bg-neutral-8 hover:bg-neutral-7 rounded-lg transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirmRemove(true)}
+            className="w-full py-2 text-sm font-medium text-error hover:text-error/80 hover:bg-error/5 rounded-lg transition-colors"
+          >
+            Remove Bid
+          </button>
+        )
+      )}
+    </div>
+  ) : null;
+
+  const itemSpecifics = (
+    <div className="bg-white border border-neutral-8 rounded-xl p-5">
+      <h2 className="text-base font-semibold text-black mb-3">
+        Watch Details
+      </h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
+        {[
+          { label: 'Brand', value: auction.brand },
+          { label: 'Model', value: auction.model },
+          { label: 'Reference', value: auction.reference || '—' },
+          { label: 'Serial', value: auction.serial || '—' },
+          { label: 'Year', value: auction.year || '—' },
+          { label: 'Condition', value: auction.condition },
+        ].map(({ label, value }) => (
+          <div
+            key={label}
+            className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8"
+          >
+            <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+              {label}
+            </span>
+            <span className="text-sm font-medium text-black capitalize min-w-0 text-right break-words">
+              {value}
+            </span>
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8">
+          <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+            Included
+          </span>
+          <div className="flex flex-wrap gap-1.5 justify-end">
+            {auction.hasBox && (
+              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                Box
+              </span>
+            )}
+            {auction.hasPapers && (
+              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                Papers
+              </span>
+            )}
+            {!auction.hasBox && !auction.hasPapers && (
+              <span className="text-sm font-medium text-black">Watch only</span>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8">
+          <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+            Fulfilment
+          </span>
+          <div className="flex flex-wrap gap-1.5 justify-end">
+            {auction.fulfilmentShip && (
+              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                Shipping
+              </span>
+            )}
+            {auction.fulfilmentMeetup && (
+              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                Meetup
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const description = auction.description ? (
+    <div className="bg-white border border-neutral-8 rounded-xl p-5">
+      <h2 className="text-base font-semibold text-black mb-3">
+        Seller Notes
+      </h2>
+      <p className="text-sm text-neutral-3 leading-relaxed break-words">
+        {auction.description}
+      </p>
+    </div>
+  ) : null;
+
+  // Open bids — dealer-to-dealer, visible to all bidding dealers
+  const liveBids = isOpenBidAuction ? (
+    <div className="bg-white border border-neutral-8 rounded-xl p-5">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <Gavel className="w-4 h-4 text-neutral-4 shrink-0" />
+          <h2 className="text-base font-semibold text-black">
+            Live Bids
+            {openBids.length > 0 && (
+              <span className="ml-2 text-sm font-normal text-neutral-4">
+                ({openBids.length})
+              </span>
+            )}
+          </h2>
+        </div>
+        <span className="text-xs text-neutral-5 shrink-0">Updates every 5s</span>
+      </div>
+
+      {openBids.length === 0 ? (
+        <p className="text-sm text-neutral-4">No bids yet — be the first.</p>
+      ) : (
+        <div className="flex flex-col divide-y divide-neutral-8">
+          {openBids.map((bid) => (
+            <div
+              key={`${bid.label}-${bid.amount}`}
+              className={`flex items-center justify-between py-3 gap-3 ${
+                bid.isOwn ? 'bg-primary/5 -mx-5 px-5 rounded-lg' : ''
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {bid.isHighest ? (
+                  <span className="w-6 h-6 rounded-full bg-success/10 flex items-center justify-center shrink-0">
+                    <Check className="w-3.5 h-3.5 text-success" />
+                  </span>
+                ) : (
+                  <span className="w-6 h-6 rounded-full bg-neutral-8 flex items-center justify-center text-xs font-bold text-neutral-4 shrink-0">
+                    —
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-black truncate">
+                    {bid.isOwn ? 'Your bid' : bid.label}
+                  </p>
+                  <p className="text-xs text-neutral-5">
+                    {new Date(bid.createdAt).toLocaleTimeString('en-GB', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`text-base font-bold ${bid.isOwn ? 'text-primary' : 'text-black'}`}>
+                  {fmt(bid.amount)}
+                </span>
+                {bid.isHighest && (
+                  <span className="text-[11px] font-semibold text-success bg-success/10 px-2 py-0.5 rounded-full">
+                    Leader
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {openBids.length > 0 && (
+        <p className="text-xs text-neutral-5 mt-3">
+          Min increment: {fmt(minIncrement)}
+        </p>
+      )}
+    </div>
+  ) : null;
+
+  // Bids — visible to posting dealer only
+  const ownBids = isOwnListing ? (
+    <div className="bg-white border border-neutral-8 rounded-xl p-5">
+      <div className="flex items-center gap-2 mb-4">
+        <Gavel className="w-4 h-4 text-neutral-4" />
+        <h2 className="text-base font-semibold text-black">
+          Bids
+          {bids.length > 0 && (
+            <span className="ml-2 text-sm font-normal text-neutral-4">
+              ({bids.length})
+            </span>
+          )}
+        </h2>
+      </div>
+
+      {bids.length === 0 ? (
+        <p className="text-sm text-neutral-4">No bids yet.</p>
+      ) : (
+        <div className="flex flex-col divide-y divide-neutral-8">
+          {bids.map((bid, i) => (
+            <div key={bid.id} className="flex items-center justify-between py-3 gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-6 h-6 rounded-full bg-neutral-8 flex items-center justify-center text-xs font-bold text-neutral-4 shrink-0">
+                  {i + 1}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-black">{fmt(bid.amount)}</p>
+                  {bid.distanceMiles != null && (
+                    <p className="text-xs text-neutral-5">{bid.distanceMiles} mi away</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {bid.transactionId ? (
+                  <Link
+                    href={`/dealer/transactions/${bid.transactionId}`}
+                    className="text-xs font-semibold text-success border border-success/30 px-3 py-1.5 rounded-lg hover:bg-success/5 transition-colors whitespace-nowrap"
+                  >
+                    View Transaction →
+                  </Link>
+                ) : bid.status === 'declined' ? (
+                  <span className="text-xs font-semibold text-neutral-4 bg-neutral-8 px-2 py-0.5 rounded-full">
+                    Declined
+                  </span>
+                ) : bid.status === 'frozen' ? (
+                  <span className="text-xs font-semibold text-warning bg-warning/10 px-2 py-1 rounded-full">
+                    Paused — under review
+                  </span>
+                ) : canBid ? (
+                  <button
+                    onClick={() => { setAcceptError(null); setAcceptingBid(bid); }}
+                    className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-1.5 hover:bg-success/5 transition-colors whitespace-nowrap"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Accept
+                  </button>
+                ) : (
+                  <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                    Active
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  // Gate the wrapper too — an always-rendered empty div would still take a
+  // space-y-6 gap in the layout.
+  const socialProof =
+    liveBids || ownBids ? (
+      <div className="space-y-6">
+        {liveBids}
+        {ownBids}
+      </div>
+    ) : null;
+
+  const stickyActions =
+    canBid && !isOwnListing ? (
+      confirmRemove ? (
+        <div className="flex gap-2">
+          <button
+            onClick={handleRemoveBid}
+            disabled={removing}
+            className="flex-1 py-2.5 text-sm font-semibold text-white bg-error hover:bg-error/90 rounded-lg transition-colors disabled:opacity-50"
+          >
+            {removing ? 'Removing…' : 'Yes, Remove Bid'}
+          </button>
+          <button
+            onClick={() => setConfirmRemove(false)}
+            className="flex-1 py-2.5 text-sm font-medium text-neutral-3 bg-neutral-8 hover:bg-neutral-7 rounded-lg transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            {auction.myBidAmount != null ? (
+              <div>
+                <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium block">
+                  Your Bid
+                </span>
+                <span className="text-base font-bold text-primary">
+                  {fmt(auction.myBidAmount)}
+                </span>
+              </div>
+            ) : (
+              <div className="text-xs text-neutral-4 tabular-nums">
+                {time.hrs}h {time.min}m {time.sec}s
+              </div>
+            )}
+            {bidError && (
+              <p className="text-xs text-error mt-0.5">{bidError}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {auction.myBidAmount != null && (
+              <button
+                onClick={() => setConfirmRemove(true)}
+                className="py-2.5 px-3 text-sm font-medium text-error hover:bg-error/5 rounded-lg transition-colors"
+              >
+                Remove
+              </button>
+            )}
+            <button
+              onClick={() => setBidModalOpen(true)}
+              className="py-2.5 px-6 text-sm font-bold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors"
+            >
+              {auction.myBidAmount != null ? 'Update Bid' : 'Place Bid'}
+            </button>
+          </div>
+        </div>
+      )
+    ) : null;
+
   return (
     <>
       {/* Accept bid confirmation modal */}
@@ -528,530 +1056,34 @@ export default function DealerAuctionDetailPage() {
         </div>
       )}
 
-      <div className={`space-y-6 ${!isEnded ? 'pb-20 lg:pb-0' : ''}`}>
-
-        {/* ── Back + title ── */}
-        <div>
-          <Link
-            href="/dealer/auctions"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-neutral-4 hover:text-black transition-colors mb-3"
-          >
-            <ArrowLeft size={16} /> Back to Auctions
-          </Link>
-          <div className="flex items-center justify-between gap-4">
-            <h1 className="text-2xl font-bold text-black">
-              {auction.brand} {auction.model}
-            </h1>
-            <span
-              className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-full ${
-                isFrozen
-                  ? 'bg-warning/10 text-warning'
-                  : isEnded
-                  ? 'bg-neutral-8 text-neutral-4'
-                  : 'bg-success/10 text-success'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${isFrozen ? 'bg-warning' : isEnded ? 'bg-neutral-5' : 'bg-success'}`}
-              />
-              {isFrozen ? 'Paused' : isEnded ? 'Ended' : 'Live'}
-            </span>
-          </div>
-        </div>
-
-        {/* Frozen banner */}
-        {auction.status === 'frozen' && (
-          <div className="flex items-start gap-4 bg-warning/5 border border-warning/30 rounded-xl p-4 md:p-5">
-            <div className="w-10 h-10 rounded-full bg-warning/10 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5 text-warning" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-warning">Auction paused</p>
-              <p className="text-xs text-neutral-4 mt-0.5">
-                This auction is temporarily paused while the seller is under review. No bids can be placed or accepted until the review is resolved.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* ── Main grid ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-
-          {/* LEFT — photos + details */}
-          <div className="space-y-5">
-
-            {/* Photo gallery */}
-            <div className="bg-white border border-neutral-8 rounded-xl overflow-hidden">
-              <div className="aspect-[16/9] bg-neutral-8 flex items-center justify-center">
-                {auction.photos[activePhoto] ? (
-                  <Image
-                    src={auction.photos[activePhoto]}
-                    alt={`${auction.brand} ${auction.model}`}
-                    width={800}
-                    height={450}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <Package className="w-16 h-16 text-neutral-5" />
-                )}
-              </div>
-              {auction.photos.length > 1 && (
-                <div className="grid grid-cols-4 gap-2 p-3 border-t border-neutral-8">
-                  {auction.photos.map((url, i) => (
-                    <button
-                      key={i}
-                      onClick={() => setActivePhoto(i)}
-                      className={`aspect-[3/2] rounded-lg overflow-hidden border-2 transition-all ${
-                        i === activePhoto
-                          ? 'border-primary'
-                          : 'border-transparent hover:border-neutral-6'
-                      }`}
-                    >
-                      <Image
-                        src={url}
-                        alt={`Photo ${i + 1}`}
-                        width={160}
-                        height={107}
-                        className="w-full h-full object-contain"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Watch details */}
-            <div className="bg-white border border-neutral-8 rounded-xl p-5">
-              <h2 className="text-base font-semibold text-black mb-3">
-                Watch Details
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
-                {[
-                  { label: 'Brand', value: auction.brand },
-                  { label: 'Model', value: auction.model },
-                  { label: 'Reference', value: auction.reference || '—' },
-                  { label: 'Serial', value: auction.serial || '—' },
-                  { label: 'Year', value: auction.year || '—' },
-                  { label: 'Condition', value: auction.condition },
-                ].map(({ label, value }) => (
-                  <div
-                    key={label}
-                    className="flex items-center justify-between py-2.5 border-b border-neutral-8"
-                  >
-                    <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium">
-                      {label}
-                    </span>
-                    <span className="text-sm font-medium text-black capitalize">
-                      {value}
-                    </span>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between py-2.5 border-b border-neutral-8">
-                  <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium">
-                    Included
-                  </span>
-                  <div className="flex gap-1.5">
-                    {auction.hasBox && (
-                      <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                        Box
-                      </span>
-                    )}
-                    {auction.hasPapers && (
-                      <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                        Papers
-                      </span>
-                    )}
-                    {!auction.hasBox && !auction.hasPapers && (
-                      <span className="text-sm font-medium text-black">Watch only</span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center justify-between py-2.5 border-b border-neutral-8">
-                  <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium">
-                    Fulfilment
-                  </span>
-                  <div className="flex gap-1.5">
-                    {auction.fulfilmentShip && (
-                      <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                        Shipping
-                      </span>
-                    )}
-                    {auction.fulfilmentMeetup && (
-                      <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                        Meetup
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Open bids — dealer-to-dealer, visible to all bidding dealers */}
-            {isOpenBidAuction && (
-              <div className="bg-white border border-neutral-8 rounded-xl p-5">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Gavel className="w-4 h-4 text-neutral-4" />
-                    <h2 className="text-base font-semibold text-black">
-                      Live Bids
-                      {openBids.length > 0 && (
-                        <span className="ml-2 text-sm font-normal text-neutral-4">
-                          ({openBids.length})
-                        </span>
-                      )}
-                    </h2>
-                  </div>
-                  <span className="text-xs text-neutral-5">Updates every 5s</span>
-                </div>
-
-                {openBids.length === 0 ? (
-                  <p className="text-sm text-neutral-4">No bids yet — be the first.</p>
-                ) : (
-                  <div className="flex flex-col divide-y divide-neutral-8">
-                    {openBids.map((bid) => (
-                      <div
-                        key={`${bid.label}-${bid.amount}`}
-                        className={`flex items-center justify-between py-3 gap-3 ${
-                          bid.isOwn ? 'bg-primary/5 -mx-5 px-5 rounded-lg' : ''
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {bid.isHighest ? (
-                            <span className="w-6 h-6 rounded-full bg-success/10 flex items-center justify-center shrink-0">
-                              <Check className="w-3.5 h-3.5 text-success" />
-                            </span>
-                          ) : (
-                            <span className="w-6 h-6 rounded-full bg-neutral-8 flex items-center justify-center text-xs font-bold text-neutral-4 shrink-0">
-                              —
-                            </span>
-                          )}
-                          <div>
-                            <p className="text-sm font-semibold text-black">
-                              {bid.isOwn ? 'Your bid' : bid.label}
-                            </p>
-                            <p className="text-xs text-neutral-5">
-                              {new Date(bid.createdAt).toLocaleTimeString('en-GB', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className={`text-base font-bold ${bid.isOwn ? 'text-primary' : 'text-black'}`}>
-                            {fmt(bid.amount)}
-                          </span>
-                          {bid.isHighest && (
-                            <span className="text-[11px] font-semibold text-success bg-success/10 px-2 py-0.5 rounded-full">
-                              Leader
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {openBids.length > 0 && (
-                  <p className="text-xs text-neutral-5 mt-3">
-                    Min increment: {fmt(minIncrement)}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Bids — visible to posting dealer only */}
-            {isOwnListing && (
-              <div className="bg-white border border-neutral-8 rounded-xl p-5">
-                <div className="flex items-center gap-2 mb-4">
-                  <Gavel className="w-4 h-4 text-neutral-4" />
-                  <h2 className="text-base font-semibold text-black">
-                    Bids
-                    {bids.length > 0 && (
-                      <span className="ml-2 text-sm font-normal text-neutral-4">
-                        ({bids.length})
-                      </span>
-                    )}
-                  </h2>
-                </div>
-
-                {bids.length === 0 ? (
-                  <p className="text-sm text-neutral-4">No bids yet.</p>
-                ) : (
-                  <div className="flex flex-col divide-y divide-neutral-8">
-                    {bids.map((bid, i) => (
-                      <div key={bid.id} className="flex items-center justify-between py-3 gap-4">
-                        <div className="flex items-center gap-3">
-                          <span className="w-6 h-6 rounded-full bg-neutral-8 flex items-center justify-center text-xs font-bold text-neutral-4 shrink-0">
-                            {i + 1}
-                          </span>
-                          <div>
-                            <p className="text-sm font-bold text-black">{fmt(bid.amount)}</p>
-                            {bid.distanceMiles != null && (
-                              <p className="text-xs text-neutral-5">{bid.distanceMiles} mi away</p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {bid.transactionId ? (
-                            <Link
-                              href={`/dealer/transactions/${bid.transactionId}`}
-                              className="text-xs font-semibold text-success border border-success/30 px-3 py-1.5 rounded-lg hover:bg-success/5 transition-colors"
-                            >
-                              View Transaction →
-                            </Link>
-                          ) : bid.status === 'declined' ? (
-                            <span className="text-xs font-semibold text-neutral-4 bg-neutral-8 px-2 py-0.5 rounded-full">
-                              Declined
-                            </span>
-                          ) : bid.status === 'frozen' ? (
-                            <span className="text-xs font-semibold text-warning bg-warning/10 px-2 py-1 rounded-full">
-                              Paused — under review
-                            </span>
-                          ) : canBid ? (
-                            <button
-                              onClick={() => { setAcceptError(null); setAcceptingBid(bid); }}
-                              className="flex items-center gap-1.5 text-sm font-semibold text-success border border-success rounded-lg px-3 py-1.5 hover:bg-success/5 transition-colors"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              Accept
-                            </button>
-                          ) : (
-                            <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                              Active
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Seller notes */}
-            {auction.description && (
-              <div className="bg-white border border-neutral-8 rounded-xl p-5">
-                <h2 className="text-base font-semibold text-black mb-3">
-                  Seller Notes
-                </h2>
-                <p className="text-sm text-neutral-3 leading-relaxed">
-                  {auction.description}
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* RIGHT — auction info sidebar */}
-          <div className="lg:self-start lg:sticky lg:top-6">
-            <div className="bg-white border border-neutral-8 rounded-xl p-5 space-y-0">
-
-              {/* Countdown */}
-              <div className="mb-4">
-                <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium block mb-2">
-                  Time Left
-                </span>
-                {isEnded ? (
-                  <div className="rounded-lg bg-neutral-8 py-3 text-center text-sm font-semibold text-neutral-4">
-                    Auction Ended
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { val: time.hrs, label: 'Hrs' },
-                      { val: time.min, label: 'Min' },
-                      { val: time.sec, label: 'Sec' },
-                    ].map((t) => (
-                      <div
-                        key={t.label}
-                        className="bg-neutral-9 border border-neutral-8 rounded-lg py-2 text-center"
-                      >
-                        <span className="block text-lg font-bold text-black tabular-nums">
-                          {t.val}
-                        </span>
-                        <span className="text-[10px] text-neutral-4 uppercase">
-                          {t.label}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Seller's guide price — non-binding, hidden when unset */}
-              {auction.expectedPrice != null && auction.expectedPrice > 0 && (
-                <div className="py-3 border-t border-neutral-8">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium">
-                      Seller&apos;s Guide Price
-                    </span>
-                    <span className="text-lg font-bold text-black">
-                      {fmt(auction.expectedPrice)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-neutral-5">
-                    Guide only — you can bid above or below.
-                  </p>
-                </div>
-              )}
-
-              {/* Current leader (open bidding) */}
-              {isOpenBidAuction && openBids.length > 0 && (() => {
-                const leader = openBids.find((b) => b.isHighest);
-                const isLeading = leader?.isOwn === true;
-                return (
-                  <div className="py-3 border-t border-neutral-8">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium">
-                        Current Leader
-                      </span>
-                      <span className="text-lg font-bold text-black">
-                        {leader ? fmt(leader.amount) : '—'}
-                      </span>
-                    </div>
-                    {isLeading && (
-                      <p className="text-xs font-semibold text-success flex items-center gap-1">
-                        <Check className="w-3 h-3" /> You&apos;re leading
-                      </p>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Your bid */}
-              {auction.myBidAmount != null && (
-                <div className="py-3 border-t border-neutral-8">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium">
-                      Your Bid
-                    </span>
-                    <span className="text-lg font-bold text-primary">
-                      {fmt(auction.myBidAmount)}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Owner notice */}
-              {isOwnListing && (
-                <div className="pt-4 border-t border-neutral-8">
-                  <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3">
-                    <Tag className="w-4 h-4 text-primary shrink-0" />
-                    <p className="text-sm text-primary font-medium">
-                      You listed this auction — bidding is disabled.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* CTA — hidden on mobile (sticky bar handles it) */}
-              {canBid && !isOwnListing && (
-                <div className="hidden lg:block pt-4 space-y-2">
-                  {bidError && (
-                    <p className="text-xs text-error mb-3">{bidError}</p>
-                  )}
-                  <button
-                    onClick={() => { setConfirmRemove(false); setBidModalOpen(true); }}
-                    className="w-full py-3 text-base font-bold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors"
-                  >
-                    {auction.myBidAmount != null ? 'Update Bid' : 'Place Bid'}
-                  </button>
-                  {auction.myBidAmount != null && (
-                    confirmRemove ? (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={handleRemoveBid}
-                          disabled={removing}
-                          className="flex-1 py-2 text-sm font-semibold text-white bg-error hover:bg-error/90 rounded-lg transition-colors disabled:opacity-50"
-                        >
-                          {removing ? 'Removing…' : 'Yes, Remove'}
-                        </button>
-                        <button
-                          onClick={() => setConfirmRemove(false)}
-                          className="flex-1 py-2 text-sm font-medium text-neutral-3 bg-neutral-8 hover:bg-neutral-7 rounded-lg transition-colors"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmRemove(true)}
-                        className="w-full py-2 text-sm font-medium text-error hover:text-error/80 hover:bg-error/5 rounded-lg transition-colors"
-                      >
-                        Remove Bid
-                      </button>
-                    )
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-        </div>
-      </div>
-
-      {/* ── Sticky mobile CTA ── */}
-      {canBid && !isOwnListing && (
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-neutral-8 px-4 py-3">
-          {confirmRemove ? (
-            <div className="flex gap-2">
-              <button
-                onClick={handleRemoveBid}
-                disabled={removing}
-                className="flex-1 py-2.5 text-sm font-semibold text-white bg-error hover:bg-error/90 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {removing ? 'Removing…' : 'Yes, Remove Bid'}
-              </button>
-              <button
-                onClick={() => setConfirmRemove(false)}
-                className="flex-1 py-2.5 text-sm font-medium text-neutral-3 bg-neutral-8 hover:bg-neutral-7 rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                {auction.myBidAmount != null ? (
-                  <div>
-                    <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium block">
-                      Your Bid
-                    </span>
-                    <span className="text-base font-bold text-primary">
-                      {fmt(auction.myBidAmount)}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="text-xs text-neutral-4 tabular-nums">
-                    {time.hrs}h {time.min}m {time.sec}s
-                  </div>
-                )}
-                {bidError && (
-                  <p className="text-xs text-error mt-0.5">{bidError}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {auction.myBidAmount != null && (
-                  <button
-                    onClick={() => setConfirmRemove(true)}
-                    className="py-2.5 px-3 text-sm font-medium text-error hover:bg-error/5 rounded-lg transition-colors"
-                  >
-                    Remove
-                  </button>
-                )}
-                <button
-                  onClick={() => setBidModalOpen(true)}
-                  className="py-2.5 px-6 text-sm font-bold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors"
-                >
-                  {auction.myBidAmount != null ? 'Update Bid' : 'Place Bid'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      <ListingPageLayout
+        back={back}
+        notices={notices}
+        gallery={gallery}
+        badges={badges}
+        title={title}
+        dealerIdentity={dealerIdentity}
+        price={price}
+        primaryActions={primaryActions}
+        itemSpecifics={itemSpecifics}
+        description={description}
+        socialProof={socialProof}
+        stickyActions={stickyActions}
+      />
 
       {/* ── Modals ── */}
+      {/* Mounted unconditionally while the block is shown — it caches the
+          profile between opens. */}
+      {showDealerIdentity && (
+        <DealerProfileSheet
+          open={dealerOpen}
+          onClose={() => setDealerOpen(false)}
+          dealerId={auction.sellerId}
+          dealerName={auction.dealerName!}
+          dealerLocation={auction.dealerLocation}
+          isOwn={isOwnListing}
+        />
+      )}
       <BidModal
         open={bidModalOpen}
         onClose={() => setBidModalOpen(false)}
