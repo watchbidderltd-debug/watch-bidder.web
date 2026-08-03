@@ -1,23 +1,22 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   CalendarDays,
   Handshake,
   MapPin,
-  MessageSquare,
   Package,
   Store,
   User,
   X,
 } from 'lucide-react';
-import api from '@/lib/api';
-import { apiErrorMessage } from '@/lib/offers';
 import { monthYear } from '@/lib/directory';
 import { SOCIAL_PLATFORMS, type SocialPlatformKey } from '@/lib/social';
+import type { ListingRef } from '@/lib/listing-ref';
 import Avatar from '@/components/ui/Avatar';
+import MessageDealerButton from '@/components/messages/MessageDealerButton';
+import useOpenConversation from '@/components/messages/useOpenConversation';
 import DealerEstablishedBadge from './DealerEstablishedBadge';
 import DealerReliabilityBadge from './DealerReliabilityBadge';
 import DealerVerifiedBadge from './DealerVerifiedBadge';
@@ -54,6 +53,7 @@ export default function DealerProfileSheet({
   dealerId,
   dealerName,
   dealerLocation,
+  listingRef,
   isOwn = false,
 }: {
   open: boolean;
@@ -63,16 +63,17 @@ export default function DealerProfileSheet({
       and the loading state says whose profile is loading. */
   dealerName: string;
   dealerLocation?: string | null;
+  /** The listing this sheet was opened from, carried into the conversation. */
+  listingRef?: ListingRef;
   /** Viewer owns this listing — hides Message (you cannot message yourself). */
   isOwn?: boolean;
 }) {
-  const router = useRouter();
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const { profile, loading, error } = useDealerProfile(dealerId, open);
-
-  const [msgBusy, setMsgBusy] = useState(false);
-  const [msgError, setMsgError] = useState('');
+  // Above the early return with the rest of the hooks — unlike the plain
+  // handler it replaced, this one cannot be declared after it.
+  const conversation = useOpenConversation(dealerId, listingRef, onClose);
 
   // ── Effect A: focus in on open, back to the trigger on close ──────────────
   // The trigger is read from the document rather than passed in as a ref, so
@@ -164,27 +165,6 @@ export default function DealerProfileSheet({
   }, [open]);
 
   if (!open) return null;
-
-  const openConversation = async () => {
-    if (msgBusy) return;
-    setMsgBusy(true);
-    setMsgError('');
-    try {
-      const { data } = await api.post<{ id: string }>(
-        '/messages/conversations/ensure',
-        { otherUserId: dealerId },
-      );
-      // Close before navigating so the scroll lock is released and focus is
-      // restored while this page still exists — not during the unmount race.
-      onClose();
-      router.push(`/dealer/messages?conv=${data.id}`);
-    } catch (e) {
-      setMsgError(
-        apiErrorMessage(e, 'Could not open the conversation. Please try again.'),
-      );
-      setMsgBusy(false);
-    }
-  };
 
   const name = profile?.dealerName ?? dealerName;
   const location = profile?.location ?? dealerLocation;
@@ -354,9 +334,9 @@ export default function DealerProfileSheet({
             not something to offer — the sheet stays a banner plus close. */}
         {profile && (
           <div className="px-5 py-4 border-t border-neutral-7 shrink-0 space-y-2">
-            {msgError && (
+            {conversation.error && (
               <div className="bg-error/10 border border-error/20 rounded-lg p-3">
-                <p className="text-sm text-error">{msgError}</p>
+                <p className="text-sm text-error">{conversation.error}</p>
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
@@ -372,17 +352,7 @@ export default function DealerProfileSheet({
               >
                 <Package size={15} /> Their stock
               </Link>
-              {!isOwn && (
-                <button
-                  type="button"
-                  onClick={openConversation}
-                  disabled={msgBusy}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-neutral-7 text-neutral-3 text-sm font-semibold hover:bg-neutral-8 transition-colors disabled:opacity-50"
-                >
-                  <MessageSquare size={15} />{' '}
-                  {msgBusy ? 'Opening…' : 'Message'}
-                </button>
-              )}
+              {!isOwn && <MessageDealerButton {...conversation} />}
             </div>
           </div>
         )}

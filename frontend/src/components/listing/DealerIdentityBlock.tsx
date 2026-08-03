@@ -7,51 +7,65 @@ import DealerEstablishedBadge from '@/components/dealer/DealerEstablishedBadge';
 import DealerReliabilityBadge from '@/components/dealer/DealerReliabilityBadge';
 import DealerStars from '@/components/dealer/DealerStars';
 import useDealerReputation from '@/components/dealer/useDealerReputation';
+import MessageDealerButton from '@/components/messages/MessageDealerButton';
+import useOpenConversation from '@/components/messages/useOpenConversation';
+import type { ListingRef } from '@/lib/listing-ref';
 
 /**
- * Module 4 of the listing stack: who owns this listing, and whether they can be
- * trusted. Shared by the dealer inventory and dealer auction pages so the two
- * surfaces cannot drift.
+ * Module 4 of the listing stack: who owns this listing, whether they can be
+ * trusted, and how to reach them. Shared by the dealer inventory and dealer
+ * auction pages so the two surfaces cannot drift.
  *
  * Name, location and the avatar fallback come from props and render with the
  * page. The trust row — rating, reliability, Established — arrives a beat later
  * from useDealerReputation, so the listing itself stays as fast as it was
  * before this block carried reputation at all.
  *
- * The name area and the storefront link are SIBLINGS, never nested: two
- * interactive elements inside one another is invalid markup and breaks keyboard
- * and screen-reader navigation. Everything except "View stock" lives inside the
- * button, so tapping the avatar, name, location, stars or badges all open the
- * quick-view; "View stock" is the one part that still navigates.
+ * The card is one big button (opens the quick-view) plus an action row beneath
+ * it. The two are SIBLINGS, never nested: two interactive elements inside one
+ * another is invalid markup and breaks keyboard and screen-reader navigation.
+ * Tapping the avatar, name, location, stars or badges all open the quick-view;
+ * the row below is where anything that navigates or mutates lives.
  *
- * "View stock" is positioned out of the flex flow on purpose. In the flow it
- * eats ~70px of a card that is only 380px wide in the desktop sidebar and
- * ~343px on a phone, which pushes the trust row onto three wrapped lines. Out
- * of flow the row keeps the full card width and stays one line.
+ * The row is a row, not two controls tucked into the card's corners. In the
+ * flow beside the name they eat ~70px of a card that is only 380px wide in the
+ * desktop sidebar and ~343px on a phone, which pushes the trust row onto three
+ * wrapped lines. Below it they cost height instead of width, so the trust row
+ * keeps the full card and stays on one line.
+ *
+ * On the viewer's own listing the Message action is absent — you cannot message
+ * yourself — and the row carries "View stock" alone.
  */
 export default function DealerIdentityBlock({
   dealerId,
   dealerName,
   dealerLocation,
   storefrontHref,
+  listingRef,
+  isOwn = false,
   onOpenProfile,
 }: {
   dealerId: string;
   dealerName: string;
   dealerLocation?: string | null;
   storefrontHref: string;
+  /** The item being viewed, carried into the conversation the dealer opens. */
+  listingRef: ListingRef;
+  /** Viewer owns this listing — hides Message. */
+  isOwn?: boolean;
   onOpenProfile: () => void;
 }) {
   const reputation = useDealerReputation(dealerId);
+  const conversation = useOpenConversation(dealerId, listingRef);
 
   return (
-    <div className="relative bg-white border border-neutral-8 rounded-xl">
+    <div className="bg-white border border-neutral-8 rounded-xl">
       <button
         type="button"
         onClick={onOpenProfile}
         aria-haspopup="dialog"
         title={`View ${dealerName}'s details`}
-        className="w-full px-4 py-3 text-left rounded-xl hover:bg-neutral-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
+        className="w-full px-4 py-3 text-left rounded-t-xl hover:bg-neutral-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
       >
         <div className="flex items-start gap-3">
           <Avatar
@@ -61,12 +75,11 @@ export default function DealerIdentityBlock({
             fallback={<Store className="w-4 h-4 text-primary" />}
           />
           <div className="min-w-0 flex-1">
-            {/* pr-20 keeps a long trading name clear of the absolute link. */}
-            <p className="text-sm font-semibold text-black truncate pr-20">
+            <p className="text-sm font-semibold text-black truncate">
               {dealerName}
             </p>
             {dealerLocation && (
-              <p className="text-xs text-neutral-4 flex items-center gap-1 pr-20">
+              <p className="text-xs text-neutral-4 flex items-center gap-1">
                 <MapPin size={11} className="shrink-0" />
                 {/* truncate has to sit on the text itself: on the flex parent
                     the ellipsis never renders, it just clips mid-word. */}
@@ -106,12 +119,20 @@ export default function DealerIdentityBlock({
           </div>
         )}
       </button>
-      <Link
-        href={storefrontHref}
-        className="absolute top-3.5 right-4 text-xs font-semibold text-primary hover:underline"
-      >
-        View stock
-      </Link>
+
+      <div className="flex items-center gap-3 px-4 py-2.5 border-t border-neutral-8">
+        {!isOwn && <MessageDealerButton {...conversation} variant="inline" />}
+        <Link
+          href={storefrontHref}
+          className="ml-auto text-xs font-semibold text-primary hover:underline"
+        >
+          View stock
+        </Link>
+      </div>
+
+      {conversation.error && (
+        <p className="px-4 pb-2.5 text-xs text-error">{conversation.error}</p>
+      )}
     </div>
   );
 }

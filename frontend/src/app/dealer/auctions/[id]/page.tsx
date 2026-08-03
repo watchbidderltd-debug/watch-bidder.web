@@ -24,6 +24,7 @@ import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
+import { listingRefLabel, type ListingRef } from '@/lib/listing-ref';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -510,6 +511,15 @@ export default function DealerAuctionDetailPage() {
   const showDealerIdentity =
     auction.audience === 'dealers' && !!auction.dealerName;
 
+  // Travels with the message action so the owning dealer knows which of their
+  // listings an enquiry is about — the conversation itself is per-dealer, not
+  // per-listing, so the reference has to ride along.
+  const listingRef: ListingRef = {
+    kind: 'auction',
+    id: auction.id,
+    label: listingRefLabel(auction.brand, auction.model, auction.reference),
+  };
+
   const badges = (
     <div className="flex flex-wrap items-center gap-2">
       <span
@@ -552,6 +562,8 @@ export default function DealerAuctionDetailPage() {
       dealerName={auction.dealerName!}
       dealerLocation={auction.dealerLocation}
       storefrontHref={`/dealer/inventory/browse?dealer=${auction.sellerId}`}
+      listingRef={listingRef}
+      isOwn={isOwnListing}
       onOpenProfile={() => setDealerOpen(true)}
     />
   ) : null;
@@ -1082,6 +1094,7 @@ export default function DealerAuctionDetailPage() {
           dealerId={auction.sellerId}
           dealerName={auction.dealerName!}
           dealerLocation={auction.dealerLocation}
+          listingRef={listingRef}
           isOwn={isOwnListing}
         />
       )}

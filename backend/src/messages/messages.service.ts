@@ -7,15 +7,20 @@ import {
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   conversationsTable,
   messagesTable,
   userTable,
 } from '../database/schema';
+import { messagesLinkForRole } from './messages-link';
 
 @Injectable()
 export class MessagesService {
-  constructor(@Inject(DRIZZLE_TOKEN) private db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private participantKey(userAId: string, userBId: string) {
     const [a, b] = [userAId, userBId].sort();
@@ -62,21 +67,17 @@ export class MessagesService {
     }
 
     const key = this.participantKey(userId, otherUserId);
-    const [existing] = await this.db
-      .select({
-        id: conversationsTable.id,
-        userAId: conversationsTable.userAId,
-        userBId: conversationsTable.userBId,
-        updatedAt: conversationsTable.updatedAt,
-      })
-      .from(conversationsTable)
-      .where(eq(conversationsTable.participantKey, key))
-      .limit(1);
+    const existing = await this.findConversationByKey(key);
 
     if (existing) {
       return { id: existing.id, otherUserId, otherUserName: otherUser.name };
     }
 
+    // onConflictDoNothing rather than a bare insert: two backend instances
+    // share one database and the listing pages now expose this as a button, so
+    // two ensures can land at once. Losing that race must reuse the winner's
+    // conversation, not 500 on the participant_key unique constraint — that is
+    // the "reused, not duplicated" guarantee.
     const [created] = await this.db
       .insert(conversationsTable)
       .values({
@@ -86,13 +87,30 @@ export class MessagesService {
         createdAt: new Date(),
         updatedAt: new Date(),
       })
+      .onConflictDoNothing({ target: conversationsTable.participantKey })
       .returning({ id: conversationsTable.id });
 
+    const conversation = created ?? (await this.findConversationByKey(key));
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found');
+    }
+
     return {
-      id: created.id,
+      id: conversation.id,
       otherUserId,
       otherUserName: otherUser.name,
     };
+  }
+
+  private async findConversationByKey(participantKey: string) {
+    const [conversation] = await this.db
+      .select({ id: conversationsTable.id })
+      .from(conversationsTable)
+      .where(eq(conversationsTable.participantKey, participantKey))
+      .limit(1);
+
+    return conversation ?? null;
   }
 
   async listConversations(userId: string) {
@@ -215,6 +233,16 @@ export class MessagesService {
         ? conversation.userBId
         : conversation.userAId;
 
+    // Read BEFORE the insert: the receiver having nothing unread here means
+    // this message starts a fresh burst, and only the first message of a burst
+    // is worth a notification. Otherwise a five-line conversation sends five
+    // emails. The counter resets the moment they open the thread.
+    const unreadBefore = await this.unreadInConversation(
+      conversation.id,
+      receiverId,
+    );
+    const isFirstUnread = unreadBefore === 0;
+
     const now = new Date();
     const [inserted] = await this.db
       .insert(messagesTable)
@@ -246,7 +274,73 @@ export class MessagesService {
       .set({ updatedAt: now })
       .where(eq(conversationsTable.id, conversation.id));
 
+    if (isFirstUnread) {
+      await this.notifyNewMessage(
+        inserted.id,
+        userId,
+        receiverId,
+        conversation.id,
+      );
+    }
+
     return inserted;
+  }
+
+  // Bell + email for a message the recipient has not been told about yet. The
+  // message row is already committed by the time this runs, so every failure is
+  // swallowed and logged: a broken notification must never lose a message.
+  private async notifyNewMessage(
+    messageId: string,
+    senderId: string,
+    receiverId: string,
+    conversationId: string,
+  ) {
+    try {
+      const [sender] = await this.db
+        .select({ name: userTable.name })
+        .from(userTable)
+        .where(eq(userTable.id, senderId))
+        .limit(1);
+
+      // `role` is a Better-Auth column, not in the Drizzle schema — read it the
+      // same raw way users.service.ts and dealer.guard.ts do.
+      const result = await this.db.execute(
+        sql`SELECT role FROM "user" WHERE id = ${receiverId} LIMIT 1`,
+      );
+      const role = (result.rows[0] as { role?: string } | undefined)?.role;
+
+      const senderName = sender?.name?.trim() || 'A Luvore member';
+
+      await this.notifications.createAndEmit(
+        receiverId,
+        'message_received',
+        `${senderName} sent you a message`,
+        { link: messagesLinkForRole(role ?? null, conversationId) },
+        `message_received:${messageId}`,
+      );
+    } catch (err) {
+      console.error(
+        '[MessagesService] new-message notification failed',
+        messageId,
+        err,
+      );
+    }
+  }
+
+  private async unreadInConversation(conversationId: string, userId: string) {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(messagesTable)
+      .where(
+        and(
+          eq(messagesTable.conversationId, conversationId),
+          eq(messagesTable.receiverId, userId),
+          eq(messagesTable.read, false),
+        ),
+      )
+      .limit(1);
+
+    return row?.count ?? 0;
   }
 
   async markConversationRead(conversationId: string, userId: string) {

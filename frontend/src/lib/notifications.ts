@@ -1,8 +1,9 @@
-import { CreditCard, Gavel, Settings, Tag } from "lucide-react";
+import { CreditCard, Gavel, MessageSquare, Settings, Tag } from "lucide-react";
 
 export type NotificationCategory =
   | "auctions"
   | "transactions"
+  | "messages"
   | "system"
   | "promotions";
 
@@ -53,6 +54,10 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   vouch_received: "transactions",
   vouch_backout: "transactions",
 
+  // Direct messages. Its own category rather than "transactions" so a dealer
+  // can mute message email without losing payment and shipping mail.
+  message_received: "messages",
+
   // Promotions
   promo_discount: "promotions",
 
@@ -72,6 +77,7 @@ const CATEGORY_ICON: Record<
 > = {
   auctions: { icon: Gavel, color: "text-warning" },
   transactions: { icon: CreditCard, color: "text-primary" },
+  messages: { icon: MessageSquare, color: "text-primary" },
   promotions: { icon: Tag, color: "text-violet-600" },
   system: { icon: Settings, color: "text-neutral-5" },
 };

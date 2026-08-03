@@ -20,6 +20,11 @@ const CATEGORIES: { key: NotificationCategory; label: string; desc: string }[] =
     desc: "Payments, shipping, verification and price changes",
   },
   {
+    key: "messages",
+    label: "Messages",
+    desc: "Direct messages from other dealers and sellers",
+  },
+  {
     key: "promotions",
     label: "Promotions",
     desc: "Listing-fee offers and discounts",
@@ -113,14 +118,14 @@ export default function NotificationPreferences() {
             </div>
             <div className="w-16 flex justify-center">
               <Toggle
-                on={matrix?.[key].in_app ?? true}
+                on={matrix?.[key]?.in_app ?? true}
                 loading={!matrix}
                 onClick={() => toggle(key, "in_app")}
               />
             </div>
             <div className="w-16 flex justify-center">
               <Toggle
-                on={matrix?.[key].email ?? true}
+                on={matrix?.[key]?.email ?? true}
                 loading={!matrix}
                 onClick={() => toggle(key, "email")}
               />

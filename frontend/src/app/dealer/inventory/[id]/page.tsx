@@ -26,6 +26,7 @@ import {
   type InventoryItemWithDealer,
   type UnavailableItem,
 } from '@/lib/inventory';
+import { listingRefLabel, type ListingRef } from '@/lib/listing-ref';
 
 type Response = InventoryItemWithDealer | UnavailableItem;
 
@@ -123,6 +124,15 @@ export default function InventoryItemDetailPage() {
   const item = data;
   const meta = STATUS_META[item.status];
 
+  // Travels with the message action so the owning dealer knows which of their
+  // items an enquiry is about — the conversation itself is per-dealer, not
+  // per-listing, so the reference has to ride along.
+  const listingRef: ListingRef = {
+    kind: 'inventory',
+    id: item.id,
+    label: listingRefLabel(item.brand, item.model, item.reference),
+  };
+
   const back = (
     <button
       onClick={() => router.back()}
@@ -176,6 +186,8 @@ export default function InventoryItemDetailPage() {
       dealerName={item.dealerName}
       dealerLocation={item.dealerLocation}
       storefrontHref={`/dealer/inventory/browse?dealer=${item.dealerId}`}
+      listingRef={listingRef}
+      isOwn={item.isOwner === true}
       onOpenProfile={() => setDealerOpen(true)}
     />
   );
@@ -297,6 +309,7 @@ export default function InventoryItemDetailPage() {
         dealerId={item.dealerId}
         dealerName={item.dealerName}
         dealerLocation={item.dealerLocation}
+        listingRef={listingRef}
         isOwn={item.isOwner === true}
       />
     </>

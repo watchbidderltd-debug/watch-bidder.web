@@ -1,16 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   MessageSquare,
   Search,
   Send,
+  Tag,
+  X,
 } from "lucide-react";
 import api from "@/lib/api";
 import { useSession } from "@/lib/auth-client";
 import { useSocket } from "@/context/SocketContext";
+import {
+  LISTING_REF_TYPE,
+  listingRefDraft,
+  listingRefFromMetadata,
+  listingRefHref,
+  parseListingRef,
+  type ListingRef,
+} from "@/lib/listing-ref";
 
 type Message = {
   id: string;
@@ -32,6 +43,38 @@ type Conversation = {
   lastMessage: Message | null;
   unreadCount: number;
 };
+
+// The listing an enquiry is about — shown in the composer before sending, and
+// on the message itself afterwards, so both dealers can tell one thread's
+// several deals apart. The link is dealer-only: listing pages live under
+// /dealer, and a seller following one would just bounce off the layout guard,
+// so sellers get the same label as plain text.
+function ListingRefLine({
+  listingRef,
+  role,
+  prefix = "",
+}: {
+  listingRef: ListingRef;
+  role: "seller" | "dealer";
+  prefix?: string;
+}) {
+  const label = `${prefix}${listingRef.label}`;
+
+  if (role === "seller") {
+    return (
+      <p className="text-xs font-semibold text-neutral-4 truncate">{label}</p>
+    );
+  }
+
+  return (
+    <Link
+      href={listingRefHref(listingRef)}
+      className="block text-xs font-semibold text-primary hover:underline truncate"
+    >
+      {label} →
+    </Link>
+  );
+}
 
 function appendUniqueMessage(prev: Message[], next: Message) {
   if (prev.some((m) => m.id === next.id)) return prev;
@@ -87,13 +130,32 @@ export default function MessagesView({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  // The listing a dealer arrived from, if they came via a Message button.
+  // Attached to the next message they send, then cleared.
+  const [pendingRef, setPendingRef] = useState<ListingRef | null>(null);
   const { socket } = useSocket();
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const activeConversationIdRef = useRef<string | null>(null);
+  // What we seeded the composer with, so a switch away can tell an untouched
+  // draft (drop it) from one the dealer has since edited (keep it).
+  const seededDraftRef = useRef<string | null>(null);
 
   useEffect(() => {
     activeConversationIdRef.current = activeConversationId;
   }, [activeConversationId]);
+
+  // Seeded once, from the URL the Message button on a listing built. The ref
+  // guard is what stops a later render — a socket event, a search keystroke —
+  // from overwriting whatever the dealer has since typed.
+  useEffect(() => {
+    if (seededDraftRef.current !== null) return;
+    const ref = parseListingRef(searchParams);
+    if (!ref) return;
+    const draft = listingRefDraft(ref);
+    seededDraftRef.current = draft;
+    setPendingRef(ref);
+    setNewMessage(draft);
+  }, [searchParams]);
 
   const filteredConversations = useMemo(() => {
     if (!searchTerm.trim()) return conversations;
@@ -219,6 +281,19 @@ export default function MessagesView({
   const handleSelectConversation = (conversationId: string) => {
     setActiveConversationId(conversationId);
     setShowChatMobile(true);
+    // The listing reference belongs to the thread it was opened for. Moving to
+    // another conversation drops it, or it would follow the dealer around and
+    // get attached to an unrelated message — and the opening line we wrote
+    // names that dealer's watch, so it goes too. Anything the dealer has since
+    // typed is theirs and stays put.
+    if (conversationId !== activeConversationId) {
+      // Read into a local first: the updater below runs during a later render,
+      // by which time the ref would already have been cleared.
+      const seeded = seededDraftRef.current;
+      seededDraftRef.current = null;
+      setPendingRef(null);
+      setNewMessage((draft) => (draft === seeded ? "" : draft));
+    }
     const path = role === "seller" ? "/seller/messages" : "/dealer/messages";
     router.replace(`${path}?conv=${conversationId}`);
   };
@@ -230,12 +305,26 @@ export default function MessagesView({
     setSending(true);
     setSendError("");
     try {
+      // The reference rides on this one message, not on the conversation —
+      // dealers keep a single thread across every deal they ever do, so the
+      // item has to be pinned to what was actually said about it.
       const message = await api.post<Message>("/messages", {
         conversationId: activeConversationId,
         text,
+        ...(pendingRef
+          ? {
+              type: LISTING_REF_TYPE,
+              metadata: {
+                kind: pendingRef.kind,
+                id: pendingRef.id,
+                label: pendingRef.label,
+              },
+            }
+          : {}),
       });
       setMessages((prev) => appendUniqueMessage(prev, message.data));
       setNewMessage("");
+      setPendingRef(null);
     } catch {
       setSendError("Failed to send message. Please try again.");
     } finally {
@@ -350,6 +439,10 @@ export default function MessagesView({
         <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 md:py-6 flex flex-col gap-4 bg-neutral-9/40">
           {messages.map((msg) => {
             const isMe = msg.senderId === userId;
+            const msgRef =
+              msg.type === LISTING_REF_TYPE
+                ? listingRefFromMetadata(msg.metadata)
+                : null;
             return (
               <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
                 <div
@@ -359,6 +452,9 @@ export default function MessagesView({
                       : "bg-white border border-neutral-8 text-black rounded-bl-md"
                   }`}
                 >
+                  {msgRef && (
+                    <ListingRefLine listingRef={msgRef} role={role} prefix="Re: " />
+                  )}
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                   <p
                     className={`text-[10px] mt-1.5 ${
@@ -375,6 +471,25 @@ export default function MessagesView({
         </div>
 
         <div className="px-3 md:px-6 py-3 md:py-4 border-t border-neutral-7 bg-white">
+          {pendingRef && (
+            <div className="flex items-center gap-2 mb-2 px-3 py-2 rounded-lg bg-primary/5 border border-primary/20">
+              <Tag className="w-3.5 h-3.5 text-primary shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] uppercase tracking-wide font-semibold text-neutral-5">
+                  About this listing
+                </p>
+                <ListingRefLine listingRef={pendingRef} role={role} />
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingRef(null)}
+                aria-label="Don't attach this listing"
+                className="p-1 rounded-md hover:bg-primary/10 transition-colors shrink-0"
+              >
+                <X size={14} className="text-neutral-4" />
+              </button>
+            </div>
+          )}
           {sendError && (
             <p className="text-xs text-error mb-2">{sendError}</p>
           )}
