@@ -87,6 +87,15 @@ export interface DealerPublicProfileData {
   vouchThresholds: VouchThresholds;
 }
 
+// Shape returned by GET /dealers/:id/reputation — the trust signals the listing
+// page's identity block shows inline. Derived from the profile type rather than
+// declared separately: the block and the quick-view read the same numbers, so
+// they must not be able to drift apart.
+export type DealerReputationData = Pick<
+  DealerPublicProfileData,
+  'dealerImage' | 'reliability' | 'starRating' | 'established'
+>;
+
 // One row in the dealer's "vouches I've given" management view
 // (GET /dealer/vouches). `backedOut` is true when this vouchee has a covered
 // backout flag — shown even on a live vouch. Revoked vouches stay listed as

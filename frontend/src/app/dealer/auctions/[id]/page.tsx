@@ -548,6 +548,7 @@ export default function DealerAuctionDetailPage() {
 
   const dealerIdentity = showDealerIdentity ? (
     <DealerIdentityBlock
+      dealerId={auction.sellerId}
       dealerName={auction.dealerName!}
       dealerLocation={auction.dealerLocation}
       storefrontHref={`/dealer/inventory/browse?dealer=${auction.sellerId}`}

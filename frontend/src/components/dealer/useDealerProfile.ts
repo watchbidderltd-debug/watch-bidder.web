@@ -18,7 +18,9 @@ import type { DealerPublicProfileData } from '@/lib/directory';
  * surfaces cannot drift apart.
  *
  * `enabled` lets an overlay defer the fetch until it opens — a listing page
- * should not pay for six queries unless the dealer actually taps the block.
+ * should not pay for the whole card unless the dealer actually taps the block.
+ * The listing block does show rating and reliability inline, but it reads the
+ * much cheaper GET /dealers/:id/reputation (see useDealerReputation), not this.
  */
 
 export interface DealerProfile {

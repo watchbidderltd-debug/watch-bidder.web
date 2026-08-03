@@ -172,6 +172,7 @@ export default function InventoryItemDetailPage() {
 
   const dealerIdentity = (
     <DealerIdentityBlock
+      dealerId={item.dealerId}
       dealerName={item.dealerName}
       dealerLocation={item.dealerLocation}
       storefrontHref={`/dealer/inventory/browse?dealer=${item.dealerId}`}
