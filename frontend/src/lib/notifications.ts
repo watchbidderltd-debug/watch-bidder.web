@@ -44,6 +44,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   offer_accepted: "transactions",
   offer_declined: "transactions",
   offer_closed: "transactions",
+  item_purchased: "transactions",
   deal_completed: "transactions",
   deal_cancelled: "transactions",
   deal_dispute_raised: "transactions",

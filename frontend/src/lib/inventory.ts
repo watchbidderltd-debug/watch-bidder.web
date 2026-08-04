@@ -65,11 +65,32 @@ export interface DealerStorefront {
   items: (InventoryItem & { favourited: boolean })[];
 }
 
-// A non-owner viewing a sold/hidden item gets this marker instead of the row.
+// A non-owner viewing a *hidden* item gets this marker instead of the row.
+// Reserved and sold items come back in full: they render as a normal listing
+// with a notice and their purchase actions disabled or absent.
 export interface UnavailableItem {
   id: string;
   unavailable: true;
-  status: InventoryStatus;
+  status: 'hidden';
+}
+
+// Mirror of the backend's buyNowBlockReason (backend/src/offers/
+// buy-now-eligibility.ts). Kept deliberately identical so the button and the
+// endpoint can never disagree about when a purchase is possible — including
+// `!= null`, which keeps a zero asking price a price rather than a missing one.
+export function buyNowVisible(item: InventoryItemWithDealer): boolean {
+  return (
+    item.isOwner !== true &&
+    item.status === 'available' &&
+    item.askingPrice != null
+  );
+}
+
+// Saving is allowed while an item could still return to market — a cancelled
+// deal puts a reserved item back to available. Sold and hidden are final, and
+// the backend rejects them, so the heart must not be offered on either.
+export function wishlistAllowed(status: InventoryStatus): boolean {
+  return status === 'available' || status === 'reserved';
 }
 
 export const STATUS_META: Record<

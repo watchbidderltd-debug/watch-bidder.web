@@ -139,7 +139,10 @@ export class AdminReviewContestsService {
         subjectName: subject.name,
       })
       .from(reviewContestsTable)
-      .innerJoin(reviewsTable, eq(reviewsTable.id, reviewContestsTable.reviewId))
+      .innerJoin(
+        reviewsTable,
+        eq(reviewsTable.id, reviewContestsTable.reviewId),
+      )
       .innerJoin(dealsTable, eq(dealsTable.id, reviewsTable.dealId))
       .innerJoin(reviewer, eq(reviewer.id, reviewsTable.reviewerId))
       .innerJoin(subject, eq(subject.id, reviewsTable.subjectId))
