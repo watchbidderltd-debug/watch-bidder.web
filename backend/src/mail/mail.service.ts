@@ -35,6 +35,7 @@ const SUBJECTS: Record<string, string> = {
   auction_owner_suspended: 'A seller account was suspended',
   counterparty_suspended: 'The other party was suspended',
   dispute_resolved: 'Your dispute has been resolved',
+  message_received: 'You have a new message',
   promo_discount: 'A new listing offer from Luvore',
   account_suspended: 'Your Luvore account has been suspended',
 };

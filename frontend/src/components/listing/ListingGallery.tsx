@@ -143,8 +143,13 @@ export default function ListingGallery({
         {overlay}
       </div>
 
+      {/* flex-wrap is load-bearing, not decoration: each dot is a fixed 24px tap
+          target (8px dot + p-2) and padding is not shrinkable, so a single row
+          of them is 24 × count wide with no way to compress. At the 20 photos
+          the upload endpoint accepts that is 480px, which punches straight out
+          of a 382px phone content box and scrolls the whole page sideways. */}
       {multiple && (
-        <div className="mt-1 flex items-center justify-center">
+        <div className="mt-1 flex flex-wrap items-center justify-center">
           {photos.map((_, i) => (
             <button
               key={i}

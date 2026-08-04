@@ -24,6 +24,7 @@ import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
+import { listingRefLabel, type ListingRef } from '@/lib/listing-ref';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -218,8 +219,11 @@ function BidModal({
           >
             <Minus size={20} />
           </button>
+          {/* min-w-0: without it this flex child floors at its min-content
+              width, and the ch-sized input below would push the stepper row
+              wider than the modal instead of the input shrinking. */}
           <div
-            className="h-12 flex-1 border-t border-b border-neutral-7 flex items-center justify-center cursor-text"
+            className="h-12 flex-1 min-w-0 border-t border-b border-neutral-7 flex items-center justify-center cursor-text"
             onClick={() => inputRef.current?.focus()}
           >
             <span className="text-xl font-bold text-black">£</span>
@@ -231,8 +235,10 @@ function BidModal({
               onChange={handleChange}
               onFocus={(e) => e.target.select()}
               onBlur={() => setDisplay(fmtPlain(amount))}
-              style={{ width: `${Math.max(2, display.length)}ch` }}
-              className="text-xl font-bold text-black bg-transparent outline-none"
+              // Grows with the typed value so the caret sits beside the £, but
+              // capped: 12ch already covers £999,999,999 with separators.
+              style={{ width: `${Math.min(12, Math.max(2, display.length))}ch` }}
+              className="min-w-0 text-xl font-bold text-black bg-transparent outline-none"
             />
           </div>
           <button
@@ -510,6 +516,15 @@ export default function DealerAuctionDetailPage() {
   const showDealerIdentity =
     auction.audience === 'dealers' && !!auction.dealerName;
 
+  // Travels with the message action so the owning dealer knows which of their
+  // listings an enquiry is about — the conversation itself is per-dealer, not
+  // per-listing, so the reference has to ride along.
+  const listingRef: ListingRef = {
+    kind: 'auction',
+    id: auction.id,
+    label: listingRefLabel(auction.brand, auction.model, auction.reference),
+  };
+
   const badges = (
     <div className="flex flex-wrap items-center gap-2">
       <span
@@ -540,17 +555,23 @@ export default function DealerAuctionDetailPage() {
     </div>
   );
 
+  // wrap-anywhere, not break-words: `overflow-wrap: break-word` wraps the
+  // rendered line but does NOT lower the element's min-content width, so a
+  // single unbroken token still widens the page. `anywhere` does both.
   const title = (
-    <h1 className="text-2xl font-bold text-black min-w-0 break-words">
+    <h1 className="text-2xl font-bold text-black min-w-0 wrap-anywhere">
       {auction.brand} {auction.model}
     </h1>
   );
 
   const dealerIdentity = showDealerIdentity ? (
     <DealerIdentityBlock
+      dealerId={auction.sellerId}
       dealerName={auction.dealerName!}
       dealerLocation={auction.dealerLocation}
       storefrontHref={`/dealer/inventory/browse?dealer=${auction.sellerId}`}
+      listingRef={listingRef}
+      isOwn={isOwnListing}
       onOpenProfile={() => setDealerOpen(true)}
     />
   ) : null;
@@ -735,7 +756,7 @@ export default function DealerAuctionDetailPage() {
             <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
               {label}
             </span>
-            <span className="text-sm font-medium text-black capitalize min-w-0 text-right break-words">
+            <span className="text-sm font-medium text-black capitalize min-w-0 text-right wrap-anywhere">
               {value}
             </span>
           </div>
@@ -786,7 +807,7 @@ export default function DealerAuctionDetailPage() {
       <h2 className="text-base font-semibold text-black mb-3">
         Seller Notes
       </h2>
-      <p className="text-sm text-neutral-3 leading-relaxed break-words">
+      <p className="text-sm text-neutral-3 leading-relaxed wrap-anywhere">
         {auction.description}
       </p>
     </div>
@@ -1081,6 +1102,7 @@ export default function DealerAuctionDetailPage() {
           dealerId={auction.sellerId}
           dealerName={auction.dealerName!}
           dealerLocation={auction.dealerLocation}
+          listingRef={listingRef}
           isOwn={isOwnListing}
         />
       )}

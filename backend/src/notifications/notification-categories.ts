@@ -5,12 +5,14 @@
 export type NotificationCategory =
   | 'auctions'
   | 'transactions'
+  | 'messages'
   | 'promotions'
   | 'system';
 
 export const CATEGORIES: NotificationCategory[] = [
   'auctions',
   'transactions',
+  'messages',
   'promotions',
   'system',
 ];
@@ -63,6 +65,10 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   review_contest_resolved: 'transactions',
   vouch_received: 'transactions',
   vouch_backout: 'transactions',
+
+  // Direct messages. Its own category rather than 'transactions' so a dealer
+  // can mute message email without losing payment and shipping mail.
+  message_received: 'messages',
 
   // Promotions
   promo_discount: 'promotions',

@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
-import { MessagesModule } from '../messages/messages.module';
+import { MessagesGatewayModule } from '../messages/messages-gateway.module';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 
 @Module({
-  imports: [MessagesModule],
+  // Only the gateway is needed here, not the messaging domain. Importing
+  // MessagesModule would cycle, since MessagesModule now imports this one.
+  imports: [MessagesGatewayModule],
   controllers: [NotificationsController],
   providers: [NotificationsService, AuthGuard],
   exports: [NotificationsService],

@@ -243,12 +243,40 @@ export class UsersService {
     return map;
   }
 
-  // Public "business card" for a dealer. Access-gated to preserve blind bidding:
-  // dealers may view any dealer, but a seller may only view a dealer they have an
-  // initiated transaction with (i.e. after accepting that dealer's bid). The
-  // dealer must be approved and active — pending/rejected/suspended/deleted
-  // dealers 404 rather than leak that they exist.
-  async getPublicDealerProfile(viewerId: string, targetId: string) {
+  // Star rating average and review count for one dealer. Removed reviews
+  // (removedAt set) are excluded, so an overturned backout flag or a moderated
+  // review neither counts toward the rating nor shows in the list. Shared by the
+  // full profile and the listing-page reputation strip: two copies of this query
+  // would let the popup and the listing disagree about the same dealer's rating.
+  private async starRatingFor(
+    dealerId: string,
+  ): Promise<{ average: number | null; count: number }> {
+    const [row] = await this.db
+      .select({
+        average: sql<string | null>`avg(${reviewsTable.rating})`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(reviewsTable)
+      .where(
+        and(
+          eq(reviewsTable.subjectId, dealerId),
+          isNull(reviewsTable.removedAt),
+        ),
+      );
+
+    return {
+      average: row?.average != null ? Number(row.average) : null,
+      count: row?.count ?? 0,
+    };
+  }
+
+  // Target lookup plus the access gate, shared by both public dealer reads.
+  // Kept in one place because this is what preserves blind bidding: dealers may
+  // view any dealer, but a seller may only view a dealer they have an initiated
+  // transaction with (i.e. after accepting that dealer's bid), and the dealer
+  // must be approved and active — pending/rejected/suspended/deleted dealers 404
+  // rather than leak that they exist.
+  private async loadViewableDealer(viewerId: string, targetId: string) {
     const [target] = await this.db
       .select({
         dealerId: userTable.id,
@@ -280,7 +308,7 @@ export class UsersService {
     // Only sellers are gated; dealers (and admins) see any profile. The `role`
     // column is Better-Auth-managed and not declared in schema.ts, so read it raw.
     // The transaction lookup is skipped when the role alone grants access.
-    // Hoisted so the vouch info below can gate the "Vouch" action on it.
+    // Returned to the caller so the vouch info can gate the "Vouch" action on it.
     let viewerRole: string | null = null;
     if (viewerId !== targetId) {
       const roleResult = await this.db.execute(
@@ -319,24 +347,50 @@ export class UsersService {
       }
     }
 
-    const reliability = await this.reliabilityFor([target.dealerId]);
+    return { target, viewerRole };
+  }
 
-    // The rest of the reputation card: star rating, written reviews, deal
-    // volume and tenure. Removed reviews (removedAt set) are excluded from every
-    // one of these, so an overturned backout flag or a moderated review neither
-    // counts toward the rating nor shows in the list.
-    const [ratingRow] = await this.db
-      .select({
-        average: sql<string | null>`avg(${reviewsTable.rating})`,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(reviewsTable)
-      .where(
-        and(
-          eq(reviewsTable.subjectId, target.dealerId),
-          isNull(reviewsTable.removedAt),
-        ),
-      );
+  // The trust signals on their own — star rating, reliability and the
+  // Established flag — for the dealer identity block on a listing page.
+  // Deliberately not getPublicDealerProfile: that also loads every written
+  // review, the deal volume, tenure and the viewer's own vouch state, none of
+  // which the listing shows. Same gate, so a seller still cannot read a dealer
+  // they have no transaction with.
+  async getDealerReputation(viewerId: string, targetId: string) {
+    const { target } = await this.loadViewableDealer(viewerId, targetId);
+
+    // standingFor, not profileVouchInfo: the latter also resolves the "vouched
+    // by" list and whether this viewer may vouch — fields a listing never shows.
+    const [reliability, starRating, standing] = await Promise.all([
+      this.reliabilityFor([target.dealerId]),
+      this.starRatingFor(target.dealerId),
+      this.vouches.standingFor([target.dealerId]),
+    ]);
+
+    // Zero-defaults rather than absent keys, same as searchDealers: a dealer with
+    // no history is "new", not missing, so the UI renders its placeholder rather
+    // than a misleading zero.
+    return {
+      dealerImage: target.dealerImage ?? null,
+      reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
+      starRating,
+      established: standing.get(target.dealerId)?.established ?? false,
+    };
+  }
+
+  // Public "business card" for a dealer: reputation, every written review, deal
+  // volume, tenure and the viewer's own vouch state.
+  async getPublicDealerProfile(viewerId: string, targetId: string) {
+    const { target, viewerRole } = await this.loadViewableDealer(
+      viewerId,
+      targetId,
+    );
+
+    // Removed reviews (removedAt set) are excluded from the rating, the review
+    // list and the reliability score alike, so an overturned backout flag or a
+    // moderated review neither counts nor shows.
+    const reliability = await this.reliabilityFor([target.dealerId]);
+    const starRating = await this.starRatingFor(target.dealerId);
 
     // `contestStatus` drives the "under review" tag while an appeal is open and
     // tells the owner's UI a review can no longer be contested. Upheld contests
@@ -409,10 +463,7 @@ export class UsersService {
       location: target.location ?? null,
       socialLinks: target.socialLinks ?? {},
       reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
-      starRating: {
-        average: ratingRow?.average != null ? Number(ratingRow.average) : null,
-        count: ratingRow?.count ?? 0,
-      },
+      starRating,
       reviews,
       dealVolume: volumeRow?.count ?? 0,
       memberSince,
