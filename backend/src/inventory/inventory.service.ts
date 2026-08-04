@@ -6,9 +6,10 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, ne, or, sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { S3Service } from '../s3/s3.service';
 import {
   dealsTable,
@@ -19,6 +20,13 @@ import {
 } from '../database/schema';
 import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
+import {
+  normaliseBrand,
+  priceBand,
+  rankSimilar,
+  SIMILAR_DEFAULTS,
+  type SimilarConfig,
+} from './similar-items';
 
 // Owning-dealer identity attached to public-facing item views.
 //
@@ -59,7 +67,19 @@ export class InventoryService {
   constructor(
     @Inject(DRIZZLE_TOKEN) private db: DrizzleDB,
     private s3: S3Service,
+    private readonly settings: PlatformSettingsService,
   ) {}
+
+  // What another dealer is allowed to see of the marketplace: available stock
+  // that is not their own. Shared by every such view so the availability rule
+  // cannot drift between them — see the PERF note in search.service.ts, which
+  // asks for exactly this rather than copy-pasted predicates.
+  private availableFromOtherDealers(viewerId: string) {
+    return and(
+      eq(dealerInventoryTable.status, 'available'),
+      ne(dealerInventoryTable.dealerId, viewerId),
+    );
+  }
 
   // Resolve a dealer's public display name (business name, falling back to the
   // account name) and location. Location comes from the user's registered
@@ -172,15 +192,105 @@ export class InventoryService {
           eq(dealerInventoryFavouritesTable.dealerId, viewerId),
         ),
       )
-      .where(
-        and(
-          eq(dealerInventoryTable.status, 'available'),
-          ne(dealerInventoryTable.dealerId, viewerId),
-        ),
-      )
+      .where(this.availableFromOtherDealers(viewerId))
       .orderBy(desc(dealerInventoryTable.createdAt));
 
     return rows.map(({ favouritedAt, ...r }) => ({
+      ...this.withDealer(r),
+      favourited: favouritedAt != null,
+    }));
+  }
+
+  private async loadSimilarConfig(): Promise<SimilarConfig> {
+    const [minResults, priceBandPct] = await Promise.all([
+      this.settings.getNumber(
+        'similar_items_min_results',
+        SIMILAR_DEFAULTS.minResults,
+      ),
+      this.settings.getNumber(
+        'similar_items_price_band',
+        SIMILAR_DEFAULTS.priceBandPct,
+      ),
+    ]);
+    return { minResults, priceBandPct };
+  }
+
+  // Comparable stock to show beneath a listing, so a dealer who is not
+  // interested in this piece has somewhere to go. The tiering lives in the pure
+  // rule (similar-items.ts); this method only fetches the candidates it needs
+  // and dresses the survivors up like browse() rows.
+  async findSimilar(itemId: string, viewerId: string) {
+    const [current] = await this.db
+      .select({
+        id: dealerInventoryTable.id,
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+        askingPrice: dealerInventoryTable.askingPrice,
+        createdAt: dealerInventoryTable.createdAt,
+      })
+      .from(dealerInventoryTable)
+      .where(eq(dealerInventoryTable.id, itemId))
+      .limit(1);
+
+    if (!current) throw new NotFoundException('Item not found');
+
+    const config = await this.loadSimilarConfig();
+    const band = priceBand(current.askingPrice, config.priceBandPct);
+
+    // Tiers 1 and 2 both require the same brand and tier 3 requires the band,
+    // so `same brand OR in band` is exactly the union of all three tiers — a
+    // real bound, not the whole table. lower(trim(...)) mirrors normaliseBrand
+    // so the SQL can never be narrower than the rule it feeds.
+    const sameBrand = sql`lower(trim(${dealerInventoryTable.brand})) = ${normaliseBrand(
+      current.brand,
+    )}`;
+    const eligible =
+      band == null
+        ? sameBrand
+        : or(
+            sameBrand,
+            and(
+              gte(dealerInventoryTable.askingPrice, Math.ceil(band.lo)),
+              lte(dealerInventoryTable.askingPrice, Math.floor(band.hi)),
+            ),
+          );
+
+    // No LIMIT on purpose: the predicate above is the bound, and inventory
+    // density is low by design. If it ever stops being enough, push the tier
+    // assignment into a SQL CASE — do not just cap this query, because a cap
+    // applied before ranking drops tier-1 matches in favour of newer tier-3
+    // ones, which is the one failure the row must never have.
+    const rows = await this.db
+      .select({
+        ...itemSelect,
+        ...dealerSelect,
+        favouritedAt: dealerInventoryFavouritesTable.createdAt,
+      })
+      .from(dealerInventoryTable)
+      .innerJoin(userTable, eq(userTable.id, dealerInventoryTable.dealerId))
+      .leftJoin(
+        dealerApplicationsTable,
+        and(
+          eq(dealerApplicationsTable.userId, dealerInventoryTable.dealerId),
+          eq(dealerApplicationsTable.status, 'approved'),
+        ),
+      )
+      .leftJoin(
+        dealerInventoryFavouritesTable,
+        and(
+          eq(dealerInventoryFavouritesTable.itemId, dealerInventoryTable.id),
+          eq(dealerInventoryFavouritesTable.dealerId, viewerId),
+        ),
+      )
+      .where(
+        and(
+          this.availableFromOtherDealers(viewerId),
+          ne(dealerInventoryTable.id, itemId),
+          eligible,
+        ),
+      );
+
+    return rankSimilar(current, rows, config).map(({ favouritedAt, ...r }) => ({
       ...this.withDealer(r),
       favourited: favouritedAt != null,
     }));
@@ -244,8 +354,11 @@ export class InventoryService {
     };
   }
 
-  // Item detail. Owner sees any status; other dealers see it only while
-  // available — otherwise a minimal unavailable marker for the sold/hidden UI.
+  // Item detail. Owner sees any status. Other dealers see reserved and sold
+  // items too — those are market facts, and the listing renders with its
+  // actions disabled or absent. Hidden is different: the owner deliberately
+  // took it off the market, so it stays a minimal marker even to someone
+  // holding the URL.
   async findOne(id: string, viewerId: string) {
     const [row] = await this.db
       .select({
@@ -276,7 +389,7 @@ export class InventoryService {
 
     const { favouritedAt, ...item } = row;
     const isOwner = item.dealerId === viewerId;
-    if (!isOwner && item.status !== 'available') {
+    if (!isOwner && item.status === 'hidden') {
       return { id: item.id, unavailable: true as const, status: item.status };
     }
 
@@ -426,7 +539,10 @@ export class InventoryService {
 
   // ─── Favourites (wishlist) ────────────────────────────────────────────────
 
-  // Save another dealer's available item to the viewer's wishlist. Idempotent.
+  // Save another dealer's item to the viewer's wishlist. Idempotent. Reserved
+  // items can still be saved — a cancelled deal returns the item to available,
+  // so watching one is exactly what the wishlist is for. Sold and hidden items
+  // are never coming back, so there is nothing to wait for.
   async addFavourite(itemId: string, dealerId: string) {
     const [item] = await this.db
       .select({
@@ -441,7 +557,7 @@ export class InventoryService {
     if (item.dealerId === dealerId) {
       throw new ForbiddenException('Cannot favourite your own item');
     }
-    if (item.status !== 'available') {
+    if (item.status !== 'available' && item.status !== 'reserved') {
       throw new BadRequestException('Item is not available');
     }
 

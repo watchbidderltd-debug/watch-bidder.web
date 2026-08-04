@@ -185,4 +185,28 @@ export const SETTINGS_REGISTRY: SettingDef[] = [
     max: 50,
     step: 1,
   },
+  {
+    key: 'similar_items_min_results',
+    label: 'Similar items: minimum row size',
+    description:
+      'Comparable listings needed before the "Similar items" row appears beneath a listing. Below this the section is hidden rather than shown half-empty. Raise it as inventory grows.',
+    defaultValue: 4,
+    type: 'number',
+    unit: 'items',
+    min: 1,
+    max: 20,
+    step: 1,
+  },
+  {
+    key: 'similar_items_price_band',
+    label: 'Similar items: price band',
+    description:
+      "How far either side of a listing's asking price another item still counts as comparable. 25% puts a £10,000 watch against £7,500–£12,500. Widen it while inventory is thin.",
+    defaultValue: 0.25, // 25%
+    type: 'percent',
+    unit: '%',
+    min: 0.01,
+    max: 2,
+    step: 5,
+  },
 ];

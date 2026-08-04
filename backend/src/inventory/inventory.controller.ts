@@ -79,6 +79,11 @@ export class InventoryController {
     return this.inventory.findOne(id, req.user.id);
   }
 
+  @Get(':id/similar')
+  similar(@Param('id') id: string, @Req() req: { user: { id: string } }) {
+    return this.inventory.findSimilar(id, req.user.id);
+  }
+
   @Patch(':id')
   @UseInterceptors(photosInterceptor)
   update(
