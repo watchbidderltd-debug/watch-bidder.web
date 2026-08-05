@@ -30,6 +30,7 @@ import {
   ITEM_UNAVAILABLE,
   PRICE_CHANGED,
 } from './buy-now-eligibility';
+import { offerBlockReason } from './offer-eligibility';
 import { siblingsToNotify } from './sibling-close';
 import { BuyAtAskingPriceDto } from './dto/buy-at-asking-price.dto';
 import { ContestReviewDto } from './dto/contest-review.dto';
@@ -68,10 +69,16 @@ export class OffersService {
       .limit(1);
 
     if (!item) throw new NotFoundException('Inventory item not found');
-    if (item.dealerId === senderId) {
+
+    const blocked = offerBlockReason({
+      senderId,
+      ownerId: item.dealerId,
+      status: item.status,
+    });
+    if (blocked === 'own_item') {
       throw new ForbiddenException('Cannot make an offer on your own item');
     }
-    if (item.status !== 'available') {
+    if (blocked === 'unavailable') {
       throw new BadRequestException('Item is not available');
     }
 
