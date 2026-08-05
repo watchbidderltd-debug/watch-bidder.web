@@ -209,4 +209,28 @@ export const SETTINGS_REGISTRY: SettingDef[] = [
     max: 2,
     step: 5,
   },
+  {
+    key: 'listing_interest_window_days',
+    label: 'Listing interest: recent window',
+    description:
+      'How far back a view or wishlist save still counts as recent interest on a listing. Shorter keeps the indicator meaning "right now"; longer makes it appear more often while inventory is thin. Note each dealer only keeps their 50 most recent views, so a very long window buys less than it looks like it does.',
+    defaultValue: 7,
+    type: 'number',
+    unit: 'days',
+    min: 1,
+    max: 90,
+    step: 1,
+  },
+  {
+    key: 'listing_interest_min_dealers',
+    label: 'Listing interest: minimum dealers',
+    description:
+      'Distinct other dealers who must have viewed or saved a listing inside the window before the interest indicator appears. Below this nothing is shown at all — a low number reads as "nobody wants this" and is worse than no indicator. Raise it as the dealer base grows.',
+    defaultValue: 3,
+    type: 'number',
+    unit: 'dealers',
+    min: 1,
+    max: 50,
+    step: 1,
+  },
 ];

@@ -16,10 +16,16 @@ import {
   dealerApplicationsTable,
   dealerInventoryFavouritesTable,
   dealerInventoryTable,
+  dealerRecentViewsTable,
   userTable,
 } from '../database/schema';
 import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
+import {
+  recentInterest,
+  INTEREST_DEFAULTS,
+  type InterestConfig,
+} from './listing-interest';
 import {
   normaliseBrand,
   priceBand,
@@ -354,6 +360,65 @@ export class InventoryService {
     };
   }
 
+  private async loadInterestConfig(): Promise<InterestConfig> {
+    const [windowDays, minDealers] = await Promise.all([
+      this.settings.getNumber(
+        'listing_interest_window_days',
+        INTEREST_DEFAULTS.windowDays,
+      ),
+      this.settings.getNumber(
+        'listing_interest_min_dealers',
+        INTEREST_DEFAULTS.minDealers,
+      ),
+    ]);
+    return { windowDays, minDealers };
+  }
+
+  // Distinct other dealers showing recent interest in a listing. Both queries
+  // return dealer ids rather than counts because the union has to happen before
+  // the counting: a dealer who saved an item almost certainly viewed it first,
+  // so adding two counts would count them twice. The ids stay in this process —
+  // only the number the rule allows ever reaches the caller.
+  private async recentInterestFor(
+    itemId: string,
+    viewerId: string,
+    ownerId: string,
+  ): Promise<number | null> {
+    const config = await this.loadInterestConfig();
+    const since = new Date(
+      Date.now() - config.windowDays * 24 * 60 * 60 * 1000,
+    );
+
+    const [viewers, savers] = await Promise.all([
+      this.db
+        .select({ dealerId: dealerRecentViewsTable.dealerId })
+        .from(dealerRecentViewsTable)
+        .where(
+          and(
+            eq(dealerRecentViewsTable.itemType, 'inventory'),
+            eq(dealerRecentViewsTable.itemId, itemId),
+            gte(dealerRecentViewsTable.viewedAt, since),
+          ),
+        ),
+      this.db
+        .select({ dealerId: dealerInventoryFavouritesTable.dealerId })
+        .from(dealerInventoryFavouritesTable)
+        .where(
+          and(
+            eq(dealerInventoryFavouritesTable.itemId, itemId),
+            gte(dealerInventoryFavouritesTable.createdAt, since),
+          ),
+        ),
+    ]);
+
+    return recentInterest(
+      viewers.map((v) => v.dealerId),
+      savers.map((s) => s.dealerId),
+      [viewerId, ownerId],
+      config,
+    );
+  }
+
   // Item detail. Owner sees any status. Other dealers see reserved and sold
   // items too — those are market facts, and the listing renders with its
   // actions disabled or absent. Hidden is different: the owner deliberately
@@ -400,11 +465,21 @@ export class InventoryService {
         ? await this.hasCompletedDeal(item.id)
         : false;
 
+    // Never computed for the owner — a dealer does not get an urgency nudge
+    // about their own stock — and never for an item that cannot be bought,
+    // where the nudge would just be noise. Owner-only work (statusLocked above)
+    // and viewer-only work are mutually exclusive, so no request pays for both.
+    const interest =
+      !isOwner && item.status === 'available'
+        ? await this.recentInterestFor(item.id, viewerId, item.dealerId)
+        : null;
+
     return {
       ...this.withDealer(item),
       isOwner,
       favourited: favouritedAt != null,
       statusLocked,
+      recentInterest: interest,
     };
   }
 

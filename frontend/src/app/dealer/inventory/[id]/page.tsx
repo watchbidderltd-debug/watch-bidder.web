@@ -22,6 +22,7 @@ import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
 import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
 import ItemSpecifics from '@/components/listing/ItemSpecifics';
+import ListingInterestBadge from '@/components/listing/ListingInterestBadge';
 import ListingActionGroup, {
   type ListingAction,
 } from '@/components/listing/ListingActionGroup';
@@ -197,10 +198,20 @@ export default function InventoryItemDetailPage() {
       photos={item.photos}
       alt={`${item.brand} ${item.model}`}
       emptyIcon={Package}
-      // Saving your own stock is meaningless, so the heart is dealers-only —
-      // and only while the item could still come back to market, since the
-      // backend refuses to save a sold one.
-      overlay={canWishlist ? <FavouriteButton {...favourite} /> : null}
+      // A fragment, so both controls stay direct children of the hero's
+      // relative box. They never collide: the badge is top-left, the heart
+      // top-right. Saving your own stock is meaningless, so the heart is
+      // dealers-only — and only while the item could still come back to
+      // market, since the backend refuses to save a sold one. The badge is
+      // absent unless the backend decided it should show.
+      overlay={
+        <>
+          {item.recentInterest != null && (
+            <ListingInterestBadge count={item.recentInterest} />
+          )}
+          {canWishlist && <FavouriteButton {...favourite} />}
+        </>
+      }
     />
   );
 

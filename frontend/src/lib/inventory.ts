@@ -43,6 +43,12 @@ export interface InventoryItemWithDealer extends InventoryItem {
   // True when the item is sold via a completed deal — status is frozen and the
   // edit UI disables the availability controls.
   statusLocked?: boolean;
+  // Distinct other dealers who viewed or saved this listing inside the window
+  // an admin configured. Null or absent means render nothing: either you own
+  // the listing, it is not on sale, or the count sat below the admin threshold.
+  // The backend never sends a below-threshold number, so there is no low count
+  // here to hide — do not add a client-side threshold.
+  recentInterest?: number | null;
 }
 
 // A wishlist entry: the saved item with live owner identity, price and
