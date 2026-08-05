@@ -7,6 +7,7 @@ import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
 import useFavourite from '@/components/inventory/useFavourite';
 import useSimilarItems from '@/components/inventory/useSimilarItems';
+import ListingInterestBadge from '@/components/listing/ListingInterestBadge';
 import { fmtGbp, type InventoryItemWithDealer } from '@/lib/inventory';
 
 /**
@@ -31,6 +32,9 @@ function SimilarItemCard({ item }: { item: InventoryItemWithDealer }) {
       className="group w-56 shrink-0 snap-start bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
     >
       <div className="relative w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
+        {item.recentInterest != null && (
+          <ListingInterestBadge count={item.recentInterest} />
+        )}
         <FavouriteButton {...favourite} />
         {item.photos[0] ? (
           <Image

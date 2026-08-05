@@ -70,7 +70,12 @@ export interface DealerStorefront {
   // Storefront-wide, not per item — every item here belongs to this one dealer,
   // so the badge sits in the header beside the name rather than on each card.
   dealerVerified: boolean;
-  items: (InventoryItem & { favourited: boolean })[];
+  // recentInterest is null on every item when you are viewing your own
+  // storefront; see the note on InventoryItemWithDealer.
+  items: (InventoryItem & {
+    favourited: boolean;
+    recentInterest?: number | null;
+  })[];
 }
 
 // A non-owner viewing a *hidden* item gets this marker instead of the row.

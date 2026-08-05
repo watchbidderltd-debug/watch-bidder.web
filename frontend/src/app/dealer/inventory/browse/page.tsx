@@ -18,6 +18,7 @@ import { listingRefHref, parseListingRef } from '@/lib/listing-ref';
 import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
 import useFavourite from '@/components/inventory/useFavourite';
+import ListingInterestBadge from '@/components/listing/ListingInterestBadge';
 import {
   fmtGbp,
   type InventoryItem,
@@ -32,6 +33,9 @@ type Card = InventoryItem & {
   // badge sits in the header instead.
   dealerVerified?: boolean;
   favourited?: boolean;
+  // Null or absent means render nothing — the backend withholds counts below
+  // the admin threshold, so there is no low number here to hide.
+  recentInterest?: number | null;
 };
 
 function ItemCard({ item }: { item: Card }) {
@@ -42,6 +46,9 @@ function ItemCard({ item }: { item: Card }) {
       className="group bg-white border border-neutral-8 rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-sm transition-all flex flex-col"
     >
       <div className="relative w-full aspect-[4/3] bg-neutral-8 flex items-center justify-center overflow-hidden">
+        {item.recentInterest != null && (
+          <ListingInterestBadge count={item.recentInterest} />
+        )}
         <FavouriteButton {...favourite} />
         {item.photos[0] ? (
           <Image

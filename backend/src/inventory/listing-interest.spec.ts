@@ -1,5 +1,6 @@
 import {
   recentInterest,
+  recentInterestByItem,
   INTEREST_DEFAULTS,
   type InterestConfig,
 } from './listing-interest';
@@ -77,5 +78,66 @@ describe('recentInterest', () => {
   // The floor is "no interest", not "one dealer" — a 0 must never render.
   it('shows nothing for an untouched listing under the shipped defaults', () => {
     expect(recentInterest([], [], [], INTEREST_DEFAULTS)).toBeNull();
+  });
+});
+
+describe('recentInterestByItem', () => {
+  const view = (itemId: string, dealerId: string) => ({ itemId, dealerId });
+
+  // A grid asks about many items at once. Rows arrive interleaved from one
+  // query per table, so the split by item is the whole job — get it wrong and
+  // one listing wears another's number.
+  it('keeps each listing to its own dealers', () => {
+    const counts = recentInterestByItem(
+      [view('a', 'd1'), view('b', 'd2'), view('a', 'd3')],
+      [],
+      [],
+      open,
+    );
+    expect(counts.get('a')).toBe(2);
+    expect(counts.get('b')).toBe(1);
+  });
+
+  // The batch path must not become a second, subtly different rule. Same
+  // dealer, both signals, one listing — still one interested dealer.
+  it('applies the union rule per listing, not a sum', () => {
+    const counts = recentInterestByItem(
+      [view('a', 'd1')],
+      [view('a', 'd1')],
+      [],
+      open,
+    );
+    expect(counts.get('a')).toBe(1);
+  });
+
+  // One viewer looking at a page of results is excluded from every card on it,
+  // not just the one they opened before.
+  it('excludes the viewer across every listing', () => {
+    const counts = recentInterestByItem(
+      [view('a', 'self'), view('b', 'self'), view('b', 'd2')],
+      [],
+      ['self'],
+      open,
+    );
+    expect(counts.has('a')).toBe(false);
+    expect(counts.get('b')).toBe(1);
+  });
+
+  // Below-threshold listings are absent rather than present with a small
+  // number: a card cannot render what it was never handed, so no grid can leak
+  // a low count the detail page would have withheld.
+  it('omits below-threshold listings from the map entirely', () => {
+    const counts = recentInterestByItem([view('a', 'd1')], [], [], {
+      windowDays: 7,
+      minDealers: 3,
+    });
+    expect(counts.has('a')).toBe(false);
+    expect(counts.get('a')).toBeUndefined();
+  });
+
+  // A listing nobody has touched simply never appears, which must look
+  // identical to one that fell below the gate.
+  it('omits listings with no activity', () => {
+    expect(recentInterestByItem([], [], [], open).size).toBe(0);
   });
 });

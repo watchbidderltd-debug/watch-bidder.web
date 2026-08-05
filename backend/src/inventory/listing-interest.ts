@@ -54,3 +54,44 @@ export function recentInterest(
 
   return dealers.size >= config.minDealers ? dealers.size : null;
 }
+
+export interface InterestRow {
+  itemId: string;
+  dealerId: string;
+}
+
+// The same rule across a whole grid, so a page of cards costs two queries
+// instead of two per card. Delegates to recentInterest rather than reimplement
+// the union and the gate — one definition of "interested", whichever surface
+// asks.
+//
+// Items below the threshold are absent from the map, not present with a low
+// number, so the caller cannot publish one by mistake. Absent therefore covers
+// both "not enough interest" and "no activity at all", which are the same thing
+// as far as any caller should be able to tell.
+export function recentInterestByItem(
+  viewRows: InterestRow[],
+  saveRows: InterestRow[],
+  exclude: string[],
+  config: InterestConfig = INTEREST_DEFAULTS,
+): Map<string, number> {
+  const grouped = new Map<string, { views: string[]; saves: string[] }>();
+  const bucket = (itemId: string) => {
+    let b = grouped.get(itemId);
+    if (!b) {
+      b = { views: [], saves: [] };
+      grouped.set(itemId, b);
+    }
+    return b;
+  };
+
+  for (const r of viewRows) bucket(r.itemId).views.push(r.dealerId);
+  for (const r of saveRows) bucket(r.itemId).saves.push(r.dealerId);
+
+  const counts = new Map<string, number>();
+  for (const [itemId, b] of grouped) {
+    const count = recentInterest(b.views, b.saves, exclude, config);
+    if (count != null) counts.set(itemId, count);
+  }
+  return counts;
+}

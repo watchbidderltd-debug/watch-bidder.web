@@ -6,7 +6,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, gte, lte, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, ne, or, sql } from 'drizzle-orm';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
@@ -22,7 +22,7 @@ import {
 import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
 import {
-  recentInterest,
+  recentInterestByItem,
   INTEREST_DEFAULTS,
   type InterestConfig,
 } from './listing-interest';
@@ -201,9 +201,17 @@ export class InventoryService {
       .where(this.availableFromOtherDealers(viewerId))
       .orderBy(desc(dealerInventoryTable.createdAt));
 
+    // Only the viewer is excluded: browse already filters out their own stock,
+    // so no card here can be their own listing.
+    const interest = await this.recentInterestForItems(
+      rows.map((r) => r.id),
+      [viewerId],
+    );
+
     return rows.map(({ favouritedAt, ...r }) => ({
       ...this.withDealer(r),
       favourited: favouritedAt != null,
+      recentInterest: interest.get(r.id) ?? null,
     }));
   }
 
@@ -296,9 +304,18 @@ export class InventoryService {
         ),
       );
 
-    return rankSimilar(current, rows, config).map(({ favouritedAt, ...r }) => ({
+    // Gate first, then count: only the cards that survive the similarity rule
+    // are worth an interest lookup.
+    const ranked = rankSimilar(current, rows, config);
+    const interest = await this.recentInterestForItems(
+      ranked.map((r) => r.id),
+      [viewerId],
+    );
+
+    return ranked.map(({ favouritedAt, ...r }) => ({
       ...this.withDealer(r),
       favourited: favouritedAt != null,
+      recentInterest: interest.get(r.id) ?? null,
     }));
   }
 
@@ -346,9 +363,22 @@ export class InventoryService {
       )
       .orderBy(desc(dealerInventoryTable.createdAt));
 
+    // Unlike browse, this grid is not filtered to other dealers — a dealer can
+    // open their own storefront. Skipped wholesale in that case: the indicator
+    // never appears on your own listings, and excluding just your own activity
+    // would still show you other dealers' interest in your stock.
+    const interest =
+      dealerId === viewerId
+        ? new Map<string, number>()
+        : await this.recentInterestForItems(
+            rows.map((r) => r.id),
+            [viewerId, dealerId],
+          );
+
     const items = rows.map(({ favouritedAt, ...r }) => ({
       ...r,
       favourited: favouritedAt != null,
+      recentInterest: interest.get(r.id) ?? null,
     }));
 
     return {
@@ -374,49 +404,70 @@ export class InventoryService {
     return { windowDays, minDealers };
   }
 
-  // Distinct other dealers showing recent interest in a listing. Both queries
-  // return dealer ids rather than counts because the union has to happen before
-  // the counting: a dealer who saved an item almost certainly viewed it first,
-  // so adding two counts would count them twice. The ids stay in this process —
-  // only the number the rule allows ever reaches the caller.
-  private async recentInterestFor(
-    itemId: string,
-    viewerId: string,
-    ownerId: string,
-  ): Promise<number | null> {
+  // Distinct other dealers showing recent interest, for a whole page of items
+  // at once. Two queries regardless of how many cards are on screen — the grids
+  // call this with every id they just fetched, so cost is per request, not per
+  // card.
+  //
+  // Both queries return dealer ids rather than counts because the union has to
+  // happen before the counting: a dealer who saved an item almost certainly
+  // viewed it first, so adding two counts would count them twice. The ids stay
+  // in this process — only the numbers the rule allows ever reach the caller,
+  // and items below the threshold are simply absent from the map.
+  private async recentInterestForItems(
+    itemIds: string[],
+    exclude: string[],
+  ): Promise<Map<string, number>> {
+    if (itemIds.length === 0) return new Map();
+
     const config = await this.loadInterestConfig();
     const since = new Date(
       Date.now() - config.windowDays * 24 * 60 * 60 * 1000,
     );
 
-    const [viewers, savers] = await Promise.all([
+    const [viewRows, saveRows] = await Promise.all([
       this.db
-        .select({ dealerId: dealerRecentViewsTable.dealerId })
+        .select({
+          itemId: dealerRecentViewsTable.itemId,
+          dealerId: dealerRecentViewsTable.dealerId,
+        })
         .from(dealerRecentViewsTable)
         .where(
           and(
             eq(dealerRecentViewsTable.itemType, 'inventory'),
-            eq(dealerRecentViewsTable.itemId, itemId),
+            inArray(dealerRecentViewsTable.itemId, itemIds),
             gte(dealerRecentViewsTable.viewedAt, since),
           ),
         ),
       this.db
-        .select({ dealerId: dealerInventoryFavouritesTable.dealerId })
+        .select({
+          itemId: dealerInventoryFavouritesTable.itemId,
+          dealerId: dealerInventoryFavouritesTable.dealerId,
+        })
         .from(dealerInventoryFavouritesTable)
         .where(
           and(
-            eq(dealerInventoryFavouritesTable.itemId, itemId),
+            inArray(dealerInventoryFavouritesTable.itemId, itemIds),
             gte(dealerInventoryFavouritesTable.createdAt, since),
           ),
         ),
     ]);
 
-    return recentInterest(
-      viewers.map((v) => v.dealerId),
-      savers.map((s) => s.dealerId),
+    return recentInterestByItem(viewRows, saveRows, exclude, config);
+  }
+
+  // The detail page's single-item case, expressed through the batch path so
+  // there is one query shape and one rule to keep correct.
+  private async recentInterestFor(
+    itemId: string,
+    viewerId: string,
+    ownerId: string,
+  ): Promise<number | null> {
+    const counts = await this.recentInterestForItems(
+      [itemId],
       [viewerId, ownerId],
-      config,
     );
+    return counts.get(itemId) ?? null;
   }
 
   // Item detail. Owner sees any status. Other dealers see reserved and sold
