@@ -13,8 +13,12 @@
 // Anything matching no tier is dropped. A "similar items" row that shows
 // unrelated stock is worse than no row at all.
 
+// minResults ships at 1 — any comparable at all gets a row. Inventory is thin
+// enough that a stricter gate hides the section on essentially every listing,
+// which reads as unbuilt rather than as restraint. It stays a knob so it can be
+// raised once there is enough stock for a sparse row to look like a bug again.
 export const SIMILAR_DEFAULTS = {
-  minResults: 4,
+  minResults: 1,
   priceBandPct: 0.25,
 } as const;
 
@@ -148,9 +152,10 @@ export function rankSimilar<T extends SimilarCandidate>(
     )
     .map((r) => r.item);
 
-  // The sparse-row gate, deliberately checked before the cap: a two-card
-  // scroller reads as a bug, so the section is hidden entirely rather than
-  // shown half-empty.
+  // The sparse-row gate, deliberately checked before the cap: once inventory is
+  // dense enough for it to matter, a half-empty scroller reads as a bug, so the
+  // section is hidden entirely rather than shown short. Ships open (see
+  // SIMILAR_DEFAULTS) — this is the mechanism, not the current setting.
   if (ranked.length < config.minResults) return [];
   return ranked.slice(0, max);
 }

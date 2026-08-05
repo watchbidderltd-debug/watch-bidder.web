@@ -34,6 +34,12 @@ const current = watch('current');
 // run with the gate open and exercise it separately below.
 const open = { minResults: 1, priceBandPct: 0.25 };
 
+// The gate ships open (SIMILAR_DEFAULTS.minResults is 1), so the tests that
+// exercise the sparse-row rule set their own threshold. Written against the
+// default they would degenerate into "no candidates yields no row" and stop
+// covering the rule the moment someone retunes the launch setting.
+const strict = { minResults: 4, priceBandPct: 0.25 };
+
 const ids = (items: SimilarCandidate[]) => items.map((i) => i.id);
 
 describe('modelFamily', () => {
@@ -279,43 +285,59 @@ describe('rankSimilar', () => {
     expect(ids(rankSimilar(current, [same, other], open))).toEqual(['other']);
   });
 
-  // The sparse-row rule from the ticket. A one- or two-card scroller reads as a
-  // bug, so the section is hidden entirely rather than shown half-empty.
+  // The sparse-row rule from the ticket. Once an admin tunes the gate up, a
+  // half-empty scroller reads as a bug, so the section is hidden entirely
+  // rather than shown short.
   it('returns nothing when fewer matches than the minimum exist', () => {
-    const few = Array.from(
-      { length: SIMILAR_DEFAULTS.minResults - 1 },
-      (_, i) => watch(`w${i}`),
+    const few = Array.from({ length: strict.minResults - 1 }, (_, i) =>
+      watch(`w${i}`),
     );
-    expect(rankSimilar(current, few, SIMILAR_DEFAULTS)).toEqual([]);
+    expect(rankSimilar(current, few, strict)).toEqual([]);
   });
 
   // The boundary either side of that gate. An off-by-one here does not throw or
   // look broken — it silently withholds the whole feature at the tuned
   // threshold, which is exactly the kind of bug nobody reports.
   it('returns the row at exactly the minimum', () => {
-    const enough = Array.from({ length: SIMILAR_DEFAULTS.minResults }, (_, i) =>
+    const enough = Array.from({ length: strict.minResults }, (_, i) =>
       watch(`w${i}`),
     );
-    expect(rankSimilar(current, enough, SIMILAR_DEFAULTS)).toHaveLength(
-      SIMILAR_DEFAULTS.minResults,
+    expect(rankSimilar(current, enough, strict)).toHaveLength(
+      strict.minResults,
     );
   });
 
   // The gate counts real matches, not rows fetched: near-misses must not pad
   // the count and trick a sparse row into rendering.
   it('counts only matching items towards the minimum', () => {
-    const matches = Array.from(
-      { length: SIMILAR_DEFAULTS.minResults - 1 },
-      (_, i) => watch(`w${i}`),
+    const matches = Array.from({ length: strict.minResults - 1 }, (_, i) =>
+      watch(`w${i}`),
     );
     const unrelated = watch('u', {
       brand: 'Casio',
       model: 'F-91W',
       askingPrice: 15,
     });
-    expect(
-      rankSimilar(current, [...matches, unrelated], SIMILAR_DEFAULTS),
-    ).toEqual([]);
+    expect(rankSimilar(current, [...matches, unrelated], strict)).toEqual([]);
+  });
+
+  // The shipped default shows a row off a single comparable — the launch
+  // setting while inventory is thin. Raising it silently breaks this.
+  it('shows a row for one comparable under the shipped defaults', () => {
+    expect(rankSimilar(current, [watch('w0')], SIMILAR_DEFAULTS)).toHaveLength(
+      1,
+    );
+  });
+
+  // Still nothing when there is genuinely no comparable: the floor is "no
+  // matches", not "one", however permissive the gate is set.
+  it('returns nothing with no comparables under the shipped defaults', () => {
+    const unrelated = watch('u', {
+      brand: 'Casio',
+      model: 'F-91W',
+      askingPrice: 15,
+    });
+    expect(rankSimilar(current, [unrelated], SIMILAR_DEFAULTS)).toEqual([]);
   });
 
   // A popular brand would otherwise render a scroller nobody reaches the end

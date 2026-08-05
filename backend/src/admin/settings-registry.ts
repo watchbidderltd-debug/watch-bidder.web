@@ -189,8 +189,8 @@ export const SETTINGS_REGISTRY: SettingDef[] = [
     key: 'similar_items_min_results',
     label: 'Similar items: minimum row size',
     description:
-      'Comparable listings needed before the "Similar items" row appears beneath a listing. Below this the section is hidden rather than shown half-empty. Raise it as inventory grows.',
-    defaultValue: 4,
+      'Comparable listings needed before the "Similar items" row appears beneath a listing. Below this the section is hidden rather than shown half-empty. Defaults to 1 so any comparable gets a row while inventory is thin; raise it as inventory grows.',
+    defaultValue: 1,
     type: 'number',
     unit: 'items',
     min: 1,
