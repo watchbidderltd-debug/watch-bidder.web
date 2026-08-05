@@ -28,6 +28,7 @@ import {
   transactionsTable,
   dealerApplicationsTable,
   dealerDocumentsTable,
+  dealerInventoryTable,
   dealsTable,
   reviewContestsTable,
   reviewsTable,
@@ -350,6 +351,24 @@ export class UsersService {
     return { target, viewerRole };
   }
 
+  // How many watches this dealer currently has on the marketplace — the exact
+  // set GET /dealer/inventory/dealer/:id returns, so the count beside the
+  // "See other items" link and the grid it opens can never disagree. Covered by
+  // dealer_inventory_dealer_status_idx, so both dealer reads can afford it
+  // inline rather than making the listing page pay for a second request.
+  private async availableStockCount(dealerId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(dealerInventoryTable)
+      .where(
+        and(
+          eq(dealerInventoryTable.dealerId, dealerId),
+          eq(dealerInventoryTable.status, 'available'),
+        ),
+      );
+    return row?.count ?? 0;
+  }
+
   // The trust signals on their own — star rating, reliability and the
   // Established flag — for the dealer identity block on a listing page.
   // Deliberately not getPublicDealerProfile: that also loads every written
@@ -361,10 +380,11 @@ export class UsersService {
 
     // standingFor, not profileVouchInfo: the latter also resolves the "vouched
     // by" list and whether this viewer may vouch — fields a listing never shows.
-    const [reliability, starRating, standing] = await Promise.all([
+    const [reliability, starRating, standing, stockCount] = await Promise.all([
       this.reliabilityFor([target.dealerId]),
       this.starRatingFor(target.dealerId),
       this.vouches.standingFor([target.dealerId]),
+      this.availableStockCount(target.dealerId),
     ]);
 
     // Zero-defaults rather than absent keys, same as searchDealers: a dealer with
@@ -375,6 +395,7 @@ export class UsersService {
       reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
       starRating,
       established: standing.get(target.dealerId)?.established ?? false,
+      stockCount,
     };
   }
 
@@ -440,6 +461,8 @@ export class UsersService {
         ),
       );
 
+    const stockCount = await this.availableStockCount(target.dealerId);
+
     // user.createdAt is Better-Auth-managed and not in schema.ts — read raw.
     const memberSinceRes = await this.db.execute(
       sql`SELECT "createdAt" FROM "user" WHERE id = ${target.dealerId} LIMIT 1`,
@@ -466,6 +489,7 @@ export class UsersService {
       starRating,
       reviews,
       dealVolume: volumeRow?.count ?? 0,
+      stockCount,
       memberSince,
       ...vouchInfo,
     };

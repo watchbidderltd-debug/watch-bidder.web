@@ -14,6 +14,7 @@ import {
   Heart,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { listingRefHref, parseListingRef } from '@/lib/listing-ref';
 import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import FavouriteButton from '@/components/inventory/FavouriteButton';
 import useFavourite from '@/components/inventory/useFavourite';
@@ -85,6 +86,11 @@ function ItemCard({ item }: { item: Card }) {
 function BrowseInner() {
   const searchParams = useSearchParams();
   const dealerId = searchParams.get('dealer');
+  // The listing this storefront was opened from, if any. parseListingRef does
+  // the validating — these params are as attacker-controllable as any query
+  // string, and it already rejects an unknown kind or a missing id and caps the
+  // label. Inert to the fetch below, which keys off `dealer` alone.
+  const backRef = parseListingRef(searchParams);
 
   const [items, setItems] = useState<Card[]>([]);
   const [storefront, setStorefront] = useState<DealerStorefront | null>(null);
@@ -148,10 +154,16 @@ function BrowseInner() {
       {storefront ? (
         <div>
           <Link
-            href="/dealer/inventory/browse"
-            className="flex items-center gap-1.5 text-sm font-semibold text-neutral-4 hover:text-black transition-colors mb-4"
+            href={backRef ? listingRefHref(backRef) : '/dealer/inventory/browse'}
+            className="inline-flex items-center gap-1.5 max-w-full text-sm font-semibold text-neutral-4 hover:text-black transition-colors mb-4"
           >
-            <ArrowLeft size={16} /> All inventory
+            <ArrowLeft size={16} className="shrink-0" />
+            {/* truncate has to sit on the text itself: on the flex parent the
+                ellipsis never renders, it just clips mid-word. Labels run to
+                120 chars and this has to survive a 375px screen. */}
+            <span className="truncate">
+              {backRef ? `Back to ${backRef.label}` : 'All inventory'}
+            </span>
           </Link>
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">

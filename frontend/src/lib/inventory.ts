@@ -1,5 +1,7 @@
 // Shared types + helpers for the dealer inventory surface.
 
+import { listingRefParams, type ListingRef } from './listing-ref';
+
 export type InventoryStatus = 'available' | 'reserved' | 'sold' | 'hidden';
 
 export const INVENTORY_STATUSES: InventoryStatus[] = [
@@ -84,6 +86,21 @@ export function buyNowVisible(item: InventoryItemWithDealer): boolean {
     item.status === 'available' &&
     item.askingPrice != null
   );
+}
+
+/**
+ * Link to one dealer's storefront: /dealer/inventory/browse filtered to that
+ * dealer, which the backend hard-filters to status = 'available'. Built here
+ * rather than inline so the surfaces that link to it cannot drift apart.
+ *
+ * When followed from a listing, that listing rides along in the same
+ * refKind/refId/refLabel params the messaging flow already uses, so the
+ * storefront can offer a real way back to it instead of stranding the dealer in
+ * browse-all. Omit `ref` on surfaces with no originating listing.
+ */
+export function storefrontHref(dealerId: string, ref?: ListingRef | null) {
+  const base = `/dealer/inventory/browse?dealer=${encodeURIComponent(dealerId)}`;
+  return ref ? `${base}&${listingRefParams(ref)}` : base;
 }
 
 // Saving is allowed while an item could still return to market — a cancelled

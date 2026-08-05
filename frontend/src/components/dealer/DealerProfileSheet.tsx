@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { monthYear } from '@/lib/directory';
+import { storefrontHref } from '@/lib/inventory';
 import { SOCIAL_PLATFORMS, type SocialPlatformKey } from '@/lib/social';
 import type { ListingRef } from '@/lib/listing-ref';
 import Avatar from '@/components/ui/Avatar';
@@ -346,12 +347,17 @@ export default function DealerProfileSheet({
               >
                 <User size={15} /> Full profile
               </Link>
-              <Link
-                href={`/dealer/inventory/browse?dealer=${dealerId}`}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-neutral-7 text-neutral-3 text-sm font-semibold hover:bg-neutral-8 transition-colors"
-              >
-                <Package size={15} /> Their stock
-              </Link>
+              {/* Same gate as Message and the same reason: your own stock is
+                  not "other items". The count needs no guard — this footer only
+                  renders once the profile has loaded. */}
+              {!isOwn && (
+                <Link
+                  href={storefrontHref(dealerId, listingRef)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-neutral-7 text-neutral-3 text-sm font-semibold hover:bg-neutral-8 transition-colors"
+                >
+                  <Package size={15} /> See other items ({profile.stockCount})
+                </Link>
+              )}
               {!isOwn && <MessageDealerButton {...conversation} />}
             </div>
           </div>

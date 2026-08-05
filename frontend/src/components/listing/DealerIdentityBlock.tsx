@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { MapPin, Store } from 'lucide-react';
+import { MapPin, Package, Store } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import DealerEstablishedBadge from '@/components/dealer/DealerEstablishedBadge';
 import DealerReliabilityBadge from '@/components/dealer/DealerReliabilityBadge';
@@ -9,6 +9,7 @@ import DealerStars from '@/components/dealer/DealerStars';
 import useDealerReputation from '@/components/dealer/useDealerReputation';
 import MessageDealerButton from '@/components/messages/MessageDealerButton';
 import useOpenConversation from '@/components/messages/useOpenConversation';
+import { storefrontHref } from '@/lib/inventory';
 import type { ListingRef } from '@/lib/listing-ref';
 
 /**
@@ -33,14 +34,14 @@ import type { ListingRef } from '@/lib/listing-ref';
  * wrapped lines. Below it they cost height instead of width, so the trust row
  * keeps the full card and stays on one line.
  *
- * On the viewer's own listing the Message action is absent — you cannot message
- * yourself — and the row carries "View stock" alone.
+ * On the viewer's own listing the row goes entirely: you cannot message
+ * yourself, and your own stock is not "other items" — which leaves nothing in
+ * the row worth a bordered strip under the card.
  */
 export default function DealerIdentityBlock({
   dealerId,
   dealerName,
   dealerLocation,
-  storefrontHref,
   listingRef,
   isOwn = false,
   onOpenProfile,
@@ -48,10 +49,10 @@ export default function DealerIdentityBlock({
   dealerId: string;
   dealerName: string;
   dealerLocation?: string | null;
-  storefrontHref: string;
-  /** The item being viewed, carried into the conversation the dealer opens. */
+  /** The item being viewed, carried into the conversation the dealer opens and
+      into the storefront link so it has somewhere to send them back to. */
   listingRef: ListingRef;
-  /** Viewer owns this listing — hides Message. */
+  /** Viewer owns this listing — drops the action row. */
   isOwn?: boolean;
   onOpenProfile: () => void;
 }) {
@@ -65,7 +66,10 @@ export default function DealerIdentityBlock({
         onClick={onOpenProfile}
         aria-haspopup="dialog"
         title={`View ${dealerName}'s details`}
-        className="w-full px-4 py-3 text-left rounded-t-xl hover:bg-neutral-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
+        // Without the action row beneath it this button is the card's last
+        // child, so square bottom corners would show past the parent's radius
+        // the moment it is hovered.
+        className={`w-full px-4 py-3 text-left ${isOwn ? 'rounded-xl' : 'rounded-t-xl'} hover:bg-neutral-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors`}
       >
         <div className="flex items-start gap-3">
           <Avatar
@@ -120,15 +124,28 @@ export default function DealerIdentityBlock({
         )}
       </button>
 
-      <div className="flex items-center gap-3 px-4 py-2.5 border-t border-neutral-8">
-        {!isOwn && <MessageDealerButton {...conversation} variant="inline" />}
-        <Link
-          href={storefrontHref}
-          className="ml-auto text-xs font-semibold text-primary hover:underline"
-        >
-          View stock
-        </Link>
-      </div>
+      {!isOwn && (
+        <div className="flex items-center gap-3 px-4 py-2.5 border-t border-neutral-8">
+          <MessageDealerButton {...conversation} variant="inline" />
+          <Link
+            href={storefrontHref(dealerId, listingRef)}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-neutral-7 px-2.5 py-1.5 text-xs font-semibold text-neutral-3 hover:bg-neutral-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
+          >
+            <Package size={13} className="shrink-0" />
+            See other items
+            {/* The dealer's whole available stock, so this number and the grid
+                it opens always agree — it counts the item being viewed, which
+                is why "other" is the label's job and not the count's. Absent
+                until reputation lands, and absent for good if it fails: a
+                missing count rendered as "(0)" reads as an empty storefront. */}
+            {reputation && (
+              <span className="text-neutral-5 tabular-nums">
+                ({reputation.stockCount})
+              </span>
+            )}
+          </Link>
+        </div>
+      )}
 
       {conversation.error && (
         <p className="px-4 pb-2.5 text-xs text-error">{conversation.error}</p>

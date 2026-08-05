@@ -238,7 +238,6 @@ export default function InventoryItemDetailPage() {
       dealerId={item.dealerId}
       dealerName={item.dealerName}
       dealerLocation={item.dealerLocation}
-      storefrontHref={`/dealer/inventory/browse?dealer=${item.dealerId}`}
       listingRef={listingRef}
       isOwn={item.isOwner === true}
       onOpenProfile={() => setDealerOpen(true)}

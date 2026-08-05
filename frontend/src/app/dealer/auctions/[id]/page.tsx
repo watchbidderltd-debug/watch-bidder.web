@@ -569,7 +569,6 @@ export default function DealerAuctionDetailPage() {
       dealerId={auction.sellerId}
       dealerName={auction.dealerName!}
       dealerLocation={auction.dealerLocation}
-      storefrontHref={`/dealer/inventory/browse?dealer=${auction.sellerId}`}
       listingRef={listingRef}
       isOwn={isOwnListing}
       onOpenProfile={() => setDealerOpen(true)}
