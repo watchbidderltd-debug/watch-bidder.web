@@ -99,6 +99,20 @@ export function buyNowVisible(item: InventoryItemWithDealer): boolean {
   );
 }
 
+// Mirror of the backend's makeOffer gate (backend/src/offers/offers.service.ts):
+// an available listing is open to offers, and every available listing is —
+// there is no per-listing "accepts offers" flag to read. Says nothing about
+// askingPrice on purpose: a price-on-application item is offerable precisely
+// because it has no figure to agree on. One condition looser than the backend,
+// which also rejects a sender who already has an offer pending on the item;
+// that is not on the row, so it surfaces on submit instead.
+//
+// Drives both the offer button and the price module's offers indicator, so the
+// two cannot claim different things about the same listing.
+export function offersOpen(item: InventoryItemWithDealer): boolean {
+  return item.isOwner !== true && item.status === 'available';
+}
+
 /**
  * Link to one dealer's storefront: /dealer/inventory/browse filtered to that
  * dealer, which the backend hard-filters to status = 'available'. Built here

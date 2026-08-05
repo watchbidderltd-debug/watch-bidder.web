@@ -277,6 +277,23 @@ describe('rankSimilar', () => {
     expect(ids(rankSimilar(poa, [z, a], open))).toEqual(['aaa', 'zzz']);
   });
 
+  // The contract the auction discovery row rests on. An auction has no asking
+  // price, so AuctionsService.findSimilarInventory passes null rather than
+  // inventing one from the AI valuation or the seller's guide. That must leave a
+  // brand-matched row — model family first, then the rest of the brand — and
+  // must never fall through to another maker, because with no price to compare
+  // a tier-3 match would be arbitrary stock wearing a "similar" label.
+  it('keeps a null-price candidate inside its own brand', () => {
+    const auction = watch('auction', { askingPrice: null });
+    const family = watch('family', { model: 'Submariner' });
+    const sameBrand = watch('brand', { model: 'Daytona' });
+    const otherBrand = watch('other', { brand: 'Omega', model: 'Speedmaster' });
+
+    expect(
+      ids(rankSimilar(auction, [otherBrand, sameBrand, family], open)),
+    ).toEqual(['family', 'brand']);
+  });
+
   // The SQL already excludes it, but the rule must not be able to offer the
   // dealer the very listing they are standing on if that predicate is edited.
   it('never returns the item being viewed', () => {

@@ -31,6 +31,7 @@ import {
   priceBand,
   rankSimilar,
   SIMILAR_DEFAULTS,
+  type SimilarCandidate,
   type SimilarConfig,
 } from './similar-items';
 
@@ -229,10 +230,9 @@ export class InventoryService {
     return { minResults, priceBandPct };
   }
 
-  // Comparable stock to show beneath a listing, so a dealer who is not
-  // interested in this piece has somewhere to go. The tiering lives in the pure
-  // rule (similar-items.ts); this method only fetches the candidates it needs
-  // and dresses the survivors up like browse() rows.
+  // Comparable stock to show beneath an INVENTORY listing, so a dealer who is
+  // not interested in this piece has somewhere to go. Resolves the item being
+  // viewed and hands it to findSimilarTo, which owns the query.
   async findSimilar(itemId: string, viewerId: string) {
     const [current] = await this.db
       .select({
@@ -248,6 +248,20 @@ export class InventoryService {
 
     if (!current) throw new NotFoundException('Item not found');
 
+    return this.findSimilarTo(current, viewerId);
+  }
+
+  // The comparable-stock query, split out from findSimilar so an auction can
+  // reach it too (AuctionsService.findSimilarInventory). It takes an already
+  // resolved candidate rather than an id, which is the whole point: the thing
+  // being compared no longer has to be an inventory row.
+  //
+  // The tiering lives in the pure rule (similar-items.ts); this method only
+  // fetches the candidates it needs and dresses the survivors up like browse()
+  // rows. Auctions pass askingPrice: null — not a gap, but the same "price on
+  // application" path an unpriced inventory item takes, where the rule relaxes
+  // to same-brand matches and skips the price-only tier.
+  async findSimilarTo(current: SimilarCandidate, viewerId: string) {
     const config = await this.loadSimilarConfig();
     const band = priceBand(current.askingPrice, config.priceBandPct);
 
@@ -299,7 +313,9 @@ export class InventoryService {
       .where(
         and(
           this.availableFromOtherDealers(viewerId),
-          ne(dealerInventoryTable.id, itemId),
+          // A no-op when the candidate is an auction — an auction id can never
+          // match an inventory row — which is exactly what it should be.
+          ne(dealerInventoryTable.id, current.id),
           eligible,
         ),
       );

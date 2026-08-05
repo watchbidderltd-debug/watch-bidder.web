@@ -246,6 +246,11 @@ export class DealerController {
     return auction;
   }
 
+  @Get('auctions/:id/similar')
+  similar(@Param('id') id: string, @Req() req: { user: { id: string } }) {
+    return this.auctionsService.findSimilarInventory(id, req.user.id);
+  }
+
   @Post('auctions/:id/bid')
   async placeBid(
     @Param('id') id: string,

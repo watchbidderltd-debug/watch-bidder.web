@@ -21,6 +21,7 @@ import SimilarItems from '@/components/inventory/SimilarItems';
 import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
 import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
+import DealerListingReviews from '@/components/listing/DealerListingReviews';
 import ItemSpecifics from '@/components/listing/ItemSpecifics';
 import ListingInterestBadge from '@/components/listing/ListingInterestBadge';
 import ListingActionGroup, {
@@ -31,6 +32,7 @@ import ListingPageLayout from '@/components/listing/ListingPageLayout';
 import {
   buyNowVisible,
   fmtGbp,
+  offersOpen,
   wishlistAllowed,
   STATUS_META,
   type InventoryItemWithDealer,
@@ -159,7 +161,7 @@ export default function InventoryItemDetailPage() {
   const canWishlist = item.isOwner !== true && wishlistAllowed(item.status);
   // What the backend will actually accept, from the mirrored helper.
   const buyEnabled = buyNowVisible(item);
-  const offerEnabled = item.isOwner !== true && item.status === 'available';
+  const offerEnabled = offersOpen(item);
 
   // Travels with the message action so the owning dealer knows which of their
   // items an enquiry is about — the conversation itself is per-dealer, not
@@ -255,12 +257,35 @@ export default function InventoryItemDetailPage() {
     />
   );
 
+  // The pricing stance, in the module directly above the actions. The offers
+  // pill reads the SAME predicate as the offer button below it, so the two
+  // cannot disagree — a reserved or sold item shows its price with no pill,
+  // matching an offer action that is disabled or gone. "Price on application"
+  // is set a step down from a figure because it is a statement about the
+  // price, not one; and a sold figure is muted because it is what was asked,
+  // not a price anyone can still act on.
   const price = (
-    <p className="text-3xl font-bold text-black">
-      {item.askingPrice != null
-        ? fmtGbp(item.askingPrice)
-        : 'Price on application'}
-    </p>
+    <div className="space-y-2">
+      {item.askingPrice != null ? (
+        <p
+          className={`text-3xl font-bold ${
+            item.status === 'sold' ? 'text-neutral-5' : 'text-black'
+          }`}
+        >
+          {fmtGbp(item.askingPrice)}
+        </p>
+      ) : (
+        <p className="text-2xl font-bold text-neutral-2">
+          Price on application
+        </p>
+      )}
+      {offerEnabled && (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-semibold">
+          <Tag size={14} className="shrink-0" />
+          {item.askingPrice != null ? 'Offers welcome' : 'Offers only'}
+        </span>
+      )}
+    </div>
   );
 
   // One ordered list drives the desktop stack and the mobile bar, so the two can
@@ -391,6 +416,18 @@ export default function InventoryItemDetailPage() {
   // empty rather than sparse.
   const discovery = <SimilarItems itemId={item.id} />;
 
+  // Who you would be dealing with (slot 10). Shown on your own listing too, so
+  // the page reads the same for the dealer who owns it as for the dealer
+  // weighing it up. The rows stay read-only either way — replying to a review
+  // and reporting one as unfair belong on the profile, where the full history
+  // is, and the "See all N reviews" link goes there.
+  const socialProof = (
+    <DealerListingReviews
+      dealerId={item.dealerId}
+      dealerName={item.dealerName}
+    />
+  );
+
   return (
     <>
       <ListingPageLayout
@@ -405,6 +442,7 @@ export default function InventoryItemDetailPage() {
         itemSpecifics={itemSpecifics}
         description={description}
         discovery={discovery}
+        socialProof={socialProof}
         stickyActions={stickyActions}
       />
 

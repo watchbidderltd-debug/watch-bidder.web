@@ -73,6 +73,13 @@ export default function BuyNowModal({
         { expectedPrice: askingPrice },
       );
       setAgreed(data);
+      // Success moves the item on just as much as losing the race does: it is
+      // now reserved to this buyer. Without this the page behind the panel
+      // keeps its `available` copy, so closing it leaves the listing offering
+      // a purchase the dealer has already made. The mount condition below the
+      // page's modal is looser than the buy button's precisely so this
+      // refetch cannot unmount the panel mid-read.
+      onStale();
     } catch (e) {
       const body = apiErrorData(e);
       if (body?.code === 'ITEM_UNAVAILABLE') {

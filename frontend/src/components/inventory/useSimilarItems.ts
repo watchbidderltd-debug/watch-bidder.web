@@ -14,8 +14,19 @@ import type { InventoryItemWithDealer } from '@/lib/inventory';
  *
  * The minimum-results rule lives on the backend, which returns an empty array
  * rather than a sparse row, so there is no threshold to mirror here.
+ *
+ * `source` picks which listing the comparables are drawn *for*, not what they
+ * are drawn *from*: both endpoints return available dealer inventory, because
+ * that is the only stock a dealer can act on immediately and the only stock
+ * whose owner may safely be named. An auction's comparables are matched on
+ * brand and model alone — see AuctionsService.findSimilarInventory.
  */
-export default function useSimilarItems(itemId: string) {
+export type SimilarSource = 'inventory' | 'auction';
+
+export default function useSimilarItems(
+  itemId: string,
+  source: SimilarSource = 'inventory',
+) {
   const [items, setItems] = useState<InventoryItemWithDealer[]>([]);
   // `loadedFor` lags `itemId` until that item's fetch settles — loading is
   // derived from the gap, the same trick the browse page uses, so the effect
@@ -26,9 +37,10 @@ export default function useSimilarItems(itemId: string) {
 
   useEffect(() => {
     let active = true;
+    const base = source === 'auction' ? 'auctions' : 'inventory';
 
     api
-      .get<InventoryItemWithDealer[]>(`/dealer/inventory/${itemId}/similar`)
+      .get<InventoryItemWithDealer[]>(`/dealer/${base}/${itemId}/similar`)
       .then(({ data }) => {
         if (active) setItems(data);
       })
@@ -42,7 +54,7 @@ export default function useSimilarItems(itemId: string) {
     return () => {
       active = false;
     };
-  }, [itemId]);
+  }, [itemId, source]);
 
   return { items, loading };
 }
