@@ -12,12 +12,17 @@
 // Decision 2 — below the threshold this returns null, never the real number and
 // never 0. The low count does not leave this function, so no caller can leak it
 // by accident: not through the API response, not through the network tab. The
-// platform must never advertise that nobody wants an item, and a badge reading
-// "1 interested" is worse than no badge at all.
+// platform must never advertise that nobody wants an item.
+//
+// The default threshold is 1, so any interest at all is shown. That is a
+// deliberate launch setting while inventory is thin — a stricter gate would
+// hide the badge on essentially every listing. It is the knob to raise first
+// once the dealer base grows, since at 1 the badge can describe a single
+// identifiable dealer's browsing to a stranger.
 
 export const INTEREST_DEFAULTS = {
   windowDays: 7,
-  minDealers: 3,
+  minDealers: 1,
 } as const;
 
 export interface InterestConfig {

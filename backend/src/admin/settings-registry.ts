@@ -225,8 +225,8 @@ export const SETTINGS_REGISTRY: SettingDef[] = [
     key: 'listing_interest_min_dealers',
     label: 'Listing interest: minimum dealers',
     description:
-      'Distinct other dealers who must have viewed or saved a listing inside the window before the interest indicator appears. Below this nothing is shown at all — a low number reads as "nobody wants this" and is worse than no indicator. Raise it as the dealer base grows.',
-    defaultValue: 3,
+      'Distinct other dealers who must have viewed or saved a listing inside the window before the interest indicator appears. Below this nothing is shown at all — the platform never advertises that an item has no interest. Defaults to 1 so any interest shows while inventory is thin; raise it as the dealer base grows.',
+    defaultValue: 1,
     type: 'number',
     unit: 'dealers',
     min: 1,

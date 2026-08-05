@@ -65,10 +65,17 @@ describe('recentInterest', () => {
     expect(recentInterest(['a', 'a', 'b'], [], [], open)).toBe(2);
   });
 
-  // An admin may choose to show interest from a single dealer; the platform
-  // must not ship that by default, because at 1 the badge narrates one
-  // identifiable dealer's browsing to a stranger.
-  it('ships a default threshold above a single dealer', () => {
-    expect(INTEREST_DEFAULTS.minDealers).toBeGreaterThan(1);
+  // The shipped default shows any interest at all, which is the launch
+  // setting while inventory is thin — a stricter gate would hide the badge on
+  // essentially every listing. Asserted through the rule rather than by
+  // reading the constant, so raising the default silently breaks this.
+  it('shows a single interested dealer under the shipped defaults', () => {
+    expect(recentInterest(['a'], [], [], INTEREST_DEFAULTS)).toBe(1);
+  });
+
+  // Still nothing for an untouched listing, even at the permissive default.
+  // The floor is "no interest", not "one dealer" — a 0 must never render.
+  it('shows nothing for an untouched listing under the shipped defaults', () => {
+    expect(recentInterest([], [], [], INTEREST_DEFAULTS)).toBeNull();
   });
 });
