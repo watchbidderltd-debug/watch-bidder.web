@@ -72,6 +72,10 @@ export interface DealerPublicProfileData {
   starRating: { average: number | null; count: number };
   reviews: DealerReviewItem[];
   dealVolume: number;
+  // Watches this dealer currently has available — the same set the storefront
+  // grid lists, so the count on a "See other items" link always matches the
+  // number of tiles it opens.
+  stockCount: number;
   memberSince: string | null;
   // Peer vouching. `established` gates the badge; `vouchTrackRecord` is this
   // dealer's own record as a voucher ("Vouched N · K backed out"); `vouchedBy`
@@ -93,7 +97,7 @@ export interface DealerPublicProfileData {
 // they must not be able to drift apart.
 export type DealerReputationData = Pick<
   DealerPublicProfileData,
-  'dealerImage' | 'reliability' | 'starRating' | 'established'
+  'dealerImage' | 'reliability' | 'starRating' | 'established' | 'stockCount'
 >;
 
 // One row in the dealer's "vouches I've given" management view

@@ -19,6 +19,7 @@ import {
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import StripeSetupModal from "@/components/StripeSetupModal";
+import ItemSpecifics from "@/components/listing/ItemSpecifics";
 import ListingGallery from "@/components/listing/ListingGallery";
 import ListingPageLayout from "@/components/listing/ListingPageLayout";
 
@@ -44,6 +45,7 @@ interface Auction {
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
   dealerRadiusMiles: number | null;
+  expectedPrice?: number | null;
 }
 
 interface Bid {
@@ -74,13 +76,6 @@ function formatTimeLeft(endsAt: string, now: number) {
     min: String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, "0"),
     sec: String(Math.floor((diff / 1000) % 60)).padStart(2, "0"),
   };
-}
-
-function accessoryTags(hasBox: boolean, hasPapers: boolean) {
-  const tags = [];
-  if (hasBox) tags.push("Box");
-  if (hasPapers) tags.push("Papers");
-  return tags;
 }
 
 export default function AuctionDetail({ auction }: { auction: Auction }) {
@@ -180,30 +175,6 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   const handleStripeCancel = () => {
     setShowStripeModal(false);
   };
-
-  const tags = accessoryTags(auction.hasBox, auction.hasPapers);
-
-  const details = [
-    { label: "Brand", value: auction.brand },
-    { label: "Model", value: auction.model },
-    auction.reference && { label: "Reference", value: auction.reference },
-    auction.serial && { label: "Serial", value: auction.serial },
-    auction.year && { label: "Year", value: auction.year },
-    { label: "Condition", value: auction.condition?.toUpperCase() },
-    {
-      label: "Fulfilment",
-      value:
-        [auction.fulfilmentShip && "Ship", auction.fulfilmentMeetup && "Meetup"]
-          .filter(Boolean)
-          .join(", ") || "—",
-    },
-    {
-      label: "Dealer Reach",
-      value: auction.dealerRadiusMiles
-        ? `Within ${auction.dealerRadiusMiles} miles`
-        : "Nationwide",
-    },
-  ].filter(Boolean) as { label: string; value: string }[];
 
   // ── Layout slots ──────────────────────────────────────────────────────────
 
@@ -359,13 +330,13 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
   // rendered line but does NOT lower the element's min-content width, so a
   // single unbroken token still widens the page. `anywhere` does both.
   const title = (
-    <h1 className="text-xl md:text-2xl font-semibold text-black min-w-0 wrap-anywhere">
+    <h1 className="text-2xl font-bold text-black min-w-0 wrap-anywhere">
       {watchName}
     </h1>
   );
 
   const price = (
-    <div className="bg-white border border-neutral-8 p-5">
+    <div className="bg-white border border-neutral-8 rounded-xl p-5">
       <h2 className="text-base font-semibold text-black mb-4">Auction Info</h2>
 
       {/* Countdown */}
@@ -383,7 +354,7 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
               key={t.label}
               className="bg-neutral-9 border border-neutral-8 rounded-lg py-2 text-center"
             >
-              <span className="block text-lg font-bold text-black">
+              <span className="block text-lg font-bold text-black tabular-nums">
                 {t.value}
               </span>
               <span className="text-[10px] text-neutral-4 uppercase">
@@ -393,6 +364,25 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
           ))}
         </div>
       </div>
+
+      {/* The seller's own guide price — non-binding, hidden when unset. Same
+          position as the dealer auction card, so both views of one listing put
+          it in the same place. */}
+      {auction.expectedPrice != null && auction.expectedPrice > 0 && (
+        <div className="py-3 border-t border-neutral-8">
+          <div className="flex items-center justify-between gap-3 mb-0.5">
+            <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
+              Your Guide Price
+            </span>
+            <span className="text-sm font-bold text-black min-w-0 text-right break-words">
+              £{auction.expectedPrice.toLocaleString()}
+            </span>
+          </div>
+          <p className="text-xs text-neutral-5">
+            Non-binding guide — bids can be above or below.
+          </p>
+        </div>
+      )}
 
       {/* Estimate */}
       <div className="py-3 border-y border-neutral-8">
@@ -433,10 +423,14 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
     </div>
   );
 
+  // Rail geometry from ListingActionGroup's `stack` recipe (py-3 px-4 text-sm),
+  // but the width is scoped to `lg` — below that breakpoint the info group runs
+  // at full content width, and a full-bleed red button for an irreversible
+  // action would out-shout the per-row Accept in the bid list.
   const primaryActions = isActive ? (
     <button
       onClick={() => setShowConfirm(true)}
-      className="text-xs font-semibold text-error border border-error/30 px-3 py-1.5 rounded-lg hover:bg-error/5 transition-colors"
+      className="inline-flex w-auto lg:w-full items-center justify-center gap-1.5 rounded-lg border border-error/30 px-4 py-3 text-sm font-semibold text-error hover:bg-error/5 transition-colors"
     >
       Close Auction
     </button>
@@ -445,57 +439,76 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
       onClick={() =>
         router.push(`/seller/listings/new?relistFrom=${auction.id}`)
       }
-      className="flex items-center gap-1.5 text-xs font-semibold text-primary border border-primary/30 px-3 py-1.5 rounded-lg hover:bg-primary/5 transition-colors"
+      className="inline-flex w-auto lg:w-full items-center justify-center gap-1.5 rounded-lg border border-primary/30 px-4 py-3 text-sm font-semibold text-primary hover:bg-primary/5 transition-colors"
     >
-      <RotateCcw className="w-3.5 h-3.5" />
+      <RotateCcw className="w-4 h-4" />
       Re-list
     </button>
   ) : null;
 
+  // The same rows a dealer sees on this auction, so the two views of one
+  // listing cannot drift. Box and papers are stated either way — their absence
+  // is the information. Dealer Reach is seller-only: it is the audience the
+  // seller chose, and it stays.
   const itemSpecifics = (
-    <div className="bg-white border border-neutral-8 p-5">
-      <h2 className="text-base font-semibold text-black mb-3">Watch Details</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-0">
-        {details.map(({ label, value }) => (
-          <div
-            key={label}
-            className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8"
-          >
-            <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
-              {label}
-            </span>
-            <span className="text-sm font-medium text-black min-w-0 text-right wrap-anywhere">
-              {value}
-            </span>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8">
-          <span className="text-xs text-neutral-4 uppercase tracking-wide font-medium shrink-0">
-            Included
-          </span>
-          {tags.length > 0 ? (
-            <div className="flex flex-wrap gap-1 justify-end">
-              {tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <span className="text-sm font-medium text-black">Watch Only</span>
-          )}
-        </div>
-      </div>
-    </div>
+    <ItemSpecifics
+      rows={[
+        auction.brand && { label: "Brand", value: auction.brand },
+        auction.model && { label: "Model", value: auction.model },
+        auction.reference && { label: "Reference", value: auction.reference },
+        auction.serial && { label: "Serial", value: auction.serial },
+        auction.year && { label: "Year", value: auction.year },
+        auction.condition && { label: "Condition", value: auction.condition },
+        {
+          label: "Box",
+          value: auction.hasBox ? "Included" : "Not included",
+          muted: !auction.hasBox,
+        },
+        {
+          label: "Papers",
+          value: auction.hasPapers ? "Included" : "Not included",
+          muted: !auction.hasPapers,
+        },
+        // Never omitted: fulfilment is a seller module the ticket requires kept,
+        // and the create-auction DTO has no at-least-one rule, so a row with
+        // both flags false is persistable. Muted fallback, not a vanished row.
+        {
+          label: "Fulfilment",
+          value:
+            auction.fulfilmentShip || auction.fulfilmentMeetup ? (
+              <span className="flex flex-wrap gap-1.5 justify-end">
+                {auction.fulfilmentShip && (
+                  <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                    Shipping
+                  </span>
+                )}
+                {auction.fulfilmentMeetup && (
+                  <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                    Meetup
+                  </span>
+                )}
+              </span>
+            ) : (
+              "Not specified"
+            ),
+          muted: !auction.fulfilmentShip && !auction.fulfilmentMeetup,
+        },
+        {
+          label: "Dealer Reach",
+          value: auction.dealerRadiusMiles
+            ? `Within ${auction.dealerRadiusMiles} miles`
+            : "Nationwide",
+        },
+      ]}
+    />
   );
 
   const description = auction.description ? (
-    <div className="bg-white border border-neutral-8 p-5">
+    <div className="bg-white border border-neutral-8 rounded-xl p-5">
       <h2 className="text-base font-semibold text-black mb-3">Seller Notes</h2>
-      <p className="text-sm text-neutral-3 leading-relaxed wrap-anywhere">
+      {/* whitespace-pre-line is load-bearing: sellers type multi-line notes and
+          the newlines are the structure. Without it they collapse into a wall. */}
+      <p className="text-sm text-neutral-3 leading-relaxed whitespace-pre-line wrap-anywhere">
         {auction.description}
       </p>
     </div>
@@ -503,12 +516,9 @@ export default function AuctionDetail({ auction }: { auction: Auction }) {
 
   const socialProof = (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
-        <h2 className="text-lg font-semibold text-black">
-          {showAllBids ? "All Bids" : "Top Bids"}
-        </h2>
-
-      </div>
+      <h2 className="text-base font-semibold text-black mb-4">
+        {showAllBids ? "All Bids" : "Top Bids"}
+      </h2>
 
       {bids.length === 0 ? (
         <p className="text-sm text-neutral-4">No bids yet.</p>

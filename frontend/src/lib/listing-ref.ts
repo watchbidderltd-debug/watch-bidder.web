@@ -81,9 +81,13 @@ export function listingRefFromMetadata(
  * guard. Callers on seller surfaces render the label without the link.
  */
 export function listingRefHref(ref: ListingRef): string {
+  // Encoded, not interpolated raw: ids arrive through the query string, and a
+  // crafted one full of ../ would otherwise resolve to a different route. Real
+  // ids are uuids or Better Auth tokens, so encoding never changes them.
+  const id = encodeURIComponent(ref.id);
   return ref.kind === 'auction'
-    ? `/dealer/auctions/${ref.id}`
-    : `/dealer/inventory/${ref.id}`;
+    ? `/dealer/auctions/${id}`
+    : `/dealer/inventory/${id}`;
 }
 
 /**

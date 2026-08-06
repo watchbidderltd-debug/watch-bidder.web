@@ -28,6 +28,7 @@ import {
   transactionsTable,
   dealerApplicationsTable,
   dealerDocumentsTable,
+  dealerInventoryTable,
   dealsTable,
   reviewContestsTable,
   reviewsTable,
@@ -38,6 +39,12 @@ import { computeReliability, type Reliability } from './reliability';
 import { S3Service } from '../s3/s3.service';
 import { StripeService } from '../stripe/stripe.service';
 import { VouchesService } from '../vouches/vouches.service';
+
+// How many reviews the listing-page section renders inline. The rest are one
+// click away on the profile, which lists every one. Five because the rows are
+// tall (avatar, outcome tag, comment, optional dealer reply) and a wall of them
+// at the foot of a listing is not social proof, it is a second page.
+const RECENT_REVIEWS_LIMIT = 5;
 
 @Injectable()
 export class UsersService {
@@ -270,6 +277,53 @@ export class UsersService {
     };
   }
 
+  // The dealer's written reviews, newest first. Removed reviews (removedAt set)
+  // never appear, so a moderated review is gone from every presentation at once.
+  //
+  // `contestStatus` drives the "under review" tag while an appeal is open and
+  // tells the owner's UI a review can no longer be contested. Upheld contests
+  // surface as null — an upheld review looks like any other; only an open
+  // dispute is flagged. Removed reviews never reach this list at all.
+  //
+  // Shared by the full profile (no limit) and the listing-page section
+  // (RECENT_REVIEWS_LIMIT), same reason as starRatingFor: two copies of this
+  // query would let the listing and the profile disagree about which reviews a
+  // dealer has, or render the same review two different ways.
+  private reviewsFor(dealerId: string, limit?: number) {
+    const reviewer = alias(userTable, 'review_author');
+    const query = this.db
+      .select({
+        id: reviewsTable.id,
+        rating: reviewsTable.rating,
+        comment: reviewsTable.comment,
+        outcome: reviewsTable.outcome,
+        createdAt: reviewsTable.createdAt,
+        reviewerId: reviewer.id,
+        reviewerName: reviewer.name,
+        reviewerImage: reviewer.image,
+        reply: reviewsTable.reply,
+        repliedAt: reviewsTable.repliedAt,
+        contestStatus: sql<
+          string | null
+        >`CASE WHEN ${reviewContestsTable.status} = 'open' THEN 'open' WHEN ${reviewContestsTable.id} IS NOT NULL THEN 'resolved' ELSE NULL END`,
+      })
+      .from(reviewsTable)
+      .innerJoin(reviewer, eq(reviewer.id, reviewsTable.reviewerId))
+      .leftJoin(
+        reviewContestsTable,
+        eq(reviewContestsTable.reviewId, reviewsTable.id),
+      )
+      .where(
+        and(
+          eq(reviewsTable.subjectId, dealerId),
+          isNull(reviewsTable.removedAt),
+        ),
+      )
+      .orderBy(desc(reviewsTable.createdAt));
+
+    return limit === undefined ? query : query.limit(limit);
+  }
+
   // Target lookup plus the access gate, shared by both public dealer reads.
   // Kept in one place because this is what preserves blind bidding: dealers may
   // view any dealer, but a seller may only view a dealer they have an initiated
@@ -350,6 +404,24 @@ export class UsersService {
     return { target, viewerRole };
   }
 
+  // How many watches this dealer currently has on the marketplace — the exact
+  // set GET /dealer/inventory/dealer/:id returns, so the count beside the
+  // "See other items" link and the grid it opens can never disagree. Covered by
+  // dealer_inventory_dealer_status_idx, so both dealer reads can afford it
+  // inline rather than making the listing page pay for a second request.
+  private async availableStockCount(dealerId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(dealerInventoryTable)
+      .where(
+        and(
+          eq(dealerInventoryTable.dealerId, dealerId),
+          eq(dealerInventoryTable.status, 'available'),
+        ),
+      );
+    return row?.count ?? 0;
+  }
+
   // The trust signals on their own — star rating, reliability and the
   // Established flag — for the dealer identity block on a listing page.
   // Deliberately not getPublicDealerProfile: that also loads every written
@@ -361,10 +433,11 @@ export class UsersService {
 
     // standingFor, not profileVouchInfo: the latter also resolves the "vouched
     // by" list and whether this viewer may vouch — fields a listing never shows.
-    const [reliability, starRating, standing] = await Promise.all([
+    const [reliability, starRating, standing, stockCount] = await Promise.all([
       this.reliabilityFor([target.dealerId]),
       this.starRatingFor(target.dealerId),
       this.vouches.standingFor([target.dealerId]),
+      this.availableStockCount(target.dealerId),
     ]);
 
     // Zero-defaults rather than absent keys, same as searchDealers: a dealer with
@@ -375,6 +448,38 @@ export class UsersService {
       reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
       starRating,
       established: standing.get(target.dealerId)?.established ?? false,
+      stockCount,
+    };
+  }
+
+  // Star rating, reliability and the most recent reviews — the reviews section
+  // at the foot of a dealer-owned listing. Neither existing read fits:
+  // /reputation is deliberately three numbers and is shared with the identity
+  // block that shows only those numbers, and getPublicDealerProfile also loads
+  // every review, deal volume, tenure and vouch state.
+  //
+  // The summary and the rows come from one response on purpose: a section that
+  // says "4.8 (12)" above a list drawn from a second request could show a rating
+  // that does not match the reviews under it. Same gate as both, so nothing new
+  // is exposed — a seller still cannot read a dealer they have no transaction
+  // with, and a suspended dealer still 404s.
+  async getDealerRecentReviews(viewerId: string, targetId: string) {
+    const { target } = await this.loadViewableDealer(viewerId, targetId);
+
+    const [reliability, starRating, reviews] = await Promise.all([
+      this.reliabilityFor([target.dealerId]),
+      this.starRatingFor(target.dealerId),
+      this.reviewsFor(target.dealerId, RECENT_REVIEWS_LIMIT),
+    ]);
+
+    // Zero-defaults rather than absent keys, same as getDealerReputation: a
+    // dealer with no history is "new", not missing. starRating.count is the
+    // dealer's whole non-removed total, not the number of rows returned — it is
+    // what the "See all N reviews" link counts.
+    return {
+      reliability: reliability.get(target.dealerId) ?? computeReliability(0, 0),
+      starRating,
+      reviews,
     };
   }
 
@@ -392,40 +497,9 @@ export class UsersService {
     const reliability = await this.reliabilityFor([target.dealerId]);
     const starRating = await this.starRatingFor(target.dealerId);
 
-    // `contestStatus` drives the "under review" tag while an appeal is open and
-    // tells the owner's UI a review can no longer be contested. Upheld contests
-    // surface as null — an upheld review looks like any other; only an open
-    // dispute is flagged. Removed reviews never reach this list at all.
-    const reviewer = alias(userTable, 'review_author');
-    const reviews = await this.db
-      .select({
-        id: reviewsTable.id,
-        rating: reviewsTable.rating,
-        comment: reviewsTable.comment,
-        outcome: reviewsTable.outcome,
-        createdAt: reviewsTable.createdAt,
-        reviewerId: reviewer.id,
-        reviewerName: reviewer.name,
-        reviewerImage: reviewer.image,
-        reply: reviewsTable.reply,
-        repliedAt: reviewsTable.repliedAt,
-        contestStatus: sql<
-          string | null
-        >`CASE WHEN ${reviewContestsTable.status} = 'open' THEN 'open' WHEN ${reviewContestsTable.id} IS NOT NULL THEN 'resolved' ELSE NULL END`,
-      })
-      .from(reviewsTable)
-      .innerJoin(reviewer, eq(reviewer.id, reviewsTable.reviewerId))
-      .leftJoin(
-        reviewContestsTable,
-        eq(reviewContestsTable.reviewId, reviewsTable.id),
-      )
-      .where(
-        and(
-          eq(reviewsTable.subjectId, target.dealerId),
-          isNull(reviewsTable.removedAt),
-        ),
-      )
-      .orderBy(desc(reviewsTable.createdAt));
+    // No limit here: the profile is the full history the listing-page section
+    // links out to.
+    const reviews = await this.reviewsFor(target.dealerId);
 
     const [volumeRow] = await this.db
       .select({ count: sql<number>`count(*)::int` })
@@ -439,6 +513,8 @@ export class UsersService {
           ),
         ),
       );
+
+    const stockCount = await this.availableStockCount(target.dealerId);
 
     // user.createdAt is Better-Auth-managed and not in schema.ts — read raw.
     const memberSinceRes = await this.db.execute(
@@ -466,6 +542,7 @@ export class UsersService {
       starRating,
       reviews,
       dealVolume: volumeRow?.count ?? 0,
+      stockCount,
       memberSince,
       ...vouchInfo,
     };

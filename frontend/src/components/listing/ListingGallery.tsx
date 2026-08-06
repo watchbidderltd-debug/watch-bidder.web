@@ -28,10 +28,12 @@ export interface ListingGalleryProps {
   /** Empty-state icon: `Package` on inventory/auction, `Watch` on seller. */
   emptyIcon: LucideIcon;
   /**
-   * Control floated over the hero — currently the wishlist heart. Rendered
-   * inside the hero's relative box, so pass something absolutely positioned.
-   * Keep it in a top corner: the arrows sit at the vertical middle and the
-   * dots sit below the hero, and it must never cover either.
+   * Controls floated over the hero — currently the wishlist heart (top-right)
+   * and the recent-interest badge (top-left). Rendered inside the hero's
+   * relative box, so pass something absolutely positioned; pass a fragment for
+   * more than one, so each stays a direct child of that box. Keep them in the
+   * top corners: the arrows sit at the vertical middle and the dots sit below
+   * the hero, and an overlay must never cover either.
    */
   overlay?: React.ReactNode;
 }

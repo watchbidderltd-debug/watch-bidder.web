@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   and,
@@ -26,6 +27,7 @@ import { StripeService } from '../stripe/stripe.service';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { InventoryService } from '../inventory/inventory.service';
 import {
   auctionsTable,
   bidsTable,
@@ -47,6 +49,7 @@ export class AuctionsService {
     private settings: PlatformSettingsService,
     private promotions: PromotionsService,
     private notifications: NotificationsService,
+    private inventory: InventoryService,
   ) {}
 
   async create(
@@ -472,6 +475,41 @@ export class AuctionsService {
         ownerLocation,
       }),
     };
+  }
+
+  // The discovery row beneath an auction: comparable stock a dealer can act on
+  // right now. It draws from inventory rather than from other auctions because
+  // inventory is dealer-to-dealer only, so every card can safely name its owner
+  // — an auction card could not, since a public auction's seller must stay
+  // anonymous.
+  //
+  // askingPrice is null on purpose. An auction has no asking price, and deriving
+  // one from the AI valuation or the seller's non-binding guide would put an
+  // invented number in charge of what a dealer sees. Null is a path the rule
+  // already takes for unpriced inventory: same brand and model family first,
+  // then same brand, and the price-only tier is skipped entirely.
+  //
+  // No visibility check beyond the inventory rule's own: findOneForDealer serves
+  // any auction by id to any dealer, so gating this row alone would tell a
+  // dealer nothing the detail page above it has not already told them.
+  async findSimilarInventory(auctionId: string, dealerId: string) {
+    const [auction] = await this.db
+      .select({
+        id: auctionsTable.id,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        createdAt: auctionsTable.createdAt,
+      })
+      .from(auctionsTable)
+      .where(eq(auctionsTable.id, auctionId))
+      .limit(1);
+
+    if (!auction) throw new NotFoundException('Auction not found');
+
+    return this.inventory.findSimilarTo(
+      { ...auction, askingPrice: null },
+      dealerId,
+    );
   }
 
   async findForDealer(dealerId: string) {

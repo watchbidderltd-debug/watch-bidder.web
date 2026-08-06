@@ -128,6 +128,19 @@ export const DEAL_STATUS_META: Record<
   cancelled: { label: 'Cancelled', badge: 'bg-neutral-8 text-neutral-4' },
 };
 
+// The parsed error body from an axios failure, or null. Callers branch on the
+// backend's machine-readable `code` (and any fields sent alongside it) rather
+// than matching on the human message, which is free to be reworded.
+export function apiErrorData(e: unknown): Record<string, unknown> | null {
+  const data =
+    typeof e === 'object' && e !== null && 'response' in e
+      ? (e as { response?: { data?: unknown } }).response?.data
+      : undefined;
+  return typeof data === 'object' && data !== null
+    ? (data as Record<string, unknown>)
+    : null;
+}
+
 // Pull a human message out of an axios error, falling back to a default.
 export function apiErrorMessage(e: unknown, fallback: string): string {
   const message =

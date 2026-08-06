@@ -22,8 +22,11 @@ import api from '@/lib/api';
 import DealerProfileSheet from '@/components/dealer/DealerProfileSheet';
 import DealerVerifiedBadge from '@/components/dealer/DealerVerifiedBadge';
 import DealerIdentityBlock from '@/components/listing/DealerIdentityBlock';
+import DealerListingReviews from '@/components/listing/DealerListingReviews';
+import ItemSpecifics from '@/components/listing/ItemSpecifics';
 import ListingGallery from '@/components/listing/ListingGallery';
 import ListingPageLayout from '@/components/listing/ListingPageLayout';
+import SimilarItems from '@/components/inventory/SimilarItems';
 import { listingRefLabel, type ListingRef } from '@/lib/listing-ref';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -569,7 +572,6 @@ export default function DealerAuctionDetailPage() {
       dealerId={auction.sellerId}
       dealerName={auction.dealerName!}
       dealerLocation={auction.dealerLocation}
-      storefrontHref={`/dealer/inventory/browse?dealer=${auction.sellerId}`}
       listingRef={listingRef}
       isOwn={isOwnListing}
       onOpenProfile={() => setDealerOpen(true)}
@@ -735,71 +737,51 @@ export default function DealerAuctionDetailPage() {
     </div>
   ) : null;
 
+  // Every optional field takes the same `&&` omission idiom, so an empty
+  // reference or year drops out instead of rendering a dash. Box and papers are
+  // the exception the shared component documents: their absence is itself
+  // information a bidder prices on, so they are stated either way.
   const itemSpecifics = (
-    <div className="bg-white border border-neutral-8 rounded-xl p-5">
-      <h2 className="text-base font-semibold text-black mb-3">
-        Watch Details
-      </h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
-        {[
-          { label: 'Brand', value: auction.brand },
-          { label: 'Model', value: auction.model },
-          { label: 'Reference', value: auction.reference || '—' },
-          { label: 'Serial', value: auction.serial || '—' },
-          { label: 'Year', value: auction.year || '—' },
-          { label: 'Condition', value: auction.condition },
-        ].map(({ label, value }) => (
-          <div
-            key={label}
-            className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8"
-          >
-            <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
-              {label}
+    <ItemSpecifics
+      rows={[
+        auction.brand && { label: 'Brand', value: auction.brand },
+        auction.model && { label: 'Model', value: auction.model },
+        auction.reference && { label: 'Reference', value: auction.reference },
+        auction.serial && { label: 'Serial', value: auction.serial },
+        auction.year && { label: 'Year', value: auction.year },
+        auction.condition && { label: 'Condition', value: auction.condition },
+        {
+          label: 'Box',
+          value: auction.hasBox ? 'Included' : 'Not included',
+          muted: !auction.hasBox,
+        },
+        {
+          label: 'Papers',
+          value: auction.hasPapers ? 'Included' : 'Not included',
+          muted: !auction.hasPapers,
+        },
+        // Auction-only, and pills rather than text — which is what SpecRow's
+        // ReactNode value type is there for. Omitted when the seller offered
+        // neither, since an empty pill row states nothing.
+        (auction.fulfilmentShip || auction.fulfilmentMeetup) && {
+          label: 'Fulfilment',
+          value: (
+            <span className="flex flex-wrap gap-1.5 justify-end">
+              {auction.fulfilmentShip && (
+                <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                  Shipping
+                </span>
+              )}
+              {auction.fulfilmentMeetup && (
+                <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
+                  Meetup
+                </span>
+              )}
             </span>
-            <span className="text-sm font-medium text-black capitalize min-w-0 text-right wrap-anywhere">
-              {value}
-            </span>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8">
-          <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
-            Included
-          </span>
-          <div className="flex flex-wrap gap-1.5 justify-end">
-            {auction.hasBox && (
-              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                Box
-              </span>
-            )}
-            {auction.hasPapers && (
-              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                Papers
-              </span>
-            )}
-            {!auction.hasBox && !auction.hasPapers && (
-              <span className="text-sm font-medium text-black">Watch only</span>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-8">
-          <span className="text-[11px] text-neutral-4 uppercase tracking-wide font-medium shrink-0">
-            Fulfilment
-          </span>
-          <div className="flex flex-wrap gap-1.5 justify-end">
-            {auction.fulfilmentShip && (
-              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                Shipping
-              </span>
-            )}
-            {auction.fulfilmentMeetup && (
-              <span className="px-2 py-0.5 text-xs font-medium bg-neutral-9 border border-neutral-7 rounded-full text-neutral-2">
-                Meetup
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+          ),
+        },
+      ]}
+    />
   );
 
   const description = auction.description ? (
@@ -807,11 +789,20 @@ export default function DealerAuctionDetailPage() {
       <h2 className="text-base font-semibold text-black mb-3">
         Seller Notes
       </h2>
-      <p className="text-sm text-neutral-3 leading-relaxed wrap-anywhere">
+      {/* whitespace-pre-line is load-bearing: sellers type multi-line notes and
+          the newlines are the structure. Without it they collapse into a wall. */}
+      <p className="text-sm text-neutral-3 leading-relaxed whitespace-pre-line wrap-anywhere">
         {auction.description}
       </p>
     </div>
   ) : null;
+
+  // Somewhere to go when this piece is not the one. Draws available inventory
+  // matched on brand and model — an auction has no asking price to band around,
+  // so the rule falls back to the same path an unpriced listing takes.
+  // SimilarItems renders null when too few comparables come back, so the slot
+  // stays empty rather than sparse.
+  const discovery = <SimilarItems itemId={auction.id} source="auction" />;
 
   // Open bids — dealer-to-dealer, visible to all bidding dealers
   const liveBids = isOpenBidAuction ? (
@@ -956,13 +947,30 @@ export default function DealerAuctionDetailPage() {
     </div>
   ) : null;
 
+  // Who you would be dealing with. Gated on showDealerIdentity alone, so it
+  // tracks the identity block at the top exactly: dealer-to-dealer listings get
+  // it, seller-owned ('public') auctions never do because there is no owner
+  // identity to show. Your own listing included — the page reads the same for
+  // the dealer who owns it as for the dealer weighing it up.
+  const dealerReviews = showDealerIdentity ? (
+    <DealerListingReviews
+      dealerId={auction.sellerId}
+      dealerName={auction.dealerName!}
+    />
+  ) : null;
+
+  // Bids before reviews: this listing's live state is actionable within seconds,
+  // the counterparty's record is background. On your own listing that reads
+  // ownBids then reviews; on someone else's, liveBids then reviews.
+  //
   // Gate the wrapper too — an always-rendered empty div would still take a
   // space-y-6 gap in the layout.
   const socialProof =
-    liveBids || ownBids ? (
+    liveBids || ownBids || dealerReviews ? (
       <div className="space-y-6">
         {liveBids}
         {ownBids}
+        {dealerReviews}
       </div>
     ) : null;
 
@@ -1088,6 +1096,7 @@ export default function DealerAuctionDetailPage() {
         primaryActions={primaryActions}
         itemSpecifics={itemSpecifics}
         description={description}
+        discovery={discovery}
         socialProof={socialProof}
         stickyActions={stickyActions}
       />

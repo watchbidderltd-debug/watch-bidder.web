@@ -22,4 +22,16 @@ export class DealerProfileController {
   getReputation(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     return this.usersService.getDealerReputation(req.user.id, id);
   }
+
+  // The rating summary plus the handful of most recent reviews, for the section
+  // at the foot of a dealer-owned listing. Between the two reads above: more
+  // than the three numbers the identity block needs, far less than the whole
+  // card. Same access gate as both.
+  @Get(':id/reviews')
+  getRecentReviews(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.usersService.getDealerRecentReviews(req.user.id, id);
+  }
 }

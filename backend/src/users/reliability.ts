@@ -23,6 +23,8 @@ export function computeReliability(
 ): Reliability {
   const total = completed + backouts;
   const percent =
-    total < RELIABILITY_MIN_DEALS ? null : Math.round((completed / total) * 100);
+    total < RELIABILITY_MIN_DEALS
+      ? null
+      : Math.round((completed / total) * 100);
   return { percent, completed, backouts };
 }

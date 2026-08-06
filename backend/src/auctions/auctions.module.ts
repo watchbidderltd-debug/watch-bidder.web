@@ -14,6 +14,7 @@ import { PlatformSettingsModule } from '../platform-settings/platform-settings.m
 import { PromotionsModule } from '../promotions/promotions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TrackingModule } from '../tracking/tracking.module';
+import { InventoryModule } from '../inventory/inventory.module';
 import { AuctionSweepService } from './auction-sweep.service';
 
 @Module({
@@ -25,6 +26,9 @@ import { AuctionSweepService } from './auction-sweep.service';
     PromotionsModule,
     NotificationsModule,
     TrackingModule,
+    // Supplies the comparable-stock query behind the auction discovery row.
+    // One-directional: InventoryModule imports nothing from auctions.
+    InventoryModule,
   ],
   controllers: [AuctionsController, DealerController],
   providers: [

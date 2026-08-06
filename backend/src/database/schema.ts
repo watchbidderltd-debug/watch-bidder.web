@@ -233,6 +233,9 @@ export const dealerInventoryFavouritesTable = pgTable(
       t.itemId,
     ),
     index('dealer_inventory_favourites_dealer_idx').on(t.dealerId),
+    // Item-first: counting who saved one listing, for the recent-interest
+    // badge. The dealer-keyed indexes above cannot serve it.
+    index('dealer_inventory_favourites_item_idx').on(t.itemId),
   ],
 );
 
@@ -259,6 +262,9 @@ export const dealerRecentViewsTable = pgTable(
       t.itemId,
     ),
     index('dealer_recent_views_dealer_viewed_idx').on(t.dealerId, t.viewedAt),
+    // Item-first: counting distinct dealers who opened one listing, for the
+    // recent-interest badge. The dealer-keyed index above cannot serve it.
+    index('dealer_recent_views_item_idx').on(t.itemType, t.itemId),
   ],
 );
 

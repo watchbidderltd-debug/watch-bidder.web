@@ -13,6 +13,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { DealerGuard } from '../auth/dealer.guard';
 import { OffersService } from './offers.service';
+import { BuyAtAskingPriceDto } from './dto/buy-at-asking-price.dto';
 import { ContestReviewDto } from './dto/contest-review.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -33,6 +34,15 @@ export class OffersController {
     @Req() req: { user: { id: string } },
   ) {
     return this.offers.makeOffer(itemId, req.user.id, dto);
+  }
+
+  @Post('inventory/:itemId/buy')
+  buyAtAskingPrice(
+    @Param('itemId') itemId: string,
+    @Body() dto: BuyAtAskingPriceDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.offers.buyAtAskingPrice(itemId, req.user.id, dto);
   }
 
   @Get('offers/sent')

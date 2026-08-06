@@ -185,4 +185,52 @@ export const SETTINGS_REGISTRY: SettingDef[] = [
     max: 50,
     step: 1,
   },
+  {
+    key: 'similar_items_min_results',
+    label: 'Similar items: minimum row size',
+    description:
+      'Comparable listings needed before the "Similar items" row appears beneath a listing. Below this the section is hidden rather than shown half-empty. Defaults to 1 so any comparable gets a row while inventory is thin; raise it as inventory grows.',
+    defaultValue: 1,
+    type: 'number',
+    unit: 'items',
+    min: 1,
+    max: 20,
+    step: 1,
+  },
+  {
+    key: 'similar_items_price_band',
+    label: 'Similar items: price band',
+    description:
+      "How far either side of a listing's asking price another item still counts as comparable. 25% puts a £10,000 watch against £7,500–£12,500. Widen it while inventory is thin.",
+    defaultValue: 0.25, // 25%
+    type: 'percent',
+    unit: '%',
+    min: 0.01,
+    max: 2,
+    step: 5,
+  },
+  {
+    key: 'listing_interest_window_days',
+    label: 'Listing interest: recent window',
+    description:
+      'How far back a view or wishlist save still counts as recent interest on a listing. Shorter keeps the indicator meaning "right now"; longer makes it appear more often while inventory is thin. Note each dealer only keeps their 50 most recent views, so a very long window buys less than it looks like it does.',
+    defaultValue: 7,
+    type: 'number',
+    unit: 'days',
+    min: 1,
+    max: 90,
+    step: 1,
+  },
+  {
+    key: 'listing_interest_min_dealers',
+    label: 'Listing interest: minimum dealers',
+    description:
+      'Distinct other dealers who must have viewed or saved a listing inside the window before the interest indicator appears. Below this nothing is shown at all — the platform never advertises that an item has no interest. Defaults to 1 so any interest shows while inventory is thin; raise it as the dealer base grows.',
+    defaultValue: 1,
+    type: 'number',
+    unit: 'dealers',
+    min: 1,
+    max: 50,
+    step: 1,
+  },
 ];

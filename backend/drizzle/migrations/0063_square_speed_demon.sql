@@ -1,0 +1,2 @@
+CREATE INDEX "dealer_inventory_favourites_item_idx" ON "dealer_inventory_favourites" USING btree ("item_id");--> statement-breakpoint
+CREATE INDEX "dealer_recent_views_item_idx" ON "dealer_recent_views" USING btree ("item_type","item_id");

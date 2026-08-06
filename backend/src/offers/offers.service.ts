@@ -25,6 +25,14 @@ import {
   userTable,
 } from '../database/schema';
 import { VouchesService } from '../vouches/vouches.service';
+import {
+  buyNowBlockReason,
+  ITEM_UNAVAILABLE,
+  PRICE_CHANGED,
+} from './buy-now-eligibility';
+import { offerBlockReason } from './offer-eligibility';
+import { siblingsToNotify } from './sibling-close';
+import { BuyAtAskingPriceDto } from './dto/buy-at-asking-price.dto';
 import { ContestReviewDto } from './dto/contest-review.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -61,10 +69,16 @@ export class OffersService {
       .limit(1);
 
     if (!item) throw new NotFoundException('Inventory item not found');
-    if (item.dealerId === senderId) {
+
+    const blocked = offerBlockReason({
+      senderId,
+      ownerId: item.dealerId,
+      status: item.status,
+    });
+    if (blocked === 'own_item') {
       throw new ForbiddenException('Cannot make an offer on your own item');
     }
-    if (item.status !== 'available') {
+    if (blocked === 'unavailable') {
       throw new BadRequestException('Item is not available');
     }
 
@@ -250,29 +264,10 @@ export class OffersService {
 
     const now = new Date();
 
-    // Reserve the item only if it is still available — this single guarded
-    // UPDATE is the atomic gate that makes acceptance safe under the
-    // two-backend setup: at most one accept can flip an item from available.
-    const reserved = await this.db
-      .update(dealerInventoryTable)
-      .set({ status: 'reserved', updatedAt: now })
-      .where(
-        and(
-          eq(dealerInventoryTable.id, offer.itemId),
-          eq(dealerInventoryTable.dealerId, userId),
-          eq(dealerInventoryTable.status, 'available'),
-        ),
-      )
-      .returning({
-        brand: dealerInventoryTable.brand,
-        model: dealerInventoryTable.model,
-        reference: dealerInventoryTable.reference,
-      });
-
-    if (reserved.length === 0) {
+    const item = await this.reserveItem(offer.itemId, offer.ownerId, now);
+    if (!item) {
       throw new BadRequestException('Item is no longer available');
     }
-    const item = reserved[0];
 
     // Flip this offer to accepted. If the guard misses (already handled) undo
     // the reservation so the item is not stranded.
@@ -288,26 +283,244 @@ export class OffersService {
       .returning({ id: inventoryOffersTable.id });
 
     if (accepted.length === 0) {
-      await this.db
-        .update(dealerInventoryTable)
-        .set({ status: 'available', updatedAt: new Date() })
-        .where(eq(dealerInventoryTable.id, offer.itemId));
+      await this.releaseItem(offer.itemId);
       throw new BadRequestException('Offer is no longer pending');
     }
 
+    return this.settleAgreedDeal({
+      offerId: offer.id,
+      itemId: offer.itemId,
+      ownerId: offer.ownerId,
+      buyerId: offer.senderId,
+      amount: offer.amount,
+      item,
+      now,
+      systemText:
+        `Offer accepted — agreed price £${offer.amount.toLocaleString()} for the ${item.brand} ${item.model}. ` +
+        `Completion happens directly between the two dealers, off-platform.`,
+      notify: {
+        userId: offer.senderId,
+        type: 'offer_accepted',
+        message: `Your £${offer.amount.toLocaleString()} offer on the ${item.brand} ${item.model} was accepted.`,
+      },
+    });
+  }
+
+  // A dealer agrees the asking price outright, with no negotiation. The outcome
+  // is deliberately indistinguishable from an offer the owner accepted — same
+  // reservation, same deal row, same conversation — so messaging, disputes and
+  // review eligibility all behave identically. No payment is involved; like
+  // every deal here, completion happens off-platform.
+  async buyAtAskingPrice(
+    itemId: string,
+    buyerId: string,
+    dto: BuyAtAskingPriceDto,
+  ) {
+    const [item] = await this.db
+      .select({
+        dealerId: dealerInventoryTable.dealerId,
+        status: dealerInventoryTable.status,
+        askingPrice: dealerInventoryTable.askingPrice,
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+      })
+      .from(dealerInventoryTable)
+      .where(eq(dealerInventoryTable.id, itemId))
+      .limit(1);
+
+    if (!item) throw new NotFoundException('Inventory item not found');
+
+    const blocked = buyNowBlockReason({
+      viewerId: buyerId,
+      ownerId: item.dealerId,
+      status: item.status,
+      askingPrice: item.askingPrice,
+    });
+    if (blocked === 'own_item') {
+      throw new ForbiddenException('Cannot buy your own item');
+    }
+    // Reached by a double-click or a retry after a timeout as well as by a
+    // genuine loser, since the winner has already flipped the item to reserved.
+    if (blocked === 'unavailable') {
+      return this.existingDealOrThrow(itemId, buyerId);
+    }
+    if (blocked === 'no_price') {
+      throw new BadRequestException('This item has no asking price');
+    }
+
+    // The owner can edit the asking price between the page loading and the
+    // dealer confirming. Agreeing a price the buyer never saw is not a
+    // confirmation, so send them back to re-confirm against the new figure.
+    if (dto.expectedPrice !== item.askingPrice) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: PRICE_CHANGED,
+        askingPrice: item.askingPrice,
+        message: 'The asking price has changed.',
+      });
+    }
+
+    const now = new Date();
+
+    // Reserve BEFORE writing anything else. A dealer who loses this race must
+    // leave no trace: an offer row inserted first would be swept by the winner
+    // and its sender told their own purchase went to another dealer.
+    const reserved = await this.reserveItem(itemId, item.dealerId, now);
+    if (!reserved) return this.existingDealOrThrow(itemId, buyerId);
+
+    // Recorded as an already-accepted offer so the purchase shows in the
+    // buyer's sent offers and the deal has the same shape as a negotiated one.
+    const [offer] = await this.db
+      .insert(inventoryOffersTable)
+      .values({
+        itemId,
+        ownerId: item.dealerId,
+        senderId: buyerId,
+        amount: item.askingPrice,
+        status: 'accepted',
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: inventoryOffersTable.id });
+
+    try {
+      return await this.settleAgreedDeal({
+        offerId: offer.id,
+        itemId,
+        ownerId: item.dealerId,
+        buyerId,
+        amount: dto.expectedPrice,
+        item: reserved,
+        now,
+        systemText:
+          `Asking price agreed — £${dto.expectedPrice.toLocaleString()} for the ${reserved.brand} ${reserved.model}. ` +
+          `Completion happens directly between the two dealers, off-platform.`,
+        notify: {
+          userId: item.dealerId,
+          type: 'item_purchased',
+          message: `Your ${reserved.brand} ${reserved.model} was bought at the £${dto.expectedPrice.toLocaleString()} asking price.`,
+        },
+      });
+    } catch (err) {
+      // None of this runs in a transaction, so a failure partway through would
+      // otherwise strand the item reserved forever with no deal — and a
+      // reserved item cannot even be deleted. Only unwind when no deal landed:
+      // a failure after that point (a notification, the socket emit) must not
+      // undo a sale that actually happened.
+      const [deal] = await this.db
+        .select({ id: dealsTable.id })
+        .from(dealsTable)
+        .where(eq(dealsTable.offerId, offer.id))
+        .limit(1);
+
+      if (!deal) {
+        await this.releaseItem(itemId);
+        await this.db
+          .update(inventoryOffersTable)
+          .set({ status: 'withdrawn', updatedAt: new Date() })
+          .where(eq(inventoryOffersTable.id, offer.id));
+      }
+      throw err;
+    }
+  }
+
+  // The atomic gate that makes agreeing a deal safe under the two-backend
+  // setup: one guarded UPDATE, so at most one caller can ever flip an item out
+  // of 'available'. Returns the item snapshot, or null when the caller lost.
+  private async reserveItem(itemId: string, ownerId: string, now: Date) {
+    const reserved = await this.db
+      .update(dealerInventoryTable)
+      .set({ status: 'reserved', updatedAt: now })
+      .where(
+        and(
+          eq(dealerInventoryTable.id, itemId),
+          eq(dealerInventoryTable.dealerId, ownerId),
+          eq(dealerInventoryTable.status, 'available'),
+        ),
+      )
+      .returning({
+        brand: dealerInventoryTable.brand,
+        model: dealerInventoryTable.model,
+        reference: dealerInventoryTable.reference,
+      });
+
+    return reserved[0] ?? null;
+  }
+
+  // Undo a reservation this request made. Guarded on 'reserved' so it can never
+  // stomp a status the owner set in the meantime.
+  private async releaseItem(itemId: string) {
+    await this.db
+      .update(dealerInventoryTable)
+      .set({ status: 'available', updatedAt: new Date() })
+      .where(
+        and(
+          eq(dealerInventoryTable.id, itemId),
+          eq(dealerInventoryTable.status, 'reserved'),
+        ),
+      );
+  }
+
+  // The item is not buyable. If this dealer is the one who bought it — a
+  // double-click, or a retry after a timeout — hand back their own deal rather
+  // than telling them the item they just agreed has vanished. Anyone else
+  // genuinely lost it, and gets a code the UI shows as a plain outcome.
+  private async existingDealOrThrow(itemId: string, buyerId: string) {
+    const [deal] = await this.db
+      .select({
+        dealId: dealsTable.id,
+        conversationId: dealsTable.conversationId,
+      })
+      .from(dealsTable)
+      .where(
+        and(
+          eq(dealsTable.itemId, itemId),
+          eq(dealsTable.buyerId, buyerId),
+          eq(dealsTable.status, 'accepted'),
+        ),
+      )
+      .limit(1);
+
+    if (deal) return deal;
+
+    throw new BadRequestException({
+      statusCode: 400,
+      code: ITEM_UNAVAILABLE,
+      message: 'This item is no longer available.',
+    });
+  }
+
+  // Everything a reserved item needs to become an agreed deal: the conversation,
+  // the deal record, the closing of rival offers, the in-conversation note and
+  // the counterparty notification. Shared by offer acceptance and buy-now so the
+  // two produce genuinely identical records. Callers must have reserved the item
+  // and settled the offer row's status first.
+  private async settleAgreedDeal(params: {
+    offerId: string;
+    itemId: string;
+    ownerId: string;
+    buyerId: string;
+    amount: number;
+    item: { brand: string; model: string; reference: string };
+    now: Date;
+    systemText: string;
+    notify: { userId: string; type: string; message: string };
+  }) {
+    const { offerId, itemId, ownerId, buyerId, amount, item, now } = params;
+
     const conversation = await this.messages.ensureConversation(
-      offer.ownerId,
-      offer.senderId,
+      ownerId,
+      buyerId,
     );
 
     const [deal] = await this.db
       .insert(dealsTable)
       .values({
-        offerId: offer.id,
-        itemId: offer.itemId,
-        ownerId: offer.ownerId,
-        buyerId: offer.senderId,
-        agreedPrice: offer.amount,
+        offerId,
+        itemId,
+        ownerId,
+        buyerId,
+        agreedPrice: amount,
         brand: item.brand,
         model: item.model,
         reference: item.reference,
@@ -323,7 +536,7 @@ export class OffersService {
       .set({ status: 'declined', updatedAt: now })
       .where(
         and(
-          eq(inventoryOffersTable.itemId, offer.itemId),
+          eq(inventoryOffersTable.itemId, itemId),
           eq(inventoryOffersTable.status, 'pending'),
           ne(inventoryOffersTable.id, offerId),
         ),
@@ -333,7 +546,7 @@ export class OffersService {
         senderId: inventoryOffersTable.senderId,
       });
 
-    for (const sibling of closed) {
+    for (const sibling of siblingsToNotify(closed, buyerId)) {
       await this.notifications.createAndEmit(
         sibling.senderId,
         'offer_closed',
@@ -344,23 +557,20 @@ export class OffersService {
 
     // Post an in-conversation note recording the agreed price and that
     // completion happens off-platform, then push it over the socket.
-    const systemText =
-      `Offer accepted — agreed price £${offer.amount.toLocaleString()} for the ${item.brand} ${item.model}. ` +
-      `Completion happens directly between the two dealers, off-platform.`;
-    const message = await this.messages.sendMessage(offer.ownerId, {
+    const message = await this.messages.sendMessage(ownerId, {
       conversationId: conversation.id,
-      text: systemText,
+      text: params.systemText,
       type: 'deal_accepted',
-      metadata: { dealId: deal.id, agreedPrice: offer.amount },
+      metadata: { dealId: deal.id, agreedPrice: amount },
     });
     this.gateway.emitMessageCreated([message.senderId, message.receiverId], {
       message,
     });
 
     await this.notifications.createAndEmit(
-      offer.senderId,
-      'offer_accepted',
-      `Your £${offer.amount.toLocaleString()} offer on the ${item.brand} ${item.model} was accepted.`,
+      params.notify.userId,
+      params.notify.type,
+      params.notify.message,
       { link: `/dealer/deals/${deal.id}`, dealId: deal.id },
     );
 

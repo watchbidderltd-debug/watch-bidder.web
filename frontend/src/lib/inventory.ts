@@ -1,5 +1,7 @@
 // Shared types + helpers for the dealer inventory surface.
 
+import { listingRefParams, type ListingRef } from './listing-ref';
+
 export type InventoryStatus = 'available' | 'reserved' | 'sold' | 'hidden';
 
 export const INVENTORY_STATUSES: InventoryStatus[] = [
@@ -41,6 +43,12 @@ export interface InventoryItemWithDealer extends InventoryItem {
   // True when the item is sold via a completed deal — status is frozen and the
   // edit UI disables the availability controls.
   statusLocked?: boolean;
+  // Distinct other dealers who viewed or saved this listing inside the window
+  // an admin configured. Null or absent means render nothing: either you own
+  // the listing, it is not on sale, or the count sat below the admin threshold.
+  // The backend never sends a below-threshold number, so there is no low count
+  // here to hide — do not add a client-side threshold.
+  recentInterest?: number | null;
 }
 
 // A wishlist entry: the saved item with live owner identity, price and
@@ -62,14 +70,69 @@ export interface DealerStorefront {
   // Storefront-wide, not per item — every item here belongs to this one dealer,
   // so the badge sits in the header beside the name rather than on each card.
   dealerVerified: boolean;
-  items: (InventoryItem & { favourited: boolean })[];
+  // recentInterest is null on every item when you are viewing your own
+  // storefront; see the note on InventoryItemWithDealer.
+  items: (InventoryItem & {
+    favourited: boolean;
+    recentInterest?: number | null;
+  })[];
 }
 
-// A non-owner viewing a sold/hidden item gets this marker instead of the row.
+// A non-owner viewing a *hidden* item gets this marker instead of the row.
+// Reserved and sold items come back in full: they render as a normal listing
+// with a notice and their purchase actions disabled or absent.
 export interface UnavailableItem {
   id: string;
   unavailable: true;
-  status: InventoryStatus;
+  status: 'hidden';
+}
+
+// Mirror of the backend's buyNowBlockReason (backend/src/offers/
+// buy-now-eligibility.ts). Kept deliberately identical so the button and the
+// endpoint can never disagree about when a purchase is possible — including
+// `!= null`, which keeps a zero asking price a price rather than a missing one.
+export function buyNowVisible(item: InventoryItemWithDealer): boolean {
+  return (
+    item.isOwner !== true &&
+    item.status === 'available' &&
+    item.askingPrice != null
+  );
+}
+
+// Mirror of the backend's makeOffer gate (backend/src/offers/offers.service.ts):
+// an available listing is open to offers, and every available listing is —
+// there is no per-listing "accepts offers" flag to read. Says nothing about
+// askingPrice on purpose: a price-on-application item is offerable precisely
+// because it has no figure to agree on. One condition looser than the backend,
+// which also rejects a sender who already has an offer pending on the item;
+// that is not on the row, so it surfaces on submit instead.
+//
+// Drives both the offer button and the price module's offers indicator, so the
+// two cannot claim different things about the same listing.
+export function offersOpen(item: InventoryItemWithDealer): boolean {
+  return item.isOwner !== true && item.status === 'available';
+}
+
+/**
+ * Link to one dealer's storefront: /dealer/inventory/browse filtered to that
+ * dealer, which the backend hard-filters to status = 'available'. Built here
+ * rather than inline so the surfaces that link to it cannot drift apart.
+ *
+ * When followed from a listing, that listing rides along in the same
+ * refKind/refId/refLabel params the messaging flow already uses, so the
+ * storefront can offer a real way back to it instead of stranding the dealer in
+ * browse-all. Omit `ref` on surfaces with no originating listing.
+ */
+export function storefrontHref(dealerId: string, ref?: ListingRef | null) {
+  const base = `/dealer/inventory/browse?dealer=${encodeURIComponent(dealerId)}`;
+  return ref ? `${base}&${listingRefParams(ref)}` : base;
+}
+
+// Saving is allowed while an item could still return to market — a cancelled
+// deal puts a reserved item back to available. Sold and hidden are final, and
+// the backend rejects them, so the heart must not be offered on either.
+export function wishlistAllowed(status: InventoryStatus): boolean {
+  return status === 'available' || status === 'reserved';
 }
 
 export const STATUS_META: Record<

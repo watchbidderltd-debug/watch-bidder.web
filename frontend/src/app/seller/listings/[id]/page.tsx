@@ -28,6 +28,7 @@ interface Auction {
   fulfilmentShip: boolean;
   fulfilmentMeetup: boolean;
   dealerRadiusMiles: number | null;
+  expectedPrice?: number | null;
 }
 
 export default function AuctionDetailPage() {
