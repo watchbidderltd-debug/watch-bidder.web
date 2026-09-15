@@ -3,7 +3,6 @@ import MarketingHeader from "@/components/marketing/MarketingHeader";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
 import SoldRail from "@/components/marketing/SoldRail";
 import ExplainerVideo from "@/components/marketing/ExplainerVideo";
-import { themeInitScript } from "@/components/marketing/theme";
 import {
   AccentWord,
   CtaButton,
@@ -104,11 +103,10 @@ const BRANDS = ["Rolex", "Omega", "Patek Philippe", "Audemars Piguet", "Cartier"
 export default function ForSellersPage() {
   return (
     <div className="bg-black text-white light:bg-[radial-gradient(1100px_640px_at_12%_-8%,rgba(41,132,255,0.12),transparent_62%),radial-gradient(900px_560px_at_108%_8%,rgba(94,159,255,0.1),transparent_55%),linear-gradient(180deg,#eaf1fb_0%,#f0f6ff_46%,#e3ecf9_100%)] light:text-[#12203c]">
-      <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       <MarketingHeader />
 
       <main>
-        <section className="relative flex items-center overflow-hidden bg-black py-24 md:py-32">
+        <section className="relative flex items-center overflow-hidden bg-black py-24 md:py-32 light:bg-[#eaf1fb]">
           <div className="absolute inset-0 hidden md:block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -116,23 +114,23 @@ export default function ForSellersPage() {
               alt="Luxury watch hero"
               className="h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-[linear-gradient(96deg,var(--color-black)_8%,color-mix(in_oklch,var(--color-black)_84%,transparent)_42%,color-mix(in_oklch,var(--color-black)_38%,transparent)_68%,transparent_88%),linear-gradient(180deg,color-mix(in_oklch,var(--color-black)_58%,transparent)_0%,transparent_32%,transparent_72%,color-mix(in_oklch,var(--color-black)_82%,transparent)_100%)]" />
+            <div className="absolute inset-0 bg-[linear-gradient(96deg,var(--color-black)_8%,color-mix(in_oklch,var(--color-black)_84%,transparent)_42%,color-mix(in_oklch,var(--color-black)_38%,transparent)_68%,transparent_88%),linear-gradient(180deg,color-mix(in_oklch,var(--color-black)_58%,transparent)_0%,transparent_32%,transparent_72%,color-mix(in_oklch,var(--color-black)_82%,transparent)_100%)] light:bg-[radial-gradient(900px_680px_at_100%_100%,#eaf1fb_0%,color-mix(in_oklch,#eaf1fb_70%,transparent)_55%,transparent_88%),linear-gradient(96deg,#eaf1fb_8%,color-mix(in_oklch,#eaf1fb_88%,transparent)_42%,color-mix(in_oklch,#eaf1fb_50%,transparent)_68%,transparent_88%),linear-gradient(180deg,color-mix(in_oklch,#eaf1fb_55%,transparent)_0%,transparent_32%,transparent_72%,color-mix(in_oklch,#eaf1fb_78%,transparent)_100%)]" />
           </div>
           <div className="relative z-[2] w-full px-6">
             <div className="mx-auto max-w-[1120px]">
               <div className="max-w-[640px]">
                 <Eyebrow>Vetted UK dealers · One photo · One auction</Eyebrow>
-                <h1 className="text-[clamp(40px,5vw,68px)] leading-[1.05] tracking-[-0.02em] font-semibold text-white">
+                <h1 className="text-[clamp(40px,5vw,68px)] leading-[1.05] tracking-[-0.02em] font-semibold text-white light:text-[#12203c]">
                   Find out what your watch is actually <AccentWord>worth</AccentWord>.
                 </h1>
-                <p className="mt-7 max-w-[56ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-9">
+                <p className="mt-7 max-w-[56ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-9 light:text-[#54627e]">
                   Upload one photo. Get an indicative valuation in under a minute. Then let vetted UK
                   dealers compete for it.
                 </p>
                 <div className="mt-10">
                   <CtaButton href="/sell">Upload a photo of your watch</CtaButton>
                 </div>
-                <p className="mt-4 text-[12.5px] tracking-[0.01em] text-neutral-6">
+                <p className="mt-4 text-[12.5px] tracking-[0.01em] text-neutral-6 light:text-[#54627e]">
                   <span className="mx-[7px] text-primary">◆</span>Free
                   <span className="mx-[7px] text-primary">·</span>No account needed for a valuation
                 </p>
@@ -156,7 +154,7 @@ export default function ForSellersPage() {
           </div>
         </Section>
 
-        <Section className="relative overflow-hidden bg-[#090914] light:bg-[linear-gradient(180deg,#fff_0%,rgba(255,255,255,0.6)_42%,transparent_78%)]">
+        <Section className="relative overflow-hidden bg-[#090914] light:bg-[linear-gradient(180deg,#fff_0%,#f7faff_55%,#eaf1fb_100%)]">
           <div className="grid items-center gap-10 md:grid-cols-[1.25fr_0.9fr] md:gap-16">
             <ExplainerVideo />
             <div>
@@ -225,7 +223,7 @@ export default function ForSellersPage() {
           </div>
         </Section>
 
-        <Section className="relative overflow-hidden bg-[radial-gradient(860px_360px_at_50%_100%,rgba(41,132,255,0.12),transparent_72%),#090914] text-center light:bg-[linear-gradient(180deg,#fff_0%,rgba(255,255,255,0.6)_42%,transparent_78%)]">
+        <Section className="relative overflow-hidden bg-[radial-gradient(860px_360px_at_50%_100%,rgba(41,132,255,0.12),transparent_72%),#090914] text-center light:bg-[linear-gradient(180deg,#fff_0%,#f7faff_55%,#eaf1fb_100%)]">
           <Eyebrow>What you can sell</Eyebrow>
           <h2 className="text-[clamp(30px,3.8vw,48px)] leading-[1.14] font-semibold text-white light:text-[#12203c]">
             What we take
@@ -250,18 +248,18 @@ export default function ForSellersPage() {
         </Section>
 
         <Section>
-          <div className="relative overflow-hidden rounded-[28px] bg-[color-mix(in_oklch,var(--color-black)_86%,white)] px-6 py-14 text-center md:px-16 md:py-24 light:border light:border-[#5E9FFF]/30">
+          <div className="relative overflow-hidden rounded-[28px] bg-[color-mix(in_oklch,var(--color-black)_86%,white)] px-6 py-14 text-center md:px-16 md:py-24 light:border light:border-[#5E9FFF]/30 light:bg-[#f7faff] light:shadow-[0_18px_44px_-26px_rgba(41,132,255,0.4)]">
             <div className="absolute inset-0 z-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/marketing/cta-watch.jpg" alt="" className="h-full w-full object-cover opacity-35" />
-              <div className="absolute inset-0 bg-[radial-gradient(620px_340px_at_50%_46%,color-mix(in_oklch,var(--color-black)_74%,transparent)_0%,color-mix(in_oklch,var(--color-black)_32%,transparent)_58%,color-mix(in_oklch,var(--color-black)_6%,transparent)_100%)]" />
+              <img src="/marketing/cta-watch.jpg" alt="" className="h-full w-full object-cover opacity-35 light:opacity-25" />
+              <div className="absolute inset-0 bg-[radial-gradient(620px_340px_at_50%_46%,color-mix(in_oklch,var(--color-black)_74%,transparent)_0%,color-mix(in_oklch,var(--color-black)_32%,transparent)_58%,color-mix(in_oklch,var(--color-black)_6%,transparent)_100%)] light:bg-[radial-gradient(620px_340px_at_50%_46%,color-mix(in_oklch,white_15%,transparent)_0%,color-mix(in_oklch,#f7faff_65%,transparent)_58%,color-mix(in_oklch,#f7faff_95%,transparent)_100%)]" />
             </div>
             <div className="relative z-[1]">
               <Eyebrow>Ready when you are</Eyebrow>
-              <h2 className="text-[clamp(40px,5.4vw,72px)] leading-[1.06] font-semibold text-white">
+              <h2 className="text-[clamp(40px,5.4vw,72px)] leading-[1.06] font-semibold text-white light:text-[#12203c]">
                 See what it&rsquo;s <AccentWord>worth</AccentWord>.
               </h2>
-              <p className="mx-auto mt-6 max-w-[44ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-9">
+              <p className="mx-auto mt-6 max-w-[44ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-9 light:text-[#54627e]">
                 One photo. No account needed.
               </p>
               <div className="mt-9 flex justify-center">

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import MarketingHeader from "@/components/marketing/MarketingHeader";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
-import { themeInitScript } from "@/components/marketing/theme";
 import { CtaButton, Eyebrow, HowItWorksStep, Section, SectionHead, Tile } from "@/components/marketing/ui";
 
 export const metadata: Metadata = {
@@ -178,11 +177,10 @@ const FAQ = [
 export default function ForDealersPage() {
   return (
     <div className="bg-black text-white light:bg-[radial-gradient(1100px_640px_at_12%_-8%,rgba(41,132,255,0.12),transparent_62%),radial-gradient(900px_560px_at_108%_8%,rgba(94,159,255,0.1),transparent_55%),linear-gradient(180deg,#eaf1fb,#e3ecf9)] light:text-[#12203c]">
-      <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       <MarketingHeader />
 
       <main>
-        <section className="relative flex min-h-[70vh] items-center overflow-hidden bg-black py-24 md:py-32">
+        <section className="relative flex min-h-[70vh] items-center overflow-hidden bg-black py-24 md:py-32 light:bg-[#eaf1fb]">
           <div className="absolute inset-0 hidden md:block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -190,16 +188,16 @@ export default function ForDealersPage() {
               alt="Luxury watch hero"
               className="h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-[linear-gradient(100deg,var(--color-black)_8%,color-mix(in_oklch,var(--color-black)_82%,transparent)_40%,transparent_70%),linear-gradient(180deg,color-mix(in_oklch,var(--color-black)_55%,transparent)_0%,transparent_30%,transparent_74%,var(--color-black)_100%)]" />
+            <div className="absolute inset-0 bg-[linear-gradient(100deg,var(--color-black)_8%,color-mix(in_oklch,var(--color-black)_82%,transparent)_40%,transparent_70%),linear-gradient(180deg,color-mix(in_oklch,var(--color-black)_55%,transparent)_0%,transparent_30%,transparent_74%,var(--color-black)_100%)] light:bg-[radial-gradient(900px_680px_at_100%_100%,#eaf1fb_0%,color-mix(in_oklch,#eaf1fb_70%,transparent)_55%,transparent_88%),linear-gradient(100deg,#eaf1fb_8%,color-mix(in_oklch,#eaf1fb_86%,transparent)_40%,transparent_70%),linear-gradient(180deg,color-mix(in_oklch,#eaf1fb_52%,transparent)_0%,transparent_30%,transparent_74%,#eaf1fb_100%)]" />
           </div>
           <div className="relative z-[1] w-full px-6">
             <div className="mx-auto max-w-[1120px]">
               <div className="max-w-[640px]">
                 <Eyebrow>Dealer network</Eyebrow>
-                <h1 className="max-w-[16ch] text-[clamp(40px,5.4vw,72px)] leading-[1.06] font-semibold text-white">
+                <h1 className="max-w-[16ch] text-[clamp(40px,5.4vw,72px)] leading-[1.06] font-semibold text-white light:text-[#12203c]">
                   Stock from sellers who actually want to sell
                 </h1>
-                <p className="mt-6.5 max-w-[52ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-9">
+                <p className="mt-6.5 max-w-[52ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-9 light:text-[#54627e]">
                   Motivated private sellers, one best offer, no haggling. Apply to join the UK dealer
                   network.
                 </p>
@@ -233,7 +231,7 @@ export default function ForDealersPage() {
           </div>
         </Section>
 
-        <Section className="relative overflow-hidden bg-[radial-gradient(860px_360px_at_50%_100%,rgba(41,132,255,0.12),transparent_72%),#090914] light:bg-[linear-gradient(180deg,#fff_0%,rgba(255,255,255,0.6)_42%,transparent_78%)]">
+        <Section className="relative overflow-hidden bg-[radial-gradient(860px_360px_at_50%_100%,rgba(41,132,255,0.12),transparent_72%),#090914] light:bg-[linear-gradient(180deg,#fff_0%,#f7faff_55%,#eaf1fb_100%)]">
           <div className="grid items-stretch gap-10 md:grid-cols-[1.05fr_0.95fr] md:gap-16">
             <div>
               <Eyebrow>The community angle</Eyebrow>
@@ -295,10 +293,10 @@ export default function ForDealersPage() {
 
         <Section>
           <div className="relative overflow-hidden rounded-[28px] bg-[color-mix(in_oklch,var(--color-black)_86%,white)] px-6 py-14 text-center md:px-16 md:py-24 light:border light:border-[#5E9FFF]/30 light:bg-[#f7faff] light:shadow-[0_18px_44px_-26px_rgba(41,132,255,0.4)]">
-            <div className="absolute inset-0 z-0 light:hidden">
+            <div className="absolute inset-0 z-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/marketing/dealer-cta.jpg" alt="" className="h-full w-full object-cover opacity-35" />
-              <div className="absolute inset-0 bg-[radial-gradient(620px_340px_at_50%_46%,color-mix(in_oklch,var(--color-black)_74%,transparent)_0%,color-mix(in_oklch,var(--color-black)_32%,transparent)_58%,color-mix(in_oklch,var(--color-black)_6%,transparent)_100%)]" />
+              <img src="/marketing/dealer-cta.jpg" alt="" className="h-full w-full object-cover opacity-35 light:opacity-25" />
+              <div className="absolute inset-0 bg-[radial-gradient(620px_340px_at_50%_46%,color-mix(in_oklch,var(--color-black)_74%,transparent)_0%,color-mix(in_oklch,var(--color-black)_32%,transparent)_58%,color-mix(in_oklch,var(--color-black)_6%,transparent)_100%)] light:bg-[radial-gradient(620px_340px_at_50%_46%,color-mix(in_oklch,white_15%,transparent)_0%,color-mix(in_oklch,#f7faff_65%,transparent)_58%,color-mix(in_oklch,#f7faff_95%,transparent)_100%)]" />
             </div>
             <div className="relative z-[1]">
               <Eyebrow>Ready when you are</Eyebrow>
