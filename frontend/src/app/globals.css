@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @plugin "tailwindcss-animate";
 
+/* Marketing pages (/for-sellers, /for-dealers) default to a dark theme and
+   toggle to light via [data-theme="light"] on <html>. Nothing else in the
+   app uses this variant. */
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
 @theme {
   --font-montserrat: 'Montserrat', sans-serif;
 
@@ -8,6 +13,8 @@
   --color-primary-10: rgba(41, 132, 255, 0.1);
   --color-primary-20: rgba(41, 132, 255, 0.2);
   --color-primary-50: rgba(41, 132, 255, 0.5);
+  --color-primary-hover: #5E9FFF;
+  --color-primary-deep: #1F6FDD;
 
   --color-black: #111023;
   --color-neutral-1: #2C3A4B;
@@ -32,5 +39,16 @@
     font-family: var(--font-montserrat);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@keyframes marketing-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
