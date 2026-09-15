@@ -46,12 +46,12 @@ export default function MarketingHeader() {
               <path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5z" />
             </svg>
           </button>
-          <Link
-            href="/signin"
+          <a
+            href={`${process.env.NEXT_PUBLIC_APP_URL}/signin`}
             className="rounded-full border border-white/[0.11] px-[18px] py-2 text-[13px] font-semibold text-white transition-colors hover:border-primary light:border-[#153c78]/[0.14] light:text-[#12203c]"
           >
             Sign in
-          </Link>
+          </a>
         </div>
       </div>
     </header>

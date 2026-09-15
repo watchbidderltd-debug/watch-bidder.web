@@ -18,6 +18,7 @@ dist
 
 # env files
 .env*
+!.env.example
 
 # scripts: ignore local experiments, but keep shared dev tooling
 backend/scripts/*
