@@ -17,7 +17,12 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.enableCors({
-    origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+    // LANDING_URL: the separate marketing/funnel app (landing/) — calls the
+    // public endpoints directly (no proxy, no cookies), unlike frontend/.
+    origin: [
+      process.env.FRONTEND_URL ?? 'http://localhost:3000',
+      process.env.LANDING_URL ?? 'http://localhost:3001',
+    ],
     credentials: true, // required for Better Auth session cookie
   });
 
