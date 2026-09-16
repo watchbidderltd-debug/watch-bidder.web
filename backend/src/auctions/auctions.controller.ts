@@ -52,7 +52,7 @@ export class AuctionsController {
   ) {
     const hasFiles = files && files.length > 0;
     const hasExisting = (dto.existingPhotos?.length ?? 0) > 0;
-    if (!hasFiles && !hasExisting) {
+    if (!hasFiles && !hasExisting ) {
       throw new BadRequestException('At least one photo is required');
     }
     return this.auctionsService.create(dto, files ?? [], req.user.id);
@@ -93,6 +93,13 @@ export class AuctionsController {
   @UseGuards(AuthGuard)
   findTransactions(@Req() req: { user: { id: string } }) {
     return this.transactions.findTransactionsForSeller(req.user.id);
+  }
+
+  // Public: no session required. Feeds the "recently sold" carousel on the
+  // seller landing page.
+  @Get('recently-sold')
+  findRecentlySold() {
+    return this.transactions.findRecentlySold();
   }
 
   @Get(':id')

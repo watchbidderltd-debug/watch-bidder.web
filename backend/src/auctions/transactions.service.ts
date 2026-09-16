@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
@@ -623,5 +623,45 @@ export class TransactionsService {
         ),
       )
       .orderBy(desc(transactionsTable.createdAt));
+  }
+
+  // Public: feeds the "recently sold" carousel on the seller landing page.
+  // No session, no seller/dealer identity in the response — only genuinely
+  // completed seller-to-dealer sales (dealer-to-dealer trade sales excluded
+  // via the audience filter; disputed-then-resolved sales still count, since
+  // dispute history isn't a completion filter).
+  async findRecentlySold() {
+    const rows = await this.db
+      .select({
+        id: transactionsTable.id,
+        amount: transactionsTable.amount,
+        brand: auctionsTable.brand,
+        model: auctionsTable.model,
+        reference: auctionsTable.reference,
+        condition: auctionsTable.condition,
+        photos: auctionsTable.photos,
+      })
+      .from(transactionsTable)
+      .innerJoin(
+        auctionsTable,
+        eq(transactionsTable.auctionId, auctionsTable.id),
+      )
+      .where(
+        and(
+          eq(transactionsTable.status, 'complete'),
+          isNotNull(transactionsTable.completedAt),
+          eq(auctionsTable.audience, 'public'),
+        ),
+      )
+      .orderBy(desc(transactionsTable.completedAt))
+      .limit(5);
+
+    return rows.map((r) => ({
+      id: r.id,
+      title: `${r.brand} ${r.model}`.trim(),
+      detail: r.reference ? `Ref. ${r.reference} · ${r.condition}` : r.condition,
+      price: r.amount,
+      photo: r.photos[0] ?? null,
+    }));
   }
 }
