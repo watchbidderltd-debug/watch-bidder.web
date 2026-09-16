@@ -139,9 +139,7 @@ export default function ForSellersPage() {
           </div>
         </section>
 
-        <Section>
-          <SoldRail />
-        </Section>
+        <SoldRail />
 
         <Section id="how-it-works">
           <SectionHead eyebrow="How it works" title="Four steps, and most of it happens while you wait." />
