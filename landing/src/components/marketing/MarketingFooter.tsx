@@ -21,18 +21,18 @@ export default function MarketingFooter({
             Luvore
           </p>
           <nav className="flex flex-wrap gap-x-8 gap-y-2">
-            <a href="#" className="transition-colors hover:text-white light:hover:text-[#12203c]">
+            <Link href="/terms" className="transition-colors hover:text-white light:hover:text-[#12203c]">
               Terms
-            </a>
-            <a href="#" className="transition-colors hover:text-white light:hover:text-[#12203c]">
+            </Link>
+            <Link href="/privacy" className="transition-colors hover:text-white light:hover:text-[#12203c]">
               Privacy
-            </a>
-            <a href="#" className="transition-colors hover:text-white light:hover:text-[#12203c]">
+            </Link>
+            <Link href="/cookies" className="transition-colors hover:text-white light:hover:text-[#12203c]">
               Cookies
-            </a>
-            <a href="#" className="transition-colors hover:text-white light:hover:text-[#12203c]">
+            </Link>
+            <Link href="/contact" className="transition-colors hover:text-white light:hover:text-[#12203c]">
               Contact support
-            </a>
+            </Link>
             <Link
               href={crossLink.href}
               className="transition-colors hover:text-white light:hover:text-[#12203c]"
