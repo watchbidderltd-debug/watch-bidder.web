@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   Matches,
   ValidateNested,
 } from 'class-validator';
@@ -108,4 +109,11 @@ export class CreateAuctionDto {
     value === undefined ? undefined : Array.isArray(value) ? value : [value],
   )
   existingPhotos?: string[];
+
+  // Landing funnel handoff: id of a funnel_drafts row holding the photo(s)
+  // uploaded before this seller had an account. The handle is the
+  // authorization — copied and consumed server-side, no file re-upload here.
+  @IsUUID()
+  @IsOptional()
+  draftHandle?: string;
 }
