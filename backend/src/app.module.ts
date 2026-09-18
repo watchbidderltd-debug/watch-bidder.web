@@ -6,6 +6,7 @@ import { S3Module } from './s3/s3.module';
 import { AuctionsModule } from './auctions/auctions.module';
 import { UsersModule } from './users/users.module';
 import { WatchRecognitionModule } from './watch-recognition/watch-recognition.module';
+import { FunnelDraftsModule } from './funnel-drafts/funnel-drafts.module';
 import { PostcodesModule } from './postcodes/postcodes.module';
 import { AdminModule } from './admin/admin.module';
 import { MessagesModule } from './messages/messages.module';
@@ -32,6 +33,7 @@ import { VouchesModule } from './vouches/vouches.module';
     AuctionsModule,
     UsersModule,
     WatchRecognitionModule,
+    FunnelDraftsModule,
     PostcodesModule,
     AdminModule,
     MessagesModule,

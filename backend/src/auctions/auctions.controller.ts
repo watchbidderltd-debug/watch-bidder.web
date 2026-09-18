@@ -52,7 +52,7 @@ export class AuctionsController {
   ) {
     const hasFiles = files && files.length > 0;
     const hasExisting = (dto.existingPhotos?.length ?? 0) > 0;
-    if (!hasFiles && !hasExisting ) {
+    if (!hasFiles && !hasExisting && !dto.draftHandle) {
       throw new BadRequestException('At least one photo is required');
     }
     return this.auctionsService.create(dto, files ?? [], req.user.id);

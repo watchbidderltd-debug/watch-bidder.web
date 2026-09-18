@@ -172,6 +172,34 @@ export const auctionsTable = pgTable(
   ],
 );
 
+// Anonymous "upload a photo" landing funnel: everything captured before an
+// account exists, held against an opaque handle (the row id) that travels in a
+// URL. No FK — genuinely pre-account. Read via GET /funnel-drafts/:handle and
+// folded into a real auction at POST /auctions via `draftHandle`; swept up by
+// FunnelDraftSweepService once past expiresAt.
+export const funnelDraftsTable = pgTable('funnel_drafts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+
+  brand: text('brand').notNull().default(''),
+  model: text('model').notNull().default(''),
+  reference: text('reference').notNull().default(''),
+  serial: text('serial').notNull().default(''),
+  year: text('year').notNull().default(''),
+
+  condition: text('condition').notNull().default('Excellent'),
+  hasBox: boolean('has_box').notNull().default(false),
+  hasPapers: boolean('has_papers').notNull().default(false),
+  description: text('description').notNull().default(''),
+
+  aiValuationMin: integer('ai_valuation_min').notNull().default(0),
+  aiValuationMax: integer('ai_valuation_max').notNull().default(0),
+
+  photos: jsonb('photos').notNull().$type<string[]>(),
+
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  expiresAt: timestamp('expires_at').notNull(),
+});
+
 // Persistent per-dealer inventory of watches, distinct from time-limited
 // auctions. Items never expire; the dealer controls availability. Visible to
 // other dealers only when status = 'available'. Dealer-to-dealer surface only.

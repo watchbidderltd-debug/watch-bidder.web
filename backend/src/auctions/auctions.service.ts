@@ -32,6 +32,7 @@ import {
   auctionsTable,
   bidsTable,
   dealerApplicationsTable,
+  funnelDraftsTable,
   listingFeesTable,
   userTable,
 } from '../database/schema';
@@ -89,8 +90,36 @@ export class AuctionsService {
       }
     }
 
-    // Copied prior photos first (preserve main-photo order), then new uploads.
-    const photoUrls = [...copiedUrls, ...uploadedUrls];
+    // 1c. Landing funnel handoff: copy the anonymous draft's photo(s) to fresh
+    // keys so the new auction owns its own S3 object. The handle is the
+    // authorization (same trust boundary as a password-reset token) — no
+    // separate ownership check needed, unlike existingPhotos above.
+    let draft: typeof funnelDraftsTable.$inferSelect | undefined;
+    let draftUrls: string[] = [];
+    if (dto.draftHandle) {
+      [draft] = await this.db
+        .select()
+        .from(funnelDraftsTable)
+        .where(eq(funnelDraftsTable.id, dto.draftHandle))
+        .limit(1);
+      if (!draft || draft.expiresAt < new Date()) {
+        throw new BadRequestException(
+          'This link has expired or already been used — please start again.',
+        );
+      }
+      try {
+        draftUrls = await Promise.all(
+          draft.photos.map((u) => this.s3.copyObject(u)),
+        );
+      } catch {
+        throw new InternalServerErrorException('Photo copy failed');
+      }
+    }
+
+    // Copied prior photos first (preserve main-photo order), then new
+    // uploads, then the funnel draft's (mutually exclusive with the above in
+    // practice — a request carries one photo source or the other).
+    const photoUrls = [...copiedUrls, ...uploadedUrls, ...draftUrls];
 
     // 2. Resolve seller postcode → lat/lng snapshot
     const [seller] = await this.db
@@ -152,6 +181,16 @@ export class AuctionsService {
           sellerLongitude,
         })
         .returning();
+
+      // Consume the draft now that its photo is safely copied into the new
+      // auction's own S3 object — without this, the original object would
+      // leak forever (the expiry sweep only catches rows still in the table).
+      if (draft) {
+        await this.db
+          .delete(funnelDraftsTable)
+          .where(eq(funnelDraftsTable.id, draft.id));
+        this.s3.deleteObjects(draft.photos).catch(() => {});
+      }
 
       return { id: auction.id, status: auction.status, endsAt: auction.endsAt };
     } catch (err) {
