@@ -58,14 +58,21 @@ interface FormState {
 
 interface RegisterFlowProps {
   initialRole?: AccountType;
+  // Landing funnel handoff — threaded down to SellerReviewStep.
+  handle?: string;
 }
 
-export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
+export default function RegisterFlow({ initialRole = '', handle }: RegisterFlowProps) {
   const router = useRouter();
   const { data: session, isPending: sessionLoading } = useSession();
 
+  // A handle only ever arrives via the seller funnel's send-to-auction action
+  // — the visitor already chose their path there, so the role-selection step
+  // is skipped and the step indicator reflects the shorter, 4-step flow.
+  const skipRoleStep = Boolean(handle);
+
   const [resumeReady, setResumeReady] = useState(false);
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(skipRoleStep ? 2 : 1);
   const [accountType, setAccountType] = useState<AccountType>(initialRole);
   const [form, setForm] = useState<FormState>({
     fullName: '',
@@ -102,11 +109,15 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
       const regStep = (session.user as any).registrationStep as string | null;
 
       if (!regStep) {
-        // Already fully registered — redirect to appropriate dashboard
+        // Already fully registered — redirect to appropriate dashboard.
+        // A seller arriving with a funnel handle already has an account, so
+        // send them straight to their pre-filled listing instead of losing
+        // the draft at the dashboard.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const role = (session.user as any).role as string | undefined;
-        if (role === 'seller') router.push('/seller/dashboard');
-        else if (role === 'dealer') router.push('/dealer/dashboard');
+        if (role === 'seller') {
+          router.push(handle ? `/seller/listings/new?handle=${handle}` : '/seller/dashboard');
+        } else if (role === 'dealer') router.push('/dealer/dashboard');
         else if (role === 'dealer_pending') router.push('/register/pending-approval');
         return;
       }
@@ -145,16 +156,23 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
     void restoreRegistrationState().finally(() => {
       setResumeReady(true);
     });
-  }, [session, sessionLoading, router]);
+  }, [session, sessionLoading, router, handle]);
 
   const steps = accountType === 'dealer' ? DEALER_STEPS : SELLER_STEPS;
-  const totalSteps = steps.length;
   const stepLabel = steps[currentStep - 1];
+
+  // The visible step indicator (dots, counter, progress bar) drops the hidden
+  // role step when skipRoleStep is set; `currentStep` itself keeps its normal
+  // 1-5 meaning so the step-rendering logic below doesn't need to change.
+  const visibleSteps = skipRoleStep ? steps.slice(1) : steps;
+  const displayTotalSteps = visibleSteps.length;
+  const displayCurrentStep = skipRoleStep ? currentStep - 1 : currentStep;
+  const firstStep = skipRoleStep ? 2 : 1;
 
   const next = () => setCurrentStep((s) => s + 1);
 
   const handleBack = () => {
-    if (currentStep > 1) setCurrentStep((s) => s - 1);
+    if (currentStep > firstStep) setCurrentStep((s) => s - 1);
   };
 
   // ── Step 2: About You ─────────────────────────────────────────────────────
@@ -287,11 +305,11 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
 
           {/* register-left-panel__step-dots */}
           <div className="register-left-panel__step-dots flex gap-2">
-            {steps.map((_, i) => (
+            {visibleSteps.map((_, i) => (
               <span
                 key={i}
                 className={`h-2 rounded-full transition-all duration-300 ${
-                  i < currentStep ? 'w-6 bg-primary' : 'w-2 bg-white/30'
+                  i < displayCurrentStep ? 'w-6 bg-primary' : 'w-2 bg-white/30'
                 }`}
               />
             ))}
@@ -307,7 +325,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
         <div className="register-progress-bar h-1.5 w-full bg-neutral-8">
           <div
             className="register-progress-bar__fill h-full rounded-r-full bg-primary transition-all duration-500"
-            style={{ width: `${(currentStep / totalSteps) * 100}%` }}
+            style={{ width: `${(displayCurrentStep / displayTotalSteps) * 100}%` }}
           />
         </div>
 
@@ -328,7 +346,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
               <button
                 onClick={handleBack}
                 className={`flex items-center gap-1 text-sm font-medium text-neutral-3 hover:text-black transition-colors ${
-                  currentStep === 1 || currentStep > 3 ? 'invisible' : ''
+                  currentStep === firstStep || currentStep > 3 ? 'invisible' : ''
                 }`}
               >
                 <ArrowLeft size={16} /> Back
@@ -336,18 +354,18 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
 
               {/* register-step-nav__dots: visible on mobile only */}
               <div className="register-step-nav__dots flex items-center gap-1.5 md:hidden">
-                {steps.map((_, i) => (
+                {visibleSteps.map((_, i) => (
                   <span
                     key={i}
                     className={`h-1.5 rounded-full transition-all duration-300 ${
-                      i < currentStep ? 'w-5 bg-primary' : 'w-1.5 bg-neutral-7'
+                      i < displayCurrentStep ? 'w-5 bg-primary' : 'w-1.5 bg-neutral-7'
                     }`}
                   />
                 ))}
               </div>
 
               <span className="register-step-nav__counter hidden md:block text-xs font-semibold tracking-widest text-neutral-5 uppercase">
-                Step {String(currentStep).padStart(2, '0')}/{String(totalSteps).padStart(2, '0')}
+                Step {String(displayCurrentStep).padStart(2, '0')}/{String(displayTotalSteps).padStart(2, '0')}
               </span>
             </div>
 
@@ -433,6 +451,7 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
                 email={form.email}
                 phone={form.phone}
                 postalCode={form.postalCode}
+                handle={handle}
               />
             )}
 
@@ -451,7 +470,14 @@ export default function RegisterFlow({ initialRole = '' }: RegisterFlowProps) {
             {/* register-signin-link */}
             <div className="register-signin-link mt-6 flex items-center justify-center gap-2 text-sm">
               <span className="text-neutral-4">Already have an account?</span>
-              <Link href="/signin" className="font-medium text-primary hover:underline">
+              <Link
+                href={
+                  handle
+                    ? `/signin?next=${encodeURIComponent(`/seller/listings/new?handle=${handle}`)}`
+                    : '/signin'
+                }
+                className="font-medium text-primary hover:underline"
+              >
                 Sign In
               </Link>
             </div>

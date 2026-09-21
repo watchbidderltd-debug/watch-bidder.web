@@ -9,6 +9,10 @@ interface Props {
   email: string;
   phone: string;
   postalCode: string;
+  // Landing funnel handoff — present when this seller arrived via the
+  // anonymous upload funnel. Redirects to the pre-filled listing wizard
+  // instead of the dashboard.
+  handle?: string;
 }
 
 const Row = ({ label, value }: { label: string; value: string }) => (
@@ -18,7 +22,7 @@ const Row = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-export default function SellerReviewStep({ fullName, email, phone, postalCode }: Props) {
+export default function SellerReviewStep({ fullName, email, phone, postalCode, handle }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -35,7 +39,7 @@ export default function SellerReviewStep({ fullName, email, phone, postalCode }:
       return;
     }
 
-    router.push('/seller/dashboard');
+    router.push(handle ? `/seller/listings/new?handle=${handle}` : '/seller/dashboard');
   };
 
   return (
