@@ -53,7 +53,7 @@ export interface ListingFormData {
   dealerRadiusMiles: number | null;
 }
 
-const INITIAL_FORM: ListingFormData = {
+export const INITIAL_FORM: ListingFormData = {
   brand: "",
   model: "",
   reference: "",
@@ -75,15 +75,27 @@ export default function ListingFlow() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const relistFrom = searchParams.get("relistFrom");
+  const handleParam = searchParams.get("handle");
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<ListingFormData>(INITIAL_FORM);
   const [photos, setPhotos] = useState<string[]>([]); // object URLs from step 1
   const [photoFiles, setPhotoFiles] = useState<File[]>([]); // raw files for AI
   // Re-list: prior-auction photo URLs, kept (and editable) in step 1.
   const [existingPhotos, setExistingPhotos] = useState<string[]>([]);
-  const [relistInitial, setRelistInitial] = useState<string[] | undefined>(
+  // Seeds step 1's own preview grid with already-uploaded photos — re-list's
+  // prior-auction photos, or the funnel handle's draft photo. Without this,
+  // step 1 shows an empty dropzone even though `photos`/`existingPhotos`
+  // (which gate "Next" and drive step 5's preview) are already populated.
+  const [prefilledPhotos, setPrefilledPhotos] = useState<string[] | undefined>(
     undefined,
   );
+  // Landing funnel handoff: set once GET /funnel-drafts/:handle succeeds —
+  // only then does the final submit send draftHandle instead of raw files.
+  const [draftHandle, setDraftHandle] = useState<string | null>(null);
+  // True for the one render before the handle fetch resolves — without this,
+  // the seller briefly sees the blank step-1 wizard flash before jumping to
+  // step 5, which reads as "nothing happened" right after signing in.
+  const [handleLoading, setHandleLoading] = useState(!!handleParam);
   const [step5Touched, setStep5Touched] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [aiConfidence, setAiConfidence] = useState<"high" | "medium" | "low" | "">("");
@@ -122,13 +134,49 @@ export default function ListingFlow() {
           },
           dealerRadiusMiles: data.dealerRadiusMiles ?? null,
         });
-        setRelistInitial(data.photos ?? []);
+        setPrefilledPhotos(data.photos ?? []);
         setExistingPhotos(data.photos ?? []);
       })
       .catch(() => {
         // Source unavailable — fall back to a blank wizard.
       });
   }, [relistFrom, updateForm]);
+
+  // Landing funnel handoff: pre-fill from a server-side draft and jump
+  // straight to auction settings. An unknown/expired/already-used handle
+  // (404) falls through to the normal blank step 1 — no error page, per the
+  // ticket's explicit requirement — same shape as the relistFrom fallback.
+  useEffect(() => {
+    if (!handleParam) return;
+    api
+      .get(`/funnel-drafts/${handleParam}`)
+      .then(({ data }) => {
+        updateForm({
+          brand: data.brand ?? "",
+          model: data.model ?? "",
+          reference: data.reference ?? "",
+          serial: data.serial ?? "",
+          year: data.year ?? "",
+          condition: data.condition || "Excellent",
+          accessories: { box: !!data.hasBox, papers: !!data.hasPapers },
+          description: data.description ?? "",
+          aiValuationMin: data.aiValuationMin ?? 0,
+          aiValuationMax: data.aiValuationMax ?? 0,
+          // No postcode exists yet for a funnel-originated seller — default
+          // to nationwide rather than INITIAL_FORM's 500, which would trip
+          // the backend's "postcode required for a dealer radius" check.
+          dealerRadiusMiles: null,
+        });
+        setPhotos(data.photos ?? []);
+        setPrefilledPhotos(data.photos ?? []);
+        setDraftHandle(handleParam);
+        setStep(5);
+      })
+      .catch(() => {
+        // Unknown/expired/already-used — fall back to a blank wizard.
+      })
+      .finally(() => setHandleLoading(false));
+  }, [handleParam, updateForm]);
 
   const isStep2Valid =
     formData.brand.trim() !== "" &&
@@ -207,6 +255,11 @@ export default function ListingFlow() {
           form.append("relistFrom", relistFrom);
           existingPhotos.forEach((u) => form.append("existingPhotos", u));
         }
+        // Landing funnel handoff: the draft's photo is copied server-side —
+        // no re-upload, mutually exclusive with the two photo sources above.
+        if (draftHandle) {
+          form.append("draftHandle", draftHandle);
+        }
 
         await api.post("/auctions", form);
 
@@ -229,7 +282,7 @@ export default function ListingFlow() {
     setPhotos([]);
     setPhotoFiles([]);
     setExistingPhotos([]);
-    setRelistInitial(undefined);
+    setPrefilledPhotos(undefined);
     setAiConfidence("");
     setStep5Touched(false);
     setStep(1);
@@ -245,6 +298,15 @@ export default function ListingFlow() {
     step === 5 ? "Launch Auction" : step === 1 ? "Next" : "Confirm & Continue";
 
   const watchName = `${formData.brand} ${formData.model}`.trim();
+
+  if (handleLoading) {
+    return (
+      <div className="listing-flow flex flex-col items-center justify-center py-24 gap-3">
+        <Loader2 className="w-6 h-6 text-primary animate-spin" />
+        <p className="text-sm text-neutral-4">Loading your listing…</p>
+      </div>
+    );
+  }
 
   return (
     // listing-flow: multi-step new listing wizard
@@ -324,8 +386,8 @@ export default function ListingFlow() {
       <div className="listing-flow__step-content mb-8 md:mb-12">
         {step === 1 && (
           <Step1Photos
-            key={relistInitial ? "relist" : "fresh"}
-            initialExisting={relistInitial}
+            key={prefilledPhotos ? "prefilled" : "fresh"}
+            initialExisting={prefilledPhotos}
             onPhotosChange={(urls, files, existingUrls) => {
               setPhotos(urls);
               setPhotoFiles(files);
