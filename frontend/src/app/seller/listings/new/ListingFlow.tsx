@@ -289,8 +289,12 @@ export default function ListingFlow() {
     router.replace("/seller/listings/new");
   };
 
+  // A funnel arrival only ever shows step 5 — its first four steps were
+  // completed on the landing page, so there's nothing to step back into.
+  const fromFunnel = Boolean(draftHandle);
+
   const handleBack = () => {
-    if (step === 1) router.push("/seller/dashboard");
+    if (step === 1 || fromFunnel) router.push("/seller/dashboard");
     else setStep((s) => s - 1);
   };
 
@@ -370,7 +374,7 @@ export default function ListingFlow() {
           </div>
         </div>
         <span className="listing-flow__step-counter text-sm font-semibold text-neutral-5 pl-9 md:pl-0">
-          STEP {String(step).padStart(2, "0")}/05
+          {fromFunnel ? "STEP 01/01" : `STEP ${String(step).padStart(2, "0")}/05`}
         </span>
       </div>
 
