@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   UnprocessableEntityException,
@@ -10,6 +11,7 @@ import Stripe from 'stripe';
 import { DRIZZLE_TOKEN } from '../database/database.module';
 import type { DrizzleDB } from '../database/database.module';
 import { userTable } from '../database/schema';
+import { canStartDealerCheckout } from '../auth/dealer-access';
 
 @Injectable()
 export class StripeService {
@@ -109,6 +111,18 @@ export class StripeService {
   // ─── Dealer subscription ────────────────────────────────────────────────────
 
   async createSubscriptionCheckout(userId: string): Promise<string> {
+    // `role` is Better-Auth-managed and not in schema.ts, hence raw SQL.
+    // Checked before getOrCreateCustomer so a refused call leaves no Stripe
+    // customer behind.
+    const roleResult = await this.db.execute(
+      sql`SELECT role FROM "user" WHERE id = ${userId} LIMIT 1`,
+    );
+    const role =
+      (roleResult.rows[0] as { role: string | null } | undefined)?.role ?? null;
+    if (!canStartDealerCheckout(role)) {
+      throw new ForbiddenException('Dealer approval required');
+    }
+
     const customerId = await this.getOrCreateCustomer(userId);
     const priceId = this.config.get<string>('STRIPE_SUBSCRIPTION_PRICE_ID');
     if (!priceId) {
