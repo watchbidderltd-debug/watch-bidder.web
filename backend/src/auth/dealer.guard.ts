@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { AuthGuard } from './auth.guard';
-import { isDealerSurfaceRole } from './dealer-access';
+import { hasPaidDealerAccess, isDealerSurfaceRole } from './dealer-access';
 
 // Role gate for the dealer-only surfaces. AuthGuard already resolves the
 // session, rejects expired tokens and blocks suspended accounts; this adds the
@@ -30,15 +30,36 @@ export class DealerGuard extends AuthGuard {
     const req = context.switchToHttp().getRequest<{ user: { id: string } }>();
 
     const result = await this.db.execute(
-      sql`SELECT role FROM "user" WHERE id = ${req.user.id} LIMIT 1`,
+      sql`SELECT role,
+                 subscription_status AS "subscriptionStatus",
+                 free_access_enabled AS "freeAccessEnabled"
+          FROM "user" WHERE id = ${req.user.id} LIMIT 1`,
     );
-    const role =
-      (result.rows[0] as { role: string | null } | undefined)?.role ?? null;
+    const user = result.rows[0] as
+      | {
+          role: string | null;
+          subscriptionStatus: string | null;
+          freeAccessEnabled: boolean | null;
+        }
+      | undefined;
+    const role = user?.role ?? null;
 
     if (!isDealerSurfaceRole(role)) {
       // 403, never 401 — the frontend signs the user out on any 401. And the
       // message must not be ACCOUNT_SUSPENDED, which triggers the same path.
       throw new ForbiddenException('Dealer access required');
+    }
+
+    if (
+      !hasPaidDealerAccess({
+        role,
+        subscriptionStatus: user?.subscriptionStatus ?? null,
+        freeAccessEnabled: user?.freeAccessEnabled ?? null,
+      })
+    ) {
+      // Same 403 rules as above. A separate message so the client can tell
+      // "not a dealer" from "dealer who hasn't paid".
+      throw new ForbiddenException('SUBSCRIPTION_REQUIRED');
     }
 
     return true;
