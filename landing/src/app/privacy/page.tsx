@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import LegalLayout, { LegalSection } from "@/components/marketing/LegalLayout";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy · Luvore",
-  description: "How Luvore collects, uses and protects your personal data.",
+  title: "Privacy Policy · Watch Bidder",
+  description: "How Watch Bidder collects, uses and protects your personal data.",
 };
 
 export default function PrivacyPage() {
@@ -43,12 +43,12 @@ export default function PrivacyPage() {
       <LegalSection title="5. Your rights">
         <p>
           Under UK GDPR you can request a copy of your data, ask us to correct it, or ask
-          us to delete your account. Contact support@luvore.com to exercise any of these.
+          us to delete your account. Contact info@watch-bidder.com to exercise any of these.
         </p>
       </LegalSection>
 
       <LegalSection title="6. Contact">
-        <p>Questions about this policy: support@luvore.com</p>
+        <p>Questions about this policy: info@watch-bidder.com</p>
       </LegalSection>
     </LegalLayout>
   );

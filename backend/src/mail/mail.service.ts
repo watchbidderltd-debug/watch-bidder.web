@@ -36,8 +36,8 @@ const SUBJECTS: Record<string, string> = {
   counterparty_suspended: 'The other party was suspended',
   dispute_resolved: 'Your dispute has been resolved',
   message_received: 'You have a new message',
-  promo_discount: 'A new listing offer from Luvore',
-  account_suspended: 'Your Luvore account has been suspended',
+  promo_discount: 'A new listing offer from Watch Bidder',
+  account_suspended: 'Your Watch Bidder account has been suspended',
 };
 
 @Injectable()
@@ -62,7 +62,7 @@ export class MailService {
   // cancellation, promotions). Delegates to the shared transporter.
   sendMail(options: nodemailer.SendMailOptions): Promise<unknown> {
     return this.transporter.sendMail({
-      from: process.env.SMTP_FROM ?? 'noreply@luvore.com',
+      from: process.env.SMTP_FROM ?? 'noreply@watch-bidder.com',
       ...options,
     });
   }
@@ -79,7 +79,7 @@ export class MailService {
     try {
       await this.sendMail({
         to,
-        subject: SUBJECTS[type] ?? 'Update from Luvore',
+        subject: SUBJECTS[type] ?? 'Update from Watch Bidder',
         html: renderNotificationEmail(message, link),
       });
     } catch (err) {
@@ -130,7 +130,7 @@ function renderNotificationEmail(message: string, link?: string): string {
         <!-- Header -->
         <tr>
           <td style="background:#111023;padding:28px 40px;text-align:center;">
-            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Luvore</span>
+            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Watch Bidder</span>
           </td>
         </tr>
 
@@ -151,7 +151,7 @@ function renderNotificationEmail(message: string, link?: string): string {
         <tr>
           <td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;">
             <p style="margin:0;font-size:12px;color:#b0b0b0;">
-              © ${new Date().getFullYear()} Luvore. All rights reserved.
+              © ${new Date().getFullYear()} Watch Bidder. All rights reserved.
             </p>
           </td>
         </tr>

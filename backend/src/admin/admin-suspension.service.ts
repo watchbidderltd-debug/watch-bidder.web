@@ -57,11 +57,11 @@ export class AdminSuspensionService {
       await this.mail.sendNotificationEmail(
         email,
         'account_suspended',
-        `Your Luvore account has been suspended pending review. You won't ` +
+        `Your Watch Bidder account has been suspended pending review. You won't ` +
           `be able to sign in while it is under review. If the matter isn't ` +
           `resolved within ${graceHours} hours, the suspension becomes ` +
           `permanent. If you believe this is a mistake, contact ` +
-          `support@luvore.com.`,
+          `info@watch-bidder.com.`,
       );
     }
   }

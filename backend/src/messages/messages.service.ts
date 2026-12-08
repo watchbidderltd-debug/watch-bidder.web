@@ -309,7 +309,7 @@ export class MessagesService {
       );
       const role = (result.rows[0] as { role?: string } | undefined)?.role;
 
-      const senderName = sender?.name?.trim() || 'A Luvore member';
+      const senderName = sender?.name?.trim() || 'A Watch Bidder member';
 
       await this.notifications.createAndEmit(
         receiverId,

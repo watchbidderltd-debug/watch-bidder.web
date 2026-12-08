@@ -27,7 +27,7 @@ export default function DealerVerifiedBadge({
     sm ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'
   }`;
   const title =
-    'Verified dealer — an approved dealer on Luvore. This refers to the dealer, not to authentication of the watch.';
+    'Verified dealer — an approved dealer on Watch Bidder. This refers to the dealer, not to authentication of the watch.';
   const content = (
     <>
       <BadgeCheck size={sm ? 13 : 15} className="shrink-0" />

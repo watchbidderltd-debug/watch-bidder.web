@@ -129,7 +129,7 @@ export class AdminUsersService {
     try {
       await this.mail.sendMail({
         to: dealer.userEmail,
-        subject: "You're approved — welcome to Luvore",
+        subject: "You're approved — welcome to Watch Bidder",
         html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -141,7 +141,7 @@ export class AdminUsersService {
         <!-- Header -->
         <tr>
           <td style="background:#111023;padding:28px 40px;text-align:center;">
-            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Luvore</span>
+            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Watch Bidder</span>
           </td>
         </tr>
 
@@ -201,7 +201,7 @@ export class AdminUsersService {
         <tr>
           <td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;">
             <p style="margin:0;font-size:12px;color:#b0b0b0;">
-              © ${new Date().getFullYear()} Luvore. All rights reserved.
+              © ${new Date().getFullYear()} Watch Bidder. All rights reserved.
             </p>
           </td>
         </tr>
@@ -248,7 +248,7 @@ export class AdminUsersService {
 
         <tr>
           <td style="background:#111023;padding:28px 40px;text-align:center;">
-            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Luvore</span>
+            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Watch Bidder</span>
           </td>
         </tr>
 
@@ -260,7 +260,7 @@ export class AdminUsersService {
               Update on your application
             </p>
             <p style="margin:0 0 18px;font-size:15px;color:#707070;line-height:1.6;">
-              Hi ${dealer.userName}, thanks for applying to Luvore as a dealer
+              Hi ${dealer.userName}, thanks for applying to Watch Bidder as a dealer
               for <strong style="color:#070707;">${dealer.businessName}</strong>.
             </p>
             <p style="margin:0 0 18px;font-size:15px;color:#707070;line-height:1.6;">
@@ -270,10 +270,10 @@ export class AdminUsersService {
             <p style="margin:0 0 6px;font-size:15px;color:#707070;line-height:1.6;">
               If you'd like to discuss your application in the meantime, contact
               us at
-              <a href="mailto:support@luvore.com" style="color:#00DCAB;">support@luvore.com</a>.
+              <a href="mailto:info@watch-bidder.com" style="color:#00DCAB;">info@watch-bidder.com</a>.
             </p>
             <p style="margin:20px 0 0;font-size:14px;color:#707070;line-height:1.6;">
-              The Luvore Team
+              The Watch Bidder Team
             </p>
           </td>
         </tr>
@@ -281,7 +281,7 @@ export class AdminUsersService {
         <tr>
           <td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;">
             <p style="margin:0;font-size:12px;color:#b0b0b0;">
-              © ${new Date().getFullYear()} Luvore. All rights reserved.
+              © ${new Date().getFullYear()} Watch Bidder. All rights reserved.
             </p>
           </td>
         </tr>

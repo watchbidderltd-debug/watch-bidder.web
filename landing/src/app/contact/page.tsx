@@ -4,8 +4,8 @@ import MarketingFooter from "@/components/marketing/MarketingFooter";
 import { Eyebrow, Section } from "@/components/marketing/ui";
 
 export const metadata: Metadata = {
-  title: "Contact · Luvore",
-  description: "Get in touch with the Luvore support team.",
+  title: "Contact · Watch Bidder",
+  description: "Get in touch with the Watch Bidder support team.",
 };
 
 export default function ContactPage() {
@@ -26,10 +26,10 @@ export default function ContactPage() {
             </p>
 
             <a
-              href="mailto:support@luvore.com"
+              href="mailto:info@watch-bidder.com"
               className="mt-9 inline-flex items-center gap-[9px] rounded-full bg-primary px-6 py-[14px] text-[15px] font-semibold text-white transition-all hover:bg-primary-hover"
             >
-              support@luvore.com
+              info@watch-bidder.com
             </a>
 
             <p className="mt-8 text-[13px] text-neutral-6 light:text-[#54627e]">

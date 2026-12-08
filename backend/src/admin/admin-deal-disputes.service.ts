@@ -262,7 +262,7 @@ export class AdminDealDisputesService {
       .limit(1);
 
     if (deal) {
-      const message = `The dispute on your ${deal.brand} ${deal.model} deal has been resolved by Luvore.`;
+      const message = `The dispute on your ${deal.brand} ${deal.model} deal has been resolved by Watch Bidder.`;
       for (const userId of [deal.ownerId, deal.buyerId]) {
         await this.notifications.createAndEmit(
           userId,

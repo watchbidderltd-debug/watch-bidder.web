@@ -78,7 +78,7 @@ export default function SignInForm() {
       } else if (role === 'dealer_suspended' || role === 'seller_suspended') {
         await signOut();
         setServerError(
-          'Your account is suspended. Please contact support@luvore.com.',
+          'Your account is suspended. Please contact info@watch-bidder.com.',
         );
         setLoading(false);
         return;
@@ -116,7 +116,7 @@ export default function SignInForm() {
             <span className="text-[100px]">⌚</span>
           </div>
           <h2 className="mb-4 text-center text-[32px] font-semibold text-white">
-            Welcome back to Luvore.
+            Welcome back to Watch Bidder.
           </h2>
           <p className="text-center text-base text-white/70">
             The world&apos;s most exclusive watch marketplace.

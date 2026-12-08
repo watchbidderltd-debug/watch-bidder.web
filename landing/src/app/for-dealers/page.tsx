@@ -4,7 +4,7 @@ import MarketingFooter from "@/components/marketing/MarketingFooter";
 import { CtaButton, Eyebrow, HowItWorksStep, Section, SectionHead, Tile } from "@/components/marketing/ui";
 
 export const metadata: Metadata = {
-  title: "For dealers · Luvore",
+  title: "For dealers · Watch Bidder",
   description:
     "Motivated private sellers, one best offer, no haggling. Apply to join the UK dealer network.",
 };

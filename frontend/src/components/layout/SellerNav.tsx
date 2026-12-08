@@ -50,7 +50,7 @@ export default function SellerNav() {
       {/* seller-nav__logo */}
       <Link href="/seller/dashboard" className="seller-nav__logo flex items-center gap-2">
         <Watch className="w-6 h-6 text-primary" />
-        <span className="text-[20px] font-extrabold tracking-tight text-black">LUVORE</span>
+        <span className="text-[20px] font-extrabold tracking-tight text-black">WATCH BIDDER</span>
       </Link>
 
       {/* seller-nav__links: desktop center links */}
@@ -155,7 +155,7 @@ export default function SellerNav() {
           <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-7">
             <Link href="/seller/dashboard" className="flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
               <Watch className="w-6 h-6 text-primary" />
-              <span className="text-[20px] font-extrabold tracking-tight text-black">LUVORE</span>
+              <span className="text-[20px] font-extrabold tracking-tight text-black">WATCH BIDDER</span>
             </Link>
             <button className="p-2" onClick={() => setMobileMenuOpen(false)}>
               <X className="w-6 h-6 text-black" />

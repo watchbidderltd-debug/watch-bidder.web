@@ -3,7 +3,7 @@ import { Clock, Mail, ShieldCheck } from 'lucide-react';
 import SignOutButton from './SignOutButton';
 
 export const metadata = {
-  title: 'Application Under Review - Luvore',
+  title: 'Application Under Review - Watch Bidder',
 };
 
 export default function PendingApprovalPage() {

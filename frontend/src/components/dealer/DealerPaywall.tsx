@@ -61,7 +61,7 @@ export default function DealerPaywall({ status, approvedAt, priceGbp }: Props) {
           <div className="mb-8 flex items-center gap-2">
             <Watch className="w-6 h-6 text-primary" />
             <span className="text-[20px] font-extrabold tracking-tight text-black">
-              LUVORE
+              WATCH BIDDER
             </span>
           </div>
 

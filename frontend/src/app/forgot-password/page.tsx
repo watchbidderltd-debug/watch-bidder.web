@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
             <span className="text-[100px]">⌚</span>
           </div>
           <h2 className="mb-4 text-center text-[32px] font-semibold text-white">
-            Welcome back to Luvore.
+            Welcome back to Watch Bidder.
           </h2>
           {/* white/70 not grey — same hue, reduced contrast per Refactoring UI */}
           <p className="text-center text-base text-white/70">

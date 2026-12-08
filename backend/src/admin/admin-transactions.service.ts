@@ -248,7 +248,7 @@ export class AdminTransactionsService {
           VALUES (${id}, 'cancelled', 'system', ${description})`,
     );
 
-    const baseMsg = `Your ${tx.brand} ${tx.model} transaction has been cancelled by Luvore.`;
+    const baseMsg = `Your ${tx.brand} ${tx.model} transaction has been cancelled by Watch Bidder.`;
     const notifMessage = note ? `${baseMsg} Note: "${note}"` : baseMsg;
 
     const sellerLink =
@@ -279,7 +279,7 @@ export class AdminTransactionsService {
       <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e5e5;max-width:560px;width:100%;">
         <tr>
           <td style="background:#111023;padding:28px 40px;text-align:center;">
-            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Luvore</span>
+            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Watch Bidder</span>
           </td>
         </tr>
         <tr><td style="height:4px;background:#00DCAB;"></td></tr>
@@ -289,7 +289,7 @@ export class AdminTransactionsService {
             <p style="margin:0 0 24px;font-size:15px;color:#707070;line-height:1.6;">
               Hi ${recipientName}, your transaction for
               <strong style="color:#070707;">${tx.brand} ${tx.model}</strong>
-              has been cancelled by the Luvore team.
+              has been cancelled by the Watch Bidder team.
             </p>
             ${
               note
@@ -300,13 +300,13 @@ export class AdminTransactionsService {
             }
             <p style="margin:0;font-size:14px;color:#707070;line-height:1.6;">
               If you have questions, contact us at
-              <a href="mailto:support@luvore.com" style="color:#00DCAB;">support@luvore.com</a>.
+              <a href="mailto:info@watch-bidder.com" style="color:#00DCAB;">info@watch-bidder.com</a>.
             </p>
           </td>
         </tr>
         <tr>
           <td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;">
-            <p style="margin:0;font-size:12px;color:#b0b0b0;">© ${new Date().getFullYear()} Luvore. All rights reserved.</p>
+            <p style="margin:0;font-size:12px;color:#b0b0b0;">© ${new Date().getFullYear()} Watch Bidder. All rights reserved.</p>
           </td>
         </tr>
       </table>

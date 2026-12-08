@@ -29,9 +29,9 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 3600, // 1 hour (in seconds)
     sendResetPassword: async ({ user, url }) => {
       await transporter.sendMail({
-        from: process.env.SMTP_FROM ?? "noreply@luvore.com",
+        from: process.env.SMTP_FROM ?? "noreply@watch-bidder.com",
         to: user.email,
-        subject: "Reset your Luvore password",
+        subject: "Reset your Watch Bidder password",
         html: `
           <p>Hi ${user.name ?? user.email},</p>
           <p>Click the link below to reset your password. It expires in 1 hour.</p>

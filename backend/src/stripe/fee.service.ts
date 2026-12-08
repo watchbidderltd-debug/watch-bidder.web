@@ -130,7 +130,7 @@ export class FeeService {
           payment_method: paymentMethodId,
           off_session: true,
           confirm: true,
-          description: `Luvore platform fee — transaction ${transactionId}`,
+          description: `Watch Bidder platform fee — transaction ${transactionId}`,
         },
         { idempotencyKey: `fee-${party}-${transactionId}-${attemptCount}` },
       );
@@ -242,7 +242,7 @@ export class FeeService {
           payment_method: paymentMethodId,
           off_session: true,
           confirm: true,
-          description: `Luvore platform fee retry — transaction ${transactionId}`,
+          description: `Watch Bidder platform fee retry — transaction ${transactionId}`,
         },
         { idempotencyKey: `fee-${party}-${transactionId}-${attemptCount}` },
       );

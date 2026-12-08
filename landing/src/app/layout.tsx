@@ -10,7 +10,7 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: "Luvore — Luxury Watch Marketplace",
+  title: "Watch Bidder — Luxury Watch Marketplace",
   description: "The world's most exclusive watch auction platform",
 };
 
