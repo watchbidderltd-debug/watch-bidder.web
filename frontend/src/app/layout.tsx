@@ -9,6 +9,10 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
+  // Link previews (opengraph-image) need absolute URLs.
+  metadataBase: process.env.NEXT_PUBLIC_APP_URL
+    ? new URL(process.env.NEXT_PUBLIC_APP_URL)
+    : undefined,
   title: "Watch Bidder — Luxury Watch Marketplace",
   description: "The world's most exclusive watch auction platform",
 };
