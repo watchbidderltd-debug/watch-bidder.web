@@ -105,7 +105,7 @@ export default function SellFunnel() {
       <div className="max-w-[1200px] mx-auto px-4 md:px-8 py-6 md:py-10">
         <div className="flex items-center justify-between mb-8 md:mb-10">
           <Link href="/for-sellers" className="text-base font-semibold text-white light:text-[#12203c]">
-            Luvore
+            Watch Bidder
           </Link>
           <div className="flex items-center gap-4">
             <span className="text-sm font-semibold text-neutral-6">

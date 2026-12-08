@@ -350,7 +350,7 @@ export class PromotionsService {
       try {
         await this.mail.sendMail({
           to: dealer.email,
-          subject: `Luvore promo: ${promo.name}`,
+          subject: `Watch Bidder promo: ${promo.name}`,
           html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -360,7 +360,7 @@ export class PromotionsService {
       <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e5e5;max-width:560px;width:100%;">
         <tr>
           <td style="background:#111023;padding:28px 40px;text-align:center;">
-            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Luvore</span>
+            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Watch Bidder</span>
           </td>
         </tr>
         <tr><td style="height:4px;background:#00DCAB;"></td></tr>
@@ -387,7 +387,7 @@ export class PromotionsService {
         <tr>
           <td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;">
             <p style="margin:0;font-size:12px;color:#b0b0b0;">
-              © ${new Date().getFullYear()} Luvore. All rights reserved.
+              © ${new Date().getFullYear()} Watch Bidder. All rights reserved.
             </p>
           </td>
         </tr>

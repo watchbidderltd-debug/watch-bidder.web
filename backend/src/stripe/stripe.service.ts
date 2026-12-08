@@ -382,7 +382,7 @@ export class StripeService {
           payment_method: paymentMethodId,
           off_session: true,
           confirm: true,
-          description: 'Luvore dealer listing fee',
+          description: 'Watch Bidder dealer listing fee',
         },
         { idempotencyKey },
       );

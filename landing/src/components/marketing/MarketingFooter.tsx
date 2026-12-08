@@ -18,7 +18,7 @@ export default function MarketingFooter({
             <svg viewBox="0 0 16 16" className="h-[11px] w-[11px]" aria-hidden="true">
               <path d="M8 1.4 14.6 8 8 14.6 1.4 8z" fill="var(--color-primary)" />
             </svg>
-            Luvore
+            Watch Bidder
           </p>
           <nav className="flex flex-wrap gap-x-8 gap-y-2">
             <Link href="/terms" className="transition-colors hover:text-white light:hover:text-[#12203c]">
@@ -42,7 +42,7 @@ export default function MarketingFooter({
           </nav>
         </div>
         <p className="max-w-[60ch] leading-[1.7]">
-          Luvore Diamonds Ltd · Registered in England &amp; Wales · Company no. 00000000
+          Watch Bidder Ltd · Registered in England &amp; Wales · Company no. 00000000
         </p>
       </div>
     </footer>

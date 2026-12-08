@@ -26,7 +26,7 @@ import {
 type AccountType = 'seller' | 'dealer' | '';
 
 const SELLER_STEPS = [
-  { title: 'Account Type', subtitle: "Choose how you'd like to use Luvore" },
+  { title: 'Account Type', subtitle: "Choose how you'd like to use Watch Bidder" },
   { title: 'About You', subtitle: 'Your name and contact details' },
   { title: 'Set Password', subtitle: 'Secure your account' },
   { title: 'Your Location', subtitle: 'Help us connect you with nearby dealers' },
@@ -34,7 +34,7 @@ const SELLER_STEPS = [
 ];
 
 const DEALER_STEPS = [
-  { title: 'Account Type', subtitle: "Choose how you'd like to use Luvore" },
+  { title: 'Account Type', subtitle: "Choose how you'd like to use Watch Bidder" },
   { title: 'About You', subtitle: 'Your name and contact details' },
   { title: 'Set Password', subtitle: 'Secure your account' },
   { title: 'Business Details', subtitle: 'Verify your dealership' },

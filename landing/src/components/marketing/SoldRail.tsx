@@ -85,7 +85,7 @@ export default function SoldRail() {
             Recently sold
           </p>
           <h2 className="text-[clamp(30px,3.8vw,48px)] leading-[1.14] font-semibold text-white light:text-[#12203c]">
-            Sold on Luvore.
+            Sold on Watch Bidder.
           </h2>
         </div>
         {status === "loaded" && scrollable && (

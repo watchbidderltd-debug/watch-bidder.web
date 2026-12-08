@@ -142,7 +142,7 @@ export default function DealDetailPage() {
           <ShieldAlert size={15} className="text-neutral-5 mt-0.5 shrink-0" />
           <p className="text-xs text-neutral-5">
             Completion happens directly between the two dealers, off-platform.
-            Luvore does not handle payment or shipping for direct deals.
+            Watch Bidder does not handle payment or shipping for direct deals.
           </p>
         </div>
 

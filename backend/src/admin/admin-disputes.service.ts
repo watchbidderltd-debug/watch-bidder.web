@@ -416,7 +416,7 @@ export class AdminDisputesService {
     await this.notifyBoth(
       tx,
       'transaction_completed',
-      `Your ${tx.brand} ${tx.model} transaction has been completed by Luvore.`,
+      `Your ${tx.brand} ${tx.model} transaction has been completed by Watch Bidder.`,
     );
 
     // Fire-and-forget like the seller/dealer completion flow so a fee failure

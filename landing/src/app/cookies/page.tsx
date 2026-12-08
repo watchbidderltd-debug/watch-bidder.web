@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import LegalLayout, { LegalSection } from "@/components/marketing/LegalLayout";
 
 export const metadata: Metadata = {
-  title: "Cookie Policy · Luvore",
-  description: "How Luvore uses cookies and similar technology.",
+  title: "Cookie Policy · Watch Bidder",
+  description: "How Watch Bidder uses cookies and similar technology.",
 };
 
 export default function CookiesPage() {
@@ -33,7 +33,7 @@ export default function CookiesPage() {
       </LegalSection>
 
       <LegalSection title="4. Contact">
-        <p>Questions about this policy: support@luvore.com</p>
+        <p>Questions about this policy: info@watch-bidder.com</p>
       </LegalSection>
     </LegalLayout>
   );

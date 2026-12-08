@@ -99,7 +99,7 @@ export default function DealerNav() {
       {/* dealer-nav__logo */}
       <Link href="/dealer/dashboard" className="dealer-nav__logo flex items-center gap-2">
         <Watch className="w-6 h-6 text-primary" />
-        <span className="text-[20px] font-extrabold tracking-tight text-black">LUVORE</span>
+        <span className="text-[20px] font-extrabold tracking-tight text-black">WATCH BIDDER</span>
       </Link>
 
       {/* dealer-nav__links: desktop */}
@@ -253,7 +253,7 @@ export default function DealerNav() {
               onClick={() => setMobileMenuOpen(false)}
             >
               <Watch className="w-6 h-6 text-primary" />
-              <span className="text-[20px] font-extrabold tracking-tight text-black">LUVORE</span>
+              <span className="text-[20px] font-extrabold tracking-tight text-black">WATCH BIDDER</span>
             </Link>
             <button className="p-2" onClick={() => setMobileMenuOpen(false)}>
               <X className="w-6 h-6 text-black" />

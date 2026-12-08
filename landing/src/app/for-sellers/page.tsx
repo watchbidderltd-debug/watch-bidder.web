@@ -15,7 +15,7 @@ import {
 } from "@/components/marketing/ui";
 
 export const metadata: Metadata = {
-  title: "Sell your watch · Luvore",
+  title: "Sell your watch · Watch Bidder",
   description:
     "Upload one photo, get an indicative valuation, then let vetted UK dealers compete for it.",
 };
@@ -169,7 +169,7 @@ export default function ForSellersPage() {
         </Section>
 
         <Section>
-          <SectionHead eyebrow="Why Luvore" title="Vetted dealers. Sealed bids. Your terms." />
+          <SectionHead eyebrow="Why Watch Bidder" title="Vetted dealers. Sealed bids. Your terms." />
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {WHY_LUVORE.map((tile) => (
               <Tile key={tile.title} icon={tile.icon} title={tile.title}>
@@ -187,7 +187,7 @@ export default function ForSellersPage() {
                 What it costs
               </h2>
               <p className="mt-5 max-w-[56ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-6 light:text-[#54627e]">
-                No listing fee, no account fee, and no obligation. Luvore earns its money only when
+                No listing fee, no account fee, and no obligation. Watch Bidder earns its money only when
                 you actually sell.
               </p>
             </div>

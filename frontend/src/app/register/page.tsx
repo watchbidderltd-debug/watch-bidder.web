@@ -1,7 +1,7 @@
 import RegisterFlow from "./RegisterFlow";
 
 export const metadata = {
-  title: "Register — Luvore",
+  title: "Register — Watch Bidder",
 };
 
 interface RegisterPageProps {

@@ -42,7 +42,7 @@ export class SupportService {
     const email = row.email ?? 'unknown';
     const role = row.role ?? 'user';
 
-    const to = process.env.SUPPORT_EMAIL ?? 'support@luvore.com';
+    const to = process.env.SUPPORT_EMAIL ?? 'info@watch-bidder.com';
 
     await this.mail.sendMail({
       to,
@@ -94,7 +94,7 @@ function renderSupportEmail(ctx: {
       <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e5e5;max-width:560px;width:100%;">
         <tr>
           <td style="background:#111023;padding:28px 40px;text-align:center;">
-            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Luvore Support</span>
+            <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Watch Bidder Support</span>
           </td>
         </tr>
         <tr><td style="height:4px;background:#00DCAB;"></td></tr>
@@ -109,7 +109,7 @@ function renderSupportEmail(ctx: {
         <tr>
           <td style="padding:20px 40px;border-top:1px solid #f0f0f0;text-align:center;">
             <p style="margin:0;font-size:12px;color:#b0b0b0;">
-              © ${new Date().getFullYear()} Luvore. All rights reserved.
+              © ${new Date().getFullYear()} Watch Bidder. All rights reserved.
             </p>
           </td>
         </tr>

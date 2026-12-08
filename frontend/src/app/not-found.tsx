@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 export const metadata = {
-  title: '404 - Page Not Found | Luvore',
+  title: '404 - Page Not Found | Watch Bidder',
   description: 'The page you are looking for does not exist.',
 };
 
@@ -19,7 +19,7 @@ export default function NotFound() {
 
         <p className="mt-4 max-w-xl text-sm text-white/70 md:text-base">
           The address you opened does not exist yet or was moved. Continue to
-          sign in and return to the active areas of Luvore.
+          sign in and return to the active areas of Watch Bidder.
         </p>
 
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">

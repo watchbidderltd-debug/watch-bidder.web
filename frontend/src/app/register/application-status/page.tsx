@@ -1,7 +1,7 @@
 import { Clock, Mail } from 'lucide-react';
 
 export const metadata = {
-  title: 'Application Update - Luvore',
+  title: 'Application Update - Watch Bidder',
 };
 
 export default function RejectedApplicationPage() {
@@ -52,10 +52,10 @@ export default function RejectedApplicationPage() {
               <p className="text-sm text-neutral-2">
                 If you'd like to discuss your application, contact us at{' '}
                 <a
-                  href="mailto:support@luvore.com"
+                  href="mailto:info@watch-bidder.com"
                   className="font-medium text-primary hover:underline"
                 >
-                  support@luvore.com
+                  info@watch-bidder.com
                 </a>
                 .
               </p>

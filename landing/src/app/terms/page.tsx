@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import LegalLayout, { LegalSection } from "@/components/marketing/LegalLayout";
 
 export const metadata: Metadata = {
-  title: "Terms of Service · Luvore",
-  description: "The terms that govern use of the Luvore marketplace.",
+  title: "Terms of Service · Watch Bidder",
+  description: "The terms that govern use of the Watch Bidder marketplace.",
 };
 
 export default function TermsPage() {
@@ -11,7 +11,7 @@ export default function TermsPage() {
     <LegalLayout title="Terms of Service" updated="draft — pending legal review">
       <LegalSection title="1. Who these terms are for">
         <p>
-          These terms govern use of the Luvore platform by sellers listing watches and by
+          These terms govern use of the Watch Bidder platform by sellers listing watches and by
           dealers bidding on them. By creating an account or using the site, you agree to
           them.
         </p>
@@ -19,7 +19,7 @@ export default function TermsPage() {
 
       <LegalSection title="2. The marketplace">
         <p>
-          Luvore connects private sellers with vetted UK dealers through sealed-bid
+          Watch Bidder connects private sellers with vetted UK dealers through sealed-bid
           auctions. We provide the platform; the sale itself is agreed directly between
           seller and dealer once an offer is accepted.
         </p>
@@ -50,7 +50,7 @@ export default function TermsPage() {
 
       <LegalSection title="6. Liability">
         <p>
-          Luvore is not a party to the sale between seller and dealer and is not liable for
+          Watch Bidder is not a party to the sale between seller and dealer and is not liable for
           disputes arising from it, beyond the dispute-resolution process available on the
           platform.
         </p>
@@ -61,7 +61,7 @@ export default function TermsPage() {
       </LegalSection>
 
       <LegalSection title="Contact">
-        <p>Questions about these terms: support@luvore.com</p>
+        <p>Questions about these terms: info@watch-bidder.com</p>
       </LegalSection>
     </LegalLayout>
   );

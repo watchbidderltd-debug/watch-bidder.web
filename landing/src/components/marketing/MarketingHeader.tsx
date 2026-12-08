@@ -27,7 +27,7 @@ export default function MarketingHeader() {
             </defs>
             <path d="M8 1.4 14.6 8 8 14.6 1.4 8z" fill="url(#brand-mark-gradient)" />
           </svg>
-          Luvore
+          Watch Bidder
         </Link>
 
         <div className="flex items-center gap-3">

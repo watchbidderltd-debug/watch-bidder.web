@@ -53,9 +53,9 @@ export default function AdminNav() {
       {/* Logo */}
       <Link href="/admin/dashboard" className="flex items-center gap-2">
         <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-          <span className="text-white text-sm font-bold">L</span>
+          <span className="text-white text-sm font-bold">W</span>
         </div>
-        <span className="text-xl font-extrabold text-black tracking-[-1px]">Luvore</span>
+        <span className="text-xl font-extrabold text-black tracking-[-1px]">Watch Bidder</span>
       </Link>
 
       {/* Nav links — desktop */}
@@ -126,9 +126,9 @@ export default function AdminNav() {
           <div className="flex items-center justify-between p-4 border-b border-neutral-7">
             <Link href="/admin/dashboard" className="flex items-center gap-2">
               <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                <span className="text-white text-sm font-bold">L</span>
+                <span className="text-white text-sm font-bold">W</span>
               </div>
-              <span className="text-xl font-extrabold text-black tracking-[-1px]">Luvore</span>
+              <span className="text-xl font-extrabold text-black tracking-[-1px]">Watch Bidder</span>
             </Link>
             <button onClick={() => setMobileMenuOpen(false)}>
               <X className="w-6 h-6" />
