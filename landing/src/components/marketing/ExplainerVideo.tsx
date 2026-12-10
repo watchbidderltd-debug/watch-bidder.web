@@ -12,6 +12,7 @@ export default function ExplainerVideo() {
       {playing ? (
         <video
           src="/marketing/explainer.mp4"
+          poster="/marketing/explainer-poster.jpg"
           controls
           autoPlay
           playsInline
@@ -22,12 +23,12 @@ export default function ExplainerVideo() {
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/marketing/step2-watch.jpg"
-            alt="A luxury watch on a wrist"
+            src="/marketing/explainer-poster.jpg"
+            alt="Still from the Watch Bidder explainer video"
             loading="lazy"
-            className="h-full w-full object-cover [filter:saturate(0.92)_contrast(1.02)]"
+            className="h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-[radial-gradient(560px_320px_at_50%_40%,color-mix(in_oklch,var(--color-black)_22%,transparent)_0%,color-mix(in_oklch,var(--color-black)_55%,transparent)_58%,color-mix(in_oklch,var(--color-black)_78%,transparent)_100%)]" />
+          <div className="absolute inset-0 bg-black/20" />
           <button
             type="button"
             onClick={() => setPlaying(true)}
