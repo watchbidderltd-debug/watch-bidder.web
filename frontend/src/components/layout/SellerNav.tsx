@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Watch, ChevronDown, LogOut, User, Menu, X, LifeBuoy } from "lucide-react";
+import { ChevronDown, LogOut, User, Menu, X, LifeBuoy } from "lucide-react";
 import { useSession, signOut } from "@/lib/auth-client";
 import { useSocket } from "@/context/SocketContext";
 import ContactSupportModal from "@/components/ContactSupportModal";
@@ -49,7 +49,8 @@ export default function SellerNav() {
 
       {/* seller-nav__logo */}
       <Link href="/seller/dashboard" className="seller-nav__logo flex items-center gap-2">
-        <Watch className="w-6 h-6 text-primary" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/shield-light.svg" alt="" className="h-7 w-auto" />
         <span className="text-[20px] font-extrabold tracking-tight text-black">WATCH BIDDER</span>
       </Link>
 
@@ -154,7 +155,8 @@ export default function SellerNav() {
         <div className="seller-nav__mobile-overlay fixed inset-0 z-50 bg-white flex flex-col md:hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-7">
             <Link href="/seller/dashboard" className="flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
-              <Watch className="w-6 h-6 text-primary" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/shield-light.svg" alt="" className="h-7 w-auto" />
               <span className="text-[20px] font-extrabold tracking-tight text-black">WATCH BIDDER</span>
             </Link>
             <button className="p-2" onClick={() => setMobileMenuOpen(false)}>

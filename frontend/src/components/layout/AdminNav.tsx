@@ -52,9 +52,8 @@ export default function AdminNav() {
     <nav className="bg-white border-b border-neutral-7 px-4 md:px-8 h-16 flex items-center justify-between font-montserrat">
       {/* Logo */}
       <Link href="/admin/dashboard" className="flex items-center gap-2">
-        <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-          <span className="text-white text-sm font-bold">W</span>
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/shield-light.svg" alt="" className="h-8 w-auto" />
         <span className="text-xl font-extrabold text-black tracking-[-1px]">Watch Bidder</span>
       </Link>
 
@@ -125,9 +124,8 @@ export default function AdminNav() {
         <div className="fixed inset-0 z-50 bg-white md:hidden">
           <div className="flex items-center justify-between p-4 border-b border-neutral-7">
             <Link href="/admin/dashboard" className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                <span className="text-white text-sm font-bold">W</span>
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/shield-light.svg" alt="" className="h-8 w-auto" />
               <span className="text-xl font-extrabold text-black tracking-[-1px]">Watch Bidder</span>
             </Link>
             <button onClick={() => setMobileMenuOpen(false)}>
