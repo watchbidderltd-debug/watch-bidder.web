@@ -391,7 +391,14 @@ export default function ListingFlow() {
         {step === 1 && (
           <Step1Photos
             key={prefilledPhotos ? "prefilled" : "fresh"}
-            initialExisting={prefilledPhotos}
+            initialExisting={prefilledPhotos ? existingPhotos : undefined}
+            // photos[i] is the object URL of photoFiles[i] — both come from
+            // Step1Photos' report() over the same list, in the same order.
+            // The funnel handoff sets photos without files; those never
+            // return to step 1, and are skipped here rather than crash it.
+            initialNew={photos.flatMap((url, i) =>
+              photoFiles[i] ? [{ url, file: photoFiles[i] }] : [],
+            )}
             onPhotosChange={(urls, files, existingUrls) => {
               setPhotos(urls);
               setPhotoFiles(files);

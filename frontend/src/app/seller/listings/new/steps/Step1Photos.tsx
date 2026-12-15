@@ -13,6 +13,10 @@ interface PhotoItem {
 interface Props {
   // Re-list: prior-auction photo URLs to seed as removable previews.
   initialExisting?: string[];
+  // Photos already added in this wizard. Step 1 unmounts on "Next", so
+  // without these, coming back shows an empty grid while the parent still
+  // holds (and will upload) the photos.
+  initialNew?: { url: string; file: File }[];
   // Reports new-file object URLs, the raw Files, and kept existing URLs.
   onPhotosChange: (
     newFileUrls: string[],
@@ -21,14 +25,24 @@ interface Props {
   ) => void;
 }
 
-export default function Step1Photos({ initialExisting, onPhotosChange }: Props) {
+export default function Step1Photos({
+  initialExisting,
+  initialNew,
+  onPhotosChange,
+}: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  // Seeded from re-list source; parent already holds these URLs in its own
-  // state, so this component only needs to report subsequent edits.
-  const [items, setItems] = useState<PhotoItem[]>(() =>
-    (initialExisting ?? []).map((url) => ({ name: url, url, existing: true })),
-  );
+  // Seeded from the parent, which already holds these in its own state, so
+  // this component only needs to report subsequent edits.
+  const [items, setItems] = useState<PhotoItem[]>(() => [
+    ...(initialExisting ?? []).map((url) => ({ name: url, url, existing: true })),
+    ...(initialNew ?? []).map(({ url, file }) => ({
+      name: file.name,
+      url,
+      raw: file,
+      existing: false,
+    })),
+  ]);
   const [dragging, setDragging] = useState(false);
 
   const report = (list: PhotoItem[]) =>
