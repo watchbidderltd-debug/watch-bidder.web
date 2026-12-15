@@ -18,15 +18,10 @@ export default function MarketingHeader() {
           href="/for-sellers"
           className="inline-flex items-center gap-[9px] text-[17px] font-semibold tracking-[0.01em] text-white light:text-[#12203c]"
         >
-          <svg viewBox="0 0 16 16" className="h-[13px] w-[13px]" aria-hidden="true">
-            <defs>
-              <linearGradient id="brand-mark-gradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#5E9FFF" />
-                <stop offset="1" stopColor="#1F6FDD" />
-              </linearGradient>
-            </defs>
-            <path d="M8 1.4 14.6 8 8 14.6 1.4 8z" fill="url(#brand-mark-gradient)" />
-          </svg>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/shield-dark.svg" alt="" className="h-7 w-auto light:hidden" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/shield-light.svg" alt="" className="hidden h-7 w-auto light:block" />
           Watch Bidder
         </Link>
 

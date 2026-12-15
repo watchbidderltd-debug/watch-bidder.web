@@ -15,9 +15,10 @@ export default function MarketingFooter({
       <div className="mx-auto max-w-[1120px]">
         <div className="mb-[22px] flex flex-wrap items-center justify-between gap-x-10 gap-y-5">
           <p className="m-0 inline-flex items-center gap-2 text-[13px] font-semibold text-white light:text-[#12203c]">
-            <svg viewBox="0 0 16 16" className="h-[11px] w-[11px]" aria-hidden="true">
-              <path d="M8 1.4 14.6 8 8 14.6 1.4 8z" fill="var(--color-primary)" />
-            </svg>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/shield-dark.svg" alt="" className="h-5 w-auto light:hidden" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/shield-light.svg" alt="" className="hidden h-5 w-auto light:block" />
             Watch Bidder
           </p>
           <nav className="flex flex-wrap gap-x-8 gap-y-2">
@@ -42,7 +43,7 @@ export default function MarketingFooter({
           </nav>
         </div>
         <p className="max-w-[60ch] leading-[1.7]">
-          Watch Bidder Ltd · Registered in England &amp; Wales · Company no. 00000000
+          Wbidder Ltd · Registered in England &amp; Wales · Company no. 17494298
         </p>
       </div>
     </footer>

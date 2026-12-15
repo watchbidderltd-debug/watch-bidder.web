@@ -1,4 +1,4 @@
-import { CreditCard, AlertCircle, Watch } from 'lucide-react';
+import { CreditCard, AlertCircle } from 'lucide-react';
 import PaywallActions from './PaywallActions';
 
 interface Props {
@@ -59,7 +59,8 @@ export default function DealerPaywall({ status, approvedAt, priceGbp }: Props) {
 
           {/* Logo */}
           <div className="mb-8 flex items-center gap-2">
-            <Watch className="w-6 h-6 text-primary" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/shield-light.svg" alt="" className="h-7 w-auto" />
             <span className="text-[20px] font-extrabold tracking-tight text-black">
               WATCH BIDDER
             </span>
