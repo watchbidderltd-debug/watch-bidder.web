@@ -14,6 +14,7 @@ export default function Step4Valuation({ formData }: Props) {
     brand,
     model,
     reference,
+    year,
     condition,
     accessories,
   } = formData;
@@ -27,10 +28,13 @@ export default function Step4Valuation({ formData }: Props) {
           ? "original papers"
           : "no accessories";
 
+  // Only what the estimate is actually based on — it's an AI estimate from
+  // these inputs, not a lookup of real sales data.
+  const watch = [brand, model, reference].filter(Boolean).join(" ");
   const points = [
-    `Recent market sales of similar ${brand} ${model} ${reference} models`,
-    `${condition} condition rating with ${accStr}`,
-    "Current demand trends for this reference",
+    `The watch details you confirmed: ${watch}${year ? ` (${year})` : ""}`,
+    `${condition} condition with ${accStr}`,
+    "An AI estimate from these details. It's a guide, not a guaranteed price",
   ];
 
   return (
@@ -55,7 +59,7 @@ export default function Step4Valuation({ formData }: Props) {
       {/* step4-valuation__reasoning */}
       <div className="step4-valuation__reasoning text-left max-w-[480px] w-full">
         <p className="text-sm font-semibold text-black mb-4">
-          How this estimate was calculated:
+          What this estimate is based on:
         </p>
         <div className="flex flex-col gap-3">
           {points.map((point, i) => (

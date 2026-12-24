@@ -6,9 +6,24 @@ export interface WatchRecognitionResult {
   reference: string;
   serial: string;
   year: string;
+  confidence?: string;
+}
+
+// What the valuation is based on: confirmed details + the condition step.
+export interface ValuationInput {
+  brand: string;
+  model: string;
+  reference: string;
+  year: string;
+  condition: string;
+  box: boolean;
+  papers: boolean;
+}
+
+// 0/0 means the AI couldn't give a sensible range — shown as "couldn't estimate".
+export interface ValuationResult {
   aiValuationMin: number;
   aiValuationMax: number;
-  confidence?: string;
 }
 
 export async function recogniseWatch(
@@ -53,4 +68,23 @@ export async function recognisePublicWatch(
     }
     throw new Error(`Watch recognition failed: ${status ?? 'network error'}`);
   }
+}
+
+// Runs after the condition step. Any failure resolves to 0/0 rather than
+// throwing — the valuation step already shows that as "couldn't estimate",
+// and the seller can still list the watch.
+async function postValuation(
+  path: string,
+  input: ValuationInput,
+): Promise<ValuationResult> {
+  try {
+    const { data } = await api.post<ValuationResult>(path, input);
+    return data;
+  } catch {
+    return { aiValuationMin: 0, aiValuationMax: 0 };
+  }
+}
+
+export function valuateWatch(input: ValuationInput) {
+  return postValuation('/watch-recognition/valuation', input);
 }

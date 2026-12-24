@@ -31,7 +31,7 @@ const HOW_IT_WORKS = [
     no: "02",
     title: "Get an indicative range",
     meta: "Before you commit",
-    body: "Based on market data for your model and its condition — before you commit to anything.",
+    body: "An AI estimate from your watch's details and condition — before you commit to anything.",
   },
   {
     no: "03",
@@ -124,7 +124,8 @@ export default function ForSellersPage() {
                   Find out what your watch is actually <AccentWord>worth</AccentWord>.
                 </h1>
                 <p className="mt-7 max-w-[56ch] text-[clamp(16px,1.35vw,19px)] leading-[1.65] text-neutral-9 light:text-[#54627e]">
-                  Upload one photo. Get an indicative valuation in under a minute. Then let vetted UK
+                  Upload one photo and tell us its condition. Get an indicative valuation in under a
+                  minute. Then let vetted UK
                   dealers compete for it.
                 </p>
                 <div className="mt-10">
