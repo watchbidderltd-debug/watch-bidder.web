@@ -9,6 +9,7 @@ import { WatchRecognitionService } from './watch-recognition.service';
     // OpenRouter spend, not applied anywhere else in the app.
     ThrottlerModule.forRoot([
       { name: 'watch-recognition-public', ttl: 60 * 60 * 1000, limit: 5 },
+      { name: 'watch-valuation-public', ttl: 60 * 60 * 1000, limit: 15 },
     ]),
   ],
   controllers: [WatchRecognitionController],

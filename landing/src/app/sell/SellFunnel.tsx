@@ -8,7 +8,7 @@ import DetailsStep from "./steps/DetailsStep";
 import ConditionStep from "./steps/ConditionStep";
 import ValuationStep from "./steps/ValuationStep";
 import { INITIAL_FUNNEL_FORM, type FunnelFormData } from "./types";
-import { recognisePublicWatch } from "@/lib/watch-recognition";
+import { recognisePublicWatch, valuatePublicWatch } from "@/lib/watch-recognition";
 import { createFunnelDraft } from "@/lib/funnel-drafts";
 import { applyMarketingTheme } from "@/components/marketing/theme";
 
@@ -41,6 +41,10 @@ export default function SellFunnel() {
   const [uploadError, setUploadError] = useState("");
   const [handoffLoading, setHandoffLoading] = useState<"register" | "signin" | null>(null);
   const [handoffError, setHandoffError] = useState("");
+  const [valuating, setValuating] = useState(false);
+  // Inputs of the last valuation, so going back without changes doesn't
+  // spend another call against the visitor's hourly limit.
+  const [valuedKey, setValuedKey] = useState<string | null>(null);
 
   const updateForm = (updates: Partial<FunnelFormData>) =>
     setFormData((prev) => ({ ...prev, ...updates }));
@@ -61,8 +65,6 @@ export default function SellFunnel() {
         reference: result.reference,
         serial: result.serial,
         year: result.year,
-        aiValuationMin: result.aiValuationMin,
-        aiValuationMax: result.aiValuationMax,
       });
       setPhase("details");
     } catch (err) {
@@ -76,6 +78,28 @@ export default function SellFunnel() {
     formData.brand.trim() !== "" &&
     formData.model.trim() !== "" &&
     (!formData.year || /^\d{4}s?$/.test(formData.year));
+
+  // Valuation runs after the condition step, from the confirmed details plus
+  // condition, box and papers — a photo alone can't show those.
+  const getValuation = async () => {
+    const input = {
+      brand: formData.brand,
+      model: formData.model,
+      reference: formData.reference,
+      year: formData.year,
+      condition: formData.condition,
+      box: formData.accessories.box,
+      papers: formData.accessories.papers,
+    };
+    const key = JSON.stringify(input);
+    if (key !== valuedKey) {
+      setValuating(true);
+      updateForm(await valuatePublicWatch(input));
+      setValuedKey(key);
+      setValuating(false);
+    }
+    setPhase("valuation");
+  };
 
   const sendToAuction = async (destination: "register" | "signin") => {
     if (!photoFile) return;
@@ -170,10 +194,12 @@ export default function SellFunnel() {
             <div className="flex justify-end mt-8">
               <button
                 type="button"
-                onClick={() => setPhase("valuation")}
-                className="px-6 py-2.5 text-sm font-semibold text-white bg-primary rounded-lg hover:bg-primary/90 transition-colors"
+                disabled={!formData.condition || valuating}
+                onClick={getValuation}
+                className="px-6 py-2.5 text-sm font-semibold text-white bg-primary rounded-lg hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
               >
-                Get my valuation
+                {valuating && <Loader2 className="w-4 h-4 animate-spin" />}
+                {valuating ? "Estimating…" : "Get my valuation"}
               </button>
             </div>
           </>

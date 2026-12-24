@@ -20,8 +20,9 @@ export const INITIAL_FUNNEL_FORM: FunnelFormData = {
   reference: "",
   serial: "",
   year: "",
-  condition: "Excellent",
-  accessories: { box: true, papers: true },
+  // Nothing preselected — the visitor must choose; it drives the valuation.
+  condition: "",
+  accessories: { box: false, papers: false },
   description: "",
   aiValuationMin: 0,
   aiValuationMax: 0,

@@ -26,8 +26,8 @@ export default function ValuationStep({ formData }: Props) {
               £{min.toLocaleString()} – £{max.toLocaleString()}
             </p>
             <p className="mt-5 text-[13.5px] leading-[1.7] text-neutral-6 light:text-[#54627e] max-w-[46ch] mx-auto">
-              Indicative guide based on market data. Dealers bid on the actual watch, and final offers
-              may be higher or lower.
+              AI estimate based on the details and condition you gave. Dealers bid on the actual watch,
+              and final offers may be higher or lower.
             </p>
             <hr className="mt-6.5 border-t border-white/[0.11] light:border-[#153c78]/[0.14]" />
             <p className="mt-5 text-[13.5px] leading-[1.7] text-neutral-6 light:text-[#54627e] max-w-[46ch] mx-auto">

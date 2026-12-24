@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Post,
   UploadedFiles,
@@ -7,8 +8,9 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthGuard } from '../auth/auth.guard';
+import { ValuationDto } from './dto/valuation.dto';
 import { WatchRecognitionService } from './watch-recognition.service';
 
 const IMAGE_FILE_FILTER = (
@@ -49,6 +51,7 @@ export class WatchRecognitionController {
   @Post('public')
   @UseGuards(ThrottlerGuard)
   @Throttle({ 'watch-recognition-public': { limit: 5, ttl: 60 * 60 * 1000 } })
+  @SkipThrottle({ 'watch-valuation-public': true })
   @UseInterceptors(
     FilesInterceptor('photos', 1, {
       limits: { fileSize: 10 * 1024 * 1024 },
@@ -60,5 +63,25 @@ export class WatchRecognitionController {
       throw new BadRequestException('A photo is required');
     }
     return this.service.recognise(files);
+  }
+
+  // Runs after the condition step: the confirmed details plus condition, box
+  // and papers. Text-only, so far cheaper than recognition.
+  @Post('valuation')
+  @UseGuards(AuthGuard)
+  valuate(@Body() dto: ValuationDto) {
+    return this.service.valuate(dto);
+  }
+
+  // Public twin for the anonymous funnel. Its own bucket, so a visitor who
+  // goes back and changes condition doesn't eat into their recognition
+  // allowance (and vice versa). Each throttler applies to every guarded
+  // route unless skipped, hence the SkipThrottle on both public endpoints.
+  @Post('valuation/public')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'watch-valuation-public': { limit: 15, ttl: 60 * 60 * 1000 } })
+  @SkipThrottle({ 'watch-recognition-public': true })
+  valuatePublic(@Body() dto: ValuationDto) {
+    return this.service.valuate(dto);
   }
 }

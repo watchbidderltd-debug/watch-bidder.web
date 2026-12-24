@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import { ArrowLeft, CreditCard, Loader2, X } from "lucide-react";
-import { recogniseWatch } from "@/lib/watch-recognition";
+import { recogniseWatch, valuateWatch } from "@/lib/watch-recognition";
 import Step1Photos from "../../../seller/listings/new/steps/Step1Photos";
 import Step2Details from "../../../seller/listings/new/steps/Step2Details";
 import Step3Condition from "../../../seller/listings/new/steps/Step3Condition";
@@ -42,8 +42,9 @@ const INITIAL_FORM: ListingFormData = {
   reference: "",
   serial: "",
   year: "",
-  condition: "Excellent",
-  accessories: { box: true, papers: true },
+  // Nothing preselected — the seller must choose; it drives the valuation.
+  condition: "",
+  accessories: { box: false, papers: false },
   description: "",
   aiValuationMin: 0,
   aiValuationMax: 0,
@@ -61,6 +62,9 @@ export default function DealerListingFlow() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [step5Touched, setStep5Touched] = useState(false);
+  // Inputs of the last valuation, so going back without changes doesn't
+  // spend another AI call.
+  const [valuedKey, setValuedKey] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [aiConfidence, setAiConfidence] = useState<
     "high" | "medium" | "low" | ""
@@ -110,6 +114,7 @@ export default function DealerListingFlow() {
   const isStepValid = () => {
     if (step === 1) return photos.length > 0;
     if (step === 2) return isStep2Valid;
+    if (step === 3) return formData.condition !== "";
     if (step === 5) return hasFulfilment && hasValidCustom;
     return true;
   };
@@ -131,6 +136,27 @@ export default function DealerListingFlow() {
         setActionLoading(false);
       }
       setStep(2);
+    } else if (step === 3) {
+      // Valuation runs here, from the confirmed details plus condition, box
+      // and papers — a photo alone can't show those. Only re-run when
+      // something it depends on changed since the last estimate.
+      const input = {
+        brand: formData.brand,
+        model: formData.model,
+        reference: formData.reference,
+        year: formData.year,
+        condition: formData.condition,
+        box: formData.accessories.box,
+        papers: formData.accessories.papers,
+      };
+      const key = JSON.stringify(input);
+      if (key !== valuedKey) {
+        setActionLoading(true);
+        updateForm(await valuateWatch(input));
+        setValuedKey(key);
+        setActionLoading(false);
+      }
+      setStep(4);
     } else if (step < 5) {
       setStep((s) => s + 1);
     } else {
@@ -349,7 +375,9 @@ export default function DealerListingFlow() {
               {actionLoading
                 ? step === 1
                   ? "Analysing..."
-                  : "Processing..."
+                  : step === 3
+                    ? "Estimating..."
+                    : "Processing..."
                 : step === 1
                   ? "Next"
                   : "Confirm & Continue"}
