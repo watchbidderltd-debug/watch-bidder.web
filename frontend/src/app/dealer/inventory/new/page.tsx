@@ -27,8 +27,9 @@ const INITIAL_FORM: ListingFormData = {
   reference: '',
   serial: '',
   year: '',
-  condition: 'Excellent',
-  accessories: { box: true, papers: true },
+  // Nothing preselected — the dealer must choose, same as listings.
+  condition: '',
+  accessories: { box: false, papers: false },
   description: '',
   aiValuationMin: 0,
   aiValuationMax: 0,
@@ -68,6 +69,7 @@ export default function NewInventoryItemPage() {
   const isStepValid = () => {
     if (step === 1) return photos.length > 0;
     if (step === 2) return isStep2Valid;
+    if (step === 3) return formData.condition !== '';
     return true;
   };
 
